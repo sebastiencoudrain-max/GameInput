@@ -122,25 +122,25 @@ public:
 		LOG_FUNCTION_CALL;
 	}
 
-	HRESULT QueryInterface(const IID& riid, void** ppvObj) noexcept override
+	HRESULT STDMETHODCALLTYPE QueryInterface(const IID& riid, void** ppvObj) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return E_NOTIMPL;
 	}
 
-	ULONG AddRef() noexcept override
+	ULONG STDMETHODCALLTYPE AddRef() noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return 0;
 	}
 
-	ULONG Release() noexcept override
+	ULONG STDMETHODCALLTYPE Release() noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return 0;
 	}
 
-	const GameInputDeviceInfo* GetDeviceInfo() noexcept override
+	const GameInputDeviceInfo* STDMETHODCALLTYPE GetDeviceInfo() noexcept override
 	{
 		LOG_FUNCTION_CALL;
 
@@ -211,41 +211,41 @@ public:
 		return &dev_info;
 	}
 
-	GameInputDeviceStatus GetDeviceStatus() noexcept override
+	GameInputDeviceStatus STDMETHODCALLTYPE GetDeviceStatus() noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return GameInputDeviceConnected;
 	}
 
-	void GetBatteryState(GameInputBatteryState* state) noexcept override
+	void STDMETHODCALLTYPE GetBatteryState(GameInputBatteryState* state) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 	}
 
-	HRESULT CreateForceFeedbackEffect(uint32_t motorIndex, const GameInputForceFeedbackParams* params, IGameInputForceFeedbackEffect** effect) noexcept override
+	HRESULT STDMETHODCALLTYPE CreateForceFeedbackEffect(uint32_t motorIndex, const GameInputForceFeedbackParams* params, IGameInputForceFeedbackEffect** effect) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return E_NOTIMPL;
 	}
 
-	bool IsForceFeedbackMotorPoweredOn(uint32_t motorIndex) noexcept override
+	bool STDMETHODCALLTYPE IsForceFeedbackMotorPoweredOn(uint32_t motorIndex) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return false;
 	}
 
-	void SetForceFeedbackMotorGain(uint32_t motorIndex, float masterGain) noexcept override
+	void STDMETHODCALLTYPE SetForceFeedbackMotorGain(uint32_t motorIndex, float masterGain) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 	}
 
-	HRESULT SetHapticMotorState(uint32_t motorIndex, const GameInputHapticFeedbackParams* params) noexcept override
+	HRESULT STDMETHODCALLTYPE SetHapticMotorState(uint32_t motorIndex, const GameInputHapticFeedbackParams* params) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return E_NOTIMPL;
 	}
 
-	void SetRumbleState(const GameInputRumbleParams* params) noexcept override
+	void STDMETHODCALLTYPE SetRumbleState(const GameInputRumbleParams* params) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 
@@ -271,64 +271,64 @@ public:
 		}
 	}
 
-	void SetInputSynchronizationState(bool enabled) noexcept override
+	void STDMETHODCALLTYPE SetInputSynchronizationState(bool enabled) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 	}
 
-	void SendInputSynchronizationHint() noexcept override
+	void STDMETHODCALLTYPE SendInputSynchronizationHint() noexcept override
 	{
 		LOG_FUNCTION_CALL;
 	}
 
-	void PowerOff() noexcept override
+	void STDMETHODCALLTYPE PowerOff() noexcept override
 	{
 		LOG_FUNCTION_CALL;
 	}
 
-	HRESULT CreateRawDeviceReport(uint32_t reportId, GameInputRawDeviceReportKind reportKind, IGameInputRawDeviceReport** report) noexcept override
-	{
-		LOG_FUNCTION_CALL;
-		return E_NOTIMPL;
-	}
-
-	HRESULT GetRawDeviceFeature(uint32_t reportId, IGameInputRawDeviceReport** report) noexcept override
+	HRESULT STDMETHODCALLTYPE CreateRawDeviceReport(uint32_t reportId, GameInputRawDeviceReportKind reportKind, IGameInputRawDeviceReport** report) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return E_NOTIMPL;
 	}
 
-	HRESULT SetRawDeviceFeature(IGameInputRawDeviceReport* report) noexcept override
+	HRESULT STDMETHODCALLTYPE GetRawDeviceFeature(uint32_t reportId, IGameInputRawDeviceReport** report) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return E_NOTIMPL;
 	}
 
-	HRESULT SendRawDeviceOutput(IGameInputRawDeviceReport* report) noexcept override
+	HRESULT STDMETHODCALLTYPE SetRawDeviceFeature(IGameInputRawDeviceReport* report) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return E_NOTIMPL;
 	}
 
-	HRESULT SendRawDeviceOutputWithResponse(IGameInputRawDeviceReport* requestReport, IGameInputRawDeviceReport** responseReport) noexcept override
+	HRESULT STDMETHODCALLTYPE SendRawDeviceOutput(IGameInputRawDeviceReport* report) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return E_NOTIMPL;
 	}
 
-	HRESULT ExecuteRawDeviceIoControl(uint32_t controlCode, size_t inputBufferSize, const void* inputBuffer, size_t outputBufferSize, void* outputBuffer, size_t* outputSize) noexcept override
+	HRESULT STDMETHODCALLTYPE SendRawDeviceOutputWithResponse(IGameInputRawDeviceReport* requestReport, IGameInputRawDeviceReport** responseReport) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return E_NOTIMPL;
 	}
 
-	bool AcquireExclusiveRawDeviceAccess(uint64_t timeoutInMicroseconds) noexcept override
+	HRESULT STDMETHODCALLTYPE ExecuteRawDeviceIoControl(uint32_t controlCode, size_t inputBufferSize, const void* inputBuffer, size_t outputBufferSize, void* outputBuffer, size_t* outputSize) noexcept override
+	{
+		LOG_FUNCTION_CALL;
+		return E_NOTIMPL;
+	}
+
+	bool STDMETHODCALLTYPE AcquireExclusiveRawDeviceAccess(uint64_t timeoutInMicroseconds) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return false;
 	}
 
-	void ReleaseExclusiveRawDeviceAccess() noexcept override
+	void STDMETHODCALLTYPE ReleaseExclusiveRawDeviceAccess() noexcept override
 	{
 		LOG_FUNCTION_CALL;
 	}
@@ -350,137 +350,137 @@ public:
 		LOG_FUNCTION_CALL;
 	}
 
-	HRESULT QueryInterface(const IID& riid, void** ppvObj) noexcept override
+	HRESULT STDMETHODCALLTYPE QueryInterface(const IID& riid, void** ppvObj) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return E_NOTIMPL;
 	}
 
-	ULONG AddRef() noexcept override
+	ULONG STDMETHODCALLTYPE AddRef() noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return 0;
 	}
 
-	ULONG Release() noexcept override
+	ULONG STDMETHODCALLTYPE Release() noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return 0;
 	}
 
-	GameInputKind GetInputKind() noexcept override
+	GameInputKind STDMETHODCALLTYPE GetInputKind() noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return GameInputKindGamepad;
 	}
-	uint64_t GetSequenceNumber(GameInputKind inputKind) noexcept override
+	uint64_t STDMETHODCALLTYPE GetSequenceNumber(GameInputKind inputKind) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return (inputKind & GameInputKindGamepad) != 0 ? _sequence.load() : 0;
 	}
 
-	uint64_t GetTimestamp() noexcept override
+	uint64_t STDMETHODCALLTYPE GetTimestamp() noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return _timestamp.load();
 	}
 
-	void GetDevice(IGameInputDevice** device) noexcept override
+	void STDMETHODCALLTYPE GetDevice(IGameInputDevice** device) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 	}
 
-	bool GetRawReport(IGameInputRawDeviceReport** report) noexcept override
-	{
-		LOG_FUNCTION_CALL;
-		return false;
-	}
-
-	uint32_t GetControllerAxisCount() noexcept override
-	{
-		LOG_FUNCTION_CALL;
-		return 0;
-	}
-
-	uint32_t GetControllerAxisState(uint32_t stateArrayCount, float* stateArray) noexcept override
-	{
-		LOG_FUNCTION_CALL;
-		return 0;
-	}
-
-	uint32_t GetControllerButtonCount() noexcept override
-	{
-		LOG_FUNCTION_CALL;
-		return 0;
-	}
-
-	uint32_t GetControllerButtonState(uint32_t stateArrayCount, bool* stateArray) noexcept override
-	{
-		LOG_FUNCTION_CALL;
-		return 0;
-	}
-
-	uint32_t GetControllerSwitchCount() noexcept override
-	{
-		LOG_FUNCTION_CALL;
-		return 0;
-	}
-
-	uint32_t GetControllerSwitchState(uint32_t stateArrayCount, GameInputSwitchPosition* stateArray) noexcept override
-	{
-		LOG_FUNCTION_CALL;
-		return 0;
-	}
-
-	uint32_t GetKeyCount() noexcept override
-	{
-		LOG_FUNCTION_CALL;
-		return 0;
-	}
-
-	uint32_t GetKeyState(uint32_t stateArrayCount, GameInputKeyState* stateArray) noexcept override
-	{
-		LOG_FUNCTION_CALL;
-		return 0;
-	}
-
-	bool GetMouseState(GameInputMouseState* state) noexcept override
+	bool STDMETHODCALLTYPE GetRawReport(IGameInputRawDeviceReport** report) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return false;
 	}
 
-	uint32_t GetTouchCount() noexcept override
+	uint32_t STDMETHODCALLTYPE GetControllerAxisCount() noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return 0;
 	}
 
-	uint32_t GetTouchState(uint32_t stateArrayCount, GameInputTouchState* stateArray) noexcept override
+	uint32_t STDMETHODCALLTYPE GetControllerAxisState(uint32_t stateArrayCount, float* stateArray) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return 0;
 	}
 
-	bool GetMotionState(GameInputMotionState* state) noexcept override
+	uint32_t STDMETHODCALLTYPE GetControllerButtonCount() noexcept override
+	{
+		LOG_FUNCTION_CALL;
+		return 0;
+	}
+
+	uint32_t STDMETHODCALLTYPE GetControllerButtonState(uint32_t stateArrayCount, bool* stateArray) noexcept override
+	{
+		LOG_FUNCTION_CALL;
+		return 0;
+	}
+
+	uint32_t STDMETHODCALLTYPE GetControllerSwitchCount() noexcept override
+	{
+		LOG_FUNCTION_CALL;
+		return 0;
+	}
+
+	uint32_t STDMETHODCALLTYPE GetControllerSwitchState(uint32_t stateArrayCount, GameInputSwitchPosition* stateArray) noexcept override
+	{
+		LOG_FUNCTION_CALL;
+		return 0;
+	}
+
+	uint32_t STDMETHODCALLTYPE GetKeyCount() noexcept override
+	{
+		LOG_FUNCTION_CALL;
+		return 0;
+	}
+
+	uint32_t STDMETHODCALLTYPE GetKeyState(uint32_t stateArrayCount, GameInputKeyState* stateArray) noexcept override
+	{
+		LOG_FUNCTION_CALL;
+		return 0;
+	}
+
+	bool STDMETHODCALLTYPE GetMouseState(GameInputMouseState* state) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return false;
 	}
 
-	bool GetArcadeStickState(GameInputArcadeStickState* state) noexcept override
+	uint32_t STDMETHODCALLTYPE GetTouchCount() noexcept override
+	{
+		LOG_FUNCTION_CALL;
+		return 0;
+	}
+
+	uint32_t STDMETHODCALLTYPE GetTouchState(uint32_t stateArrayCount, GameInputTouchState* stateArray) noexcept override
+	{
+		LOG_FUNCTION_CALL;
+		return 0;
+	}
+
+	bool STDMETHODCALLTYPE GetMotionState(GameInputMotionState* state) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return false;
 	}
 
-	bool GetFlightStickState(GameInputFlightStickState* state) noexcept override
+	bool STDMETHODCALLTYPE GetArcadeStickState(GameInputArcadeStickState* state) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return false;
 	}
 
-	bool GetGamepadState(GameInputGamepadState* state) noexcept override
+	bool STDMETHODCALLTYPE GetFlightStickState(GameInputFlightStickState* state) noexcept override
+	{
+		LOG_FUNCTION_CALL;
+		return false;
+	}
+
+	bool STDMETHODCALLTYPE GetGamepadState(GameInputGamepadState* state) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 
@@ -556,13 +556,13 @@ public:
 		return xinputSuccess;
 	}
 
-	bool GetRacingWheelState(GameInputRacingWheelState* state) noexcept override
+	bool STDMETHODCALLTYPE GetRacingWheelState(GameInputRacingWheelState* state) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return false;
 	}
 
-	bool GetUiNavigationState(GameInputUiNavigationState* state) noexcept override
+	bool STDMETHODCALLTYPE GetUiNavigationState(GameInputUiNavigationState* state) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return false;
@@ -578,31 +578,31 @@ private:
 	std::mutex _nextReadingMutex;
 
 public:
-	HRESULT QueryInterface(const IID& riid, void** ppvObj) noexcept override
+	HRESULT STDMETHODCALLTYPE QueryInterface(const IID& riid, void** ppvObj) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return E_NOTIMPL;
 	}
 
-	ULONG AddRef() noexcept override
+	ULONG STDMETHODCALLTYPE AddRef() noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return 0;
 	}
 
-	ULONG Release() noexcept override
+	ULONG STDMETHODCALLTYPE Release() noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return 0;
 	}
 
-	uint64_t GetCurrentTimestamp() noexcept override
+	uint64_t STDMETHODCALLTYPE GetCurrentTimestamp() noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return TimestampMicroseconds();
 	}
 
-	HRESULT GetCurrentReading(GameInputKind inputKind, IGameInputDevice* device, IGameInputReading** reading) noexcept override
+	HRESULT STDMETHODCALLTYPE GetCurrentReading(GameInputKind inputKind, IGameInputDevice* device, IGameInputReading** reading) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 
@@ -615,7 +615,7 @@ public:
 		return E_NOTIMPL;
 	}
 
-	HRESULT GetNextReading(IGameInputReading* referenceReading, GameInputKind inputKind, IGameInputDevice* device, IGameInputReading** reading) noexcept override
+	HRESULT STDMETHODCALLTYPE GetNextReading(IGameInputReading* referenceReading, GameInputKind inputKind, IGameInputDevice* device, IGameInputReading** reading) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 
@@ -639,25 +639,25 @@ public:
 		return E_NOTIMPL;
 	}
 
-	HRESULT GetPreviousReading(IGameInputReading* referenceReading, GameInputKind inputKind, IGameInputDevice* device, IGameInputReading** reading) noexcept override
+	HRESULT STDMETHODCALLTYPE GetPreviousReading(IGameInputReading* referenceReading, GameInputKind inputKind, IGameInputDevice* device, IGameInputReading** reading) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return E_NOTIMPL;
 	}
 
-	HRESULT GetTemporalReading(uint64_t timestamp, IGameInputDevice* device, IGameInputReading** reading) noexcept override
+	HRESULT STDMETHODCALLTYPE GetTemporalReading(uint64_t timestamp, IGameInputDevice* device, IGameInputReading** reading) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return E_NOTIMPL;
 	}
 
-	HRESULT RegisterReadingCallback(IGameInputDevice* device, GameInputKind inputKind, float analogThreshold, void* context, GameInputReadingCallback callbackFunc, GameInputCallbackToken* callbackToken) noexcept override
+	HRESULT STDMETHODCALLTYPE RegisterReadingCallback(IGameInputDevice* device, GameInputKind inputKind, float analogThreshold, void* context, GameInputReadingCallback callbackFunc, GameInputCallbackToken* callbackToken) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return E_NOTIMPL;
 	}
 
-	HRESULT RegisterDeviceCallback(IGameInputDevice* device, GameInputKind inputKind, GameInputDeviceStatus statusFilter, GameInputEnumerationKind enumerationKind, void* context, GameInputDeviceCallback callbackFunc, GameInputCallbackToken* callbackToken) noexcept override
+	HRESULT STDMETHODCALLTYPE RegisterDeviceCallback(IGameInputDevice* device, GameInputKind inputKind, GameInputDeviceStatus statusFilter, GameInputEnumerationKind enumerationKind, void* context, GameInputDeviceCallback callbackFunc, GameInputCallbackToken* callbackToken) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 
@@ -673,76 +673,81 @@ public:
 		return E_NOTIMPL;
 	}
 
-	HRESULT RegisterGuideButtonCallback(IGameInputDevice* device, void* context, GameInputGuideButtonCallback callbackFunc, GameInputCallbackToken* callbackToken) noexcept override
+	HRESULT STDMETHODCALLTYPE RegisterGuideButtonCallback(IGameInputDevice* device, void* context, GameInputGuideButtonCallback callbackFunc, GameInputCallbackToken* callbackToken) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return E_NOTIMPL;
 	}
 
-	HRESULT RegisterKeyboardLayoutCallback(IGameInputDevice* device, void* context, GameInputKeyboardLayoutCallback callbackFunc, GameInputCallbackToken* callbackToken) noexcept override
+	HRESULT STDMETHODCALLTYPE RegisterKeyboardLayoutCallback(IGameInputDevice* device, void* context, GameInputKeyboardLayoutCallback callbackFunc, GameInputCallbackToken* callbackToken) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return E_NOTIMPL;
 	}
 
-	void StopCallback(GameInputCallbackToken callbackToken) noexcept override
+	void STDMETHODCALLTYPE StopCallback(GameInputCallbackToken callbackToken) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 	}
 
-	bool UnregisterCallback(GameInputCallbackToken callbackToken, uint64_t timeoutInMicroseconds) noexcept override
+	bool STDMETHODCALLTYPE UnregisterCallback(GameInputCallbackToken callbackToken, uint64_t timeoutInMicroseconds) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return false;
 	}
 
-	HRESULT CreateDispatcher(IGameInputDispatcher** dispatcher) noexcept override
+	HRESULT STDMETHODCALLTYPE CreateDispatcher(IGameInputDispatcher** dispatcher) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return E_NOTIMPL;
 	}
 
-	HRESULT CreateAggregateDevice(GameInputKind inputKind, IGameInputDevice** device) noexcept override
+	HRESULT STDMETHODCALLTYPE CreateAggregateDevice(GameInputKind inputKind, IGameInputDevice** device) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return E_NOTIMPL;
 	}
 
-	HRESULT FindDeviceFromId(const APP_LOCAL_DEVICE_ID* value, IGameInputDevice** device) noexcept override
+	HRESULT STDMETHODCALLTYPE FindDeviceFromId(const APP_LOCAL_DEVICE_ID* value, IGameInputDevice** device) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return E_NOTIMPL;
 	}
 
-	HRESULT FindDeviceFromObject(IUnknown* value, IGameInputDevice** device) noexcept override
+	HRESULT STDMETHODCALLTYPE FindDeviceFromObject(IUnknown* value, IGameInputDevice** device) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return E_NOTIMPL;
 	}
 
-	HRESULT FindDeviceFromPlatformHandle(HANDLE value, IGameInputDevice** device) noexcept override
+	HRESULT STDMETHODCALLTYPE FindDeviceFromPlatformHandle(HANDLE value, IGameInputDevice** device) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return E_NOTIMPL;
 	}
 
-	HRESULT FindDeviceFromPlatformString(LPCWSTR value, IGameInputDevice** device) noexcept override
+	HRESULT STDMETHODCALLTYPE FindDeviceFromPlatformString(LPCWSTR value, IGameInputDevice** device) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return E_NOTIMPL;
 	}
 
-	HRESULT EnableOemDeviceSupport(uint16_t vendorId, uint16_t productId, uint8_t interfaceNumber, uint8_t collectionNumber) noexcept override
+	HRESULT STDMETHODCALLTYPE EnableOemDeviceSupport(uint16_t vendorId, uint16_t productId, uint8_t interfaceNumber, uint8_t collectionNumber) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		return E_NOTIMPL;
 	}
 
-	void SetFocusPolicy(GameInputFocusPolicy policy) noexcept override
+	void STDMETHODCALLTYPE SetFocusPolicy(GameInputFocusPolicy policy) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 	}
 };
+
+// Export the undecorated GameInputCreate name on 32-bit Windows as well.
+#if defined(_MSC_VER) && defined(_M_IX86)
+#pragma comment(linker, "/EXPORT:GameInputCreate=_GameInputCreate@4")
+#endif
 
 extern "C" __declspec(dllexport) HRESULT __stdcall GameInputCreate(_COM_Outptr_ IGameInput** gameInput)
 {
