@@ -48,6 +48,9 @@ struct App {
             s.result=XInputGetState(i,&state);s.state=state;
             if(old!=s.result){
                 if(capturing)Cancel(L"Topology or XInput status changed. Repeat capture.");
+                else if(old==ERROR_SUCCESS||s.Connected())outcome=L"XInput topology changed. Repeat capture.";
+                for(auto& slot:slots)slot.trace.clear();
+                for(auto& device:hid)device.trace.clear();
                 s.baseline=false;research::Metadata(s,i);
             }
             if(!s.Connected())continue;
@@ -105,7 +108,10 @@ struct App {
         if(GetRawInputData(input,RID_INPUT,nullptr,&bytes,sizeof(RAWINPUTHEADER))==UINT(-1)||
             bytes<sizeof(RAWINPUTHEADER)||bytes>262144)return;
         std::vector<std::max_align_t> buffer((bytes+sizeof(std::max_align_t)-1)/sizeof(std::max_align_t));
-        if(GetRawInputData(input,RID_INPUT,buffer.data(),&bytes,sizeof(RAWINPUTHEADER))!=bytes)return;
+        const UINT capacity=bytes;
+        const UINT received=GetRawInputData(input,RID_INPUT,buffer.data(),&bytes,sizeof(RAWINPUTHEADER));
+        if(received==UINT(-1)||received>capacity||received<offsetof(RAWINPUT,data.hid.bRawData))return;
+        bytes=received;
         auto raw=reinterpret_cast<RAWINPUT*>(buffer.data());
         if(raw->header.dwType!=RIM_TYPEHID)return;
         auto it=std::find_if(hid.begin(),hid.end(),[&](const research::Hid& d){return d.handle==raw->header.hDevice;});
@@ -209,7 +215,7 @@ struct App {
                 a->Poll(true);const auto now=GetTickCount64();
                 if(a->capturing&&now>=a->deadline)a->End();
                 if(now>=a->nextDisplay){a->nextDisplay=now+500;a->Render();}
-                if(a->smoke&&now>=a->smokeEnd){a->failed=!a->inventoryOk;DestroyWindow(h);}
+                if(a->smoke&&now>=a->smokeEnd){a->failed=!a->inventoryOk||!a->available;DestroyWindow(h);}
             }return 0;
         case WM_DESTROY:KillTimer(h,Timer);PostQuitMessage(a->failed?1:0);return 0;
         }
