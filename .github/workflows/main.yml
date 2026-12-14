@@ -490,7 +490,7 @@ jobs:
           assets=()
           for arch in x64 x86; do
             dir="release-$arch"
-            grep -Fx "Source commit: $GITHUB_SHA" "$dir/SOURCE.txt" >/dev/null
+            tr -d '\r' < "$dir/SOURCE.txt" | grep -Fx "Source commit: $GITHUB_SHA" >/dev/null
             (cd "$dir" && sha256sum -c SHA256.txt)
             (cd "$dir" && zip -qr "../$tag-$arch.zip" .)
             assets+=("$tag-$arch.zip")
