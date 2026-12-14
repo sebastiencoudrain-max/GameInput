@@ -10,7 +10,7 @@ GameInput2XInput is a partial Windows GameInput compatibility library backed by 
 
 - [Stable 1.1.0](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.1.0) — recommended stable DLL.
 - [1.2.0-RC1](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.2.0-rc1) — validated CI, physical acceptance pending.
-- [Development and experimental pre-releases](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases) — look for tags starting with `v1.3.0-dev-`, `v1.2.0-dev-` (DLL and standalone diagnostic/latency tools), `steaminput-exp-` (experimental DLL) and `hid-research-` (standalone read-only HID probe).
+- [Development and experimental pre-releases](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases) — look for tags starting with `v1.3.0-dev-` (DLL and standalone diagnostic/latency tools), `steaminput-exp-` (experimental DLL) and `hid-research-` (standalone read-only HID probe).
 - Each pre-release is generated from its exact tested commit after successful x86 and x64 jobs. Pre-releases do not replace the stable Latest release. Verify the SHA-256 checksums and read the matching documentation.
 
 Les binaires de développement et les outils sont publiés dans Releases en tant que préversions, indépendamment de la version stable. Les tests physiques restent à valider. Aucun binaire SDL3 n'est disponible à ce stade.
@@ -42,3 +42,5 @@ Choisir l'architecture de l'exécutable du jeu, sauvegarder la DLL existante, ex
 [GPL-3.0](LICENSE). Upstream: [andrew-ld/gameinput2xinput](https://github.com/andrew-ld/gameinput2xinput). Branch-specific third-party notices and source references are included where available.
 
 [Branch and release policy / Organisation des branches](docs/BRANCHING.md)
+
+**Release retention / Conservation des versions :** toutes les versions stables, la dernière RC de chaque version, la dernière préversion de développement et la dernière de chaque branche expérimentale. Les anciennes archives sont retirées après publication complète de leur remplaçante ; les tags et l'historique Git sont conservés. Voir [la politique](docs/BRANCHING.md#release-retention-14-december-2026).

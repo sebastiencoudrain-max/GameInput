@@ -8,8 +8,19 @@
 | original | Archived original upstream baseline. |
 | gameinput2steaminput, gameinput2hid, gameinput2sdl3 | Independent experimental branches. |
 
-The immutable [RC1 tag](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.2.0-rc1) and its compiled assets remain the exact tested revision. Branch tips can move; tags are never moved or overwritten. The maintenance branch runs CI on pushes and pull requests. A later named candidate is published by manually dispatching the maintenance workflow with publish_candidate enabled after incrementing CANDIDATE_VERSION in the workflow and FileVersion/ProductVersion strings in version.rc (for example 1.2.0-rc2). The workflow validates metadata, builds both architectures, verifies checksums, and refuses an existing tag for a different commit. Ordinary maintenance commits produce CI artifacts, not a replacement RC1.
+The immutable [RC1 tag](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.2.0-rc1) identifies the exact tested revision. Its binary assets remain available until superseded by a newer complete RC for 1.2.0. Branch tips can move; tags are never moved or overwritten. The maintenance branch runs CI on pushes and pull requests. A later named candidate is published by manually dispatching the maintenance workflow with publish_candidate enabled after incrementing CANDIDATE_VERSION in the workflow and FileVersion/ProductVersion strings in version.rc (for example 1.2.0-rc2). The workflow validates metadata, builds both architectures, verifies checksums, and refuses an existing tag for a different commit. Ordinary maintenance commits produce CI artifacts, not a replacement RC1.
 
 Development builds are automatically published as v1.3.0-dev-<commit> with complete x86/x64 packages, tools-only packages, source and checksums. No dev or maintenance pre-release replaces stable Latest. Fixes to a release branch should be reviewed and forward-ported to dev (prefer targeted cherry-picks for runtime changes; keep branch-specific version/workflow metadata). No stable merge or promotion without an explicit maintainer decision. Future minor versions follow the same split at the candidate freeze.
 
 Les essais physiques de la 1.2.0 restent à effectuer séparément, sans bloquer la 1.3.0. Les résultats doivent identifier le tag, le commit, le jeu, le système, le matériel et le mode de connexion. Le moteur de la 1.3.0 démarre à partir de la RC1, sans nouvelle fonctionnalité à ce stade. Les versions candidates ne remplacent jamais la version stable sans décision explicite.
+
+## Release retention (14 December 2026)
+
+- Keep every stable release.
+- Keep only the highest-numbered published release candidate for each exact version (RC2 replaces RC1, RC10 replaces RC9).
+- Keep only the newest complete development pre-release for the active development cycle; development releases of a cycle that has a complete RC are retired.
+- Keep one latest published pre-release per experimental branch (Steam, HID, future SDL3).
+- A replacement must have all expected nonempty uploaded archives and checksums. A failed/incomplete build does not trigger deletion. Unknown tags, stable releases and drafts are protected.
+- Only obsolete GitHub Release objects and their attached binary assets are deleted. Git tags, commits and branches are never deleted or moved. Old binary assets will no longer be downloadable from those releases.
+
+The default-branch [Release retention workflow](../.github/workflows/release-retention.yml) enforces this policy after successful publishing/build workflows and can be dispatched manually. It uses the trusted default-branch script, tests the retention rules first, and serializes cleanup runs. Publication and retention remain separate; no runtime changes.
