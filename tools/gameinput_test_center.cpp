@@ -10,10 +10,11 @@
 #include "controller_visual.h"
 #include "topology_view.h"
 #include "config_dialog.h"
+#include "performance_view.h"
 
 namespace {
 constexpr int W=1000, H=900;
-enum { Browse=101, Load, Multi, Source, Refresh, Low, High, Left, Right, Stop, Latency, Report, Hotplug, ClearEvents, OlderEvents, NewerEvents, EditConfig };
+enum { Browse=101, Load, Multi, Source, Refresh, Low, High, Left, Right, Stop, Latency, Report, Hotplug, ClearEvents, OlderEvents, NewerEvents, EditConfig, Performance };
 HWND window, pathBox, multiBox, hotplugBox, sourceBox, statusBox, latencyBox, loadButton, browseButton, refreshButton, clearButton;
 HFONT font, headingFont;
 HBRUSH panelBrush;
@@ -365,6 +366,75 @@ void MeasureSelected()
         d.mean,d.p50,d.p95,d.p99,d.maximum,static_cast<unsigned>(measured.success.size()));
     Label(latencyBox,text);
 }
+// Modal read-only dashboard. Collect a bounded batch for each direct slot
+// and each enumerated GameInput device, with no identity assumptions.
+void ShowPerformance()
+{
+    if(demo)return;
+    StopRumble();
+    Label(latencyBox,L"Measuring API performance...");
+    UpdateWindow(latencyBox);
+    std::vector<performance_view::Result> results;
+    for(unsigned i=0;i<4;++i){
+        results.push_back(performance_view::Run(L"XInput slot "+std::to_wstring(i+1),1000,[i]{
+            XINPUT_STATE x{};return XInputGetState(i,&x)==ERROR_SUCCESS;
+        }));
+    }
+    if(api){
+        for(size_t i=0;i<devices.size();++i){
+            auto* device=devices[i];
+            if(!device)continue;
+            results.push_back(performance_view::Run(L"GameInput logical device "+std::to_wstring(i+1),1000,[device]{
+                GameInputGamepadState s{};uint64_t seq=0,t=0;
+                return ReadGamepad(api,device,s,seq,t);
+            }));
+        }
+    }
+    auto report=performance_view::Report(results);
+    if(!api)report+=L"\r\nLoad a trusted project DLL to include GameInput measurements.";
+    report+=L"\r\nSelected source observed changes/s (last UI window): "+std::to_wstring(observed);
+    // A scrollable, selectable report, not a blocking unbounded message box.
+    struct Dialog {
+        static LRESULT CALLBACK Proc(HWND h,UINT m,WPARAM w,LPARAM l){
+            switch(m){
+            case WM_CREATE:{
+                auto* cs=reinterpret_cast<CREATESTRUCTW*>(l);
+                auto* content=static_cast<const wchar_t*>(cs->lpCreateParams);
+                HWND edit=CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",content,
+                    WS_CHILD|WS_VISIBLE|WS_VSCROLL|ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL,
+                    12,12,840,470,h,reinterpret_cast<HMENU>(1),cs->hInstance,nullptr);
+                if(!edit)return -1;
+                SendMessageW(edit,WM_SETFONT,reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)),TRUE);
+                HWND close=CreateWindowW(L"BUTTON",L"Close",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,
+                    742,492,110,30,h,reinterpret_cast<HMENU>(2),cs->hInstance,nullptr);
+                return close?0:-1;
+            }
+            case WM_COMMAND:if(LOWORD(w)==2){DestroyWindow(h);return 0;}break;
+            case WM_CLOSE:DestroyWindow(h);return 0;
+            }
+            return DefWindowProcW(h,m,w,l);
+        }
+    };
+    WNDCLASSW cls{};cls.hInstance=GetModuleHandleW(nullptr);cls.lpfnWndProc=Dialog::Proc;
+    cls.lpszClassName=L"GameInputPerformanceDashboard";cls.hCursor=LoadCursorW(nullptr,IDC_ARROW);
+    cls.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_WINDOW+1);
+    if(!RegisterClassW(&cls)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS){
+        Label(latencyBox,L"Unable to create performance dashboard.");return;
+    }
+    HWND dialog=CreateWindowExW(WS_EX_DLGMODALFRAME,cls.lpszClassName,L"GameInput Test Center - Performance",
+        WS_CAPTION|WS_SYSMENU,CW_USEDEFAULT,CW_USEDEFAULT,880,570,window,nullptr,cls.hInstance,
+        const_cast<wchar_t*>(report.c_str()));
+    if(!dialog){Label(latencyBox,L"Unable to open performance dashboard.");return;}
+    EnableWindow(window,FALSE);ShowWindow(dialog,SW_SHOW);
+    MSG msg{};int result=1;
+    while(IsWindow(dialog)&&(result=GetMessageW(&msg,nullptr,0,0))>0){
+        TranslateMessage(&msg);DispatchMessageW(&msg);
+    }
+    if(IsWindow(dialog))DestroyWindow(dialog);
+    EnableWindow(window,TRUE);SetActiveWindow(window);
+    if(result==0)PostQuitMessage(static_cast<int>(msg.wParam));
+    Label(latencyBox,L"Performance measurement complete. Results are API service times.");
+}
 void Text(HDC dc,int x,int y,const wchar_t* s,COLORREF color=RGB(224,233,245))
 {
     SetTextColor(dc,color);SetBkMode(dc,TRANSPARENT);TextOutW(dc,x,y,s,static_cast<int>(wcslen(s)));
@@ -498,7 +568,8 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
         Control(L"BUTTON",L"RT rumble",BS_PUSHBUTTON,381,692,112,28,Right);
         Control(L"BUTTON",L"Stop",BS_PUSHBUTTON,500,692,80,28,Stop);
         Control(L"BUTTON",L"API latency",BS_PUSHBUTTON,590,692,150,28,Latency);
-        Control(L"BUTTON",L"CI benchmark report",BS_PUSHBUTTON,750,692,224,28,Report);
+        Control(L"BUTTON",L"Performance",BS_PUSHBUTTON,750,692,110,28,Performance);
+        Control(L"BUTTON",L"CI report",BS_PUSHBUTTON,866,692,108,28,Report);
         latencyBox=Control(L"STATIC",L"Select a device and click API latency.",SS_LEFT,24,726,950,24);
         {auto p=exeDir+L"\\..\\gameinput.dll";if(!Exists(p))p=exeDir+L"\\gameinput.dll";if(Exists(p))Label(pathBox,p.c_str());}
         if(!font || !pathBox || !browseButton || !loadButton || !multiBox || !hotplugBox || !sourceBox || !refreshButton || !statusBox || !latencyBox || !clearButton)
@@ -538,6 +609,7 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
             case Low:case High:case Left:case Right:Pulse(LOWORD(wp));break;
             case Stop:StopRumble();break;
             case Latency:MeasureSelected();break;
+            case Performance:ShowPerformance();break;
             case Report:{auto p=exeDir+L"\\input-latency.txt";if(!Exists(p))p=exeDir+L"\\..\\input-latency.txt";
                 if(Exists(p))ShellExecuteW(h,L"open",p.c_str(),nullptr,nullptr,SW_SHOWNORMAL);
                 else Label(statusBox,L"No packaged CI benchmark report found.");break;}
