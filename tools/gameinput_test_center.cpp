@@ -12,7 +12,7 @@
 
 namespace {
 constexpr int W=1000, H=900;
-enum { Browse=101, Load, Multi, Source, Refresh, Low, High, Left, Right, Stop, Latency, Report, Hotplug, ClearEvents };
+enum { Browse=101, Load, Multi, Source, Refresh, Low, High, Left, Right, Stop, Latency, Report, Hotplug, ClearEvents, OlderEvents, NewerEvents };
 HWND window, pathBox, multiBox, hotplugBox, sourceBox, statusBox, latencyBox, loadButton, browseButton, refreshButton, clearButton;
 HFONT font, headingFont;
 HBRUSH panelBrush;
@@ -39,7 +39,7 @@ GameInputCallbackToken subscription=0;
 bool persistent=false, multiRequested=true, autonomousRequested=false;
 ULONGLONG sessionStart=0, nextTopology=0;
 uint64_t sourceRevision=UINT64_MAX;
-unsigned displayedCount=0;
+unsigned displayedCount=0, logOffset=0;
 GameInputGamepadState state{};
 bool valid=false, demo=false, smoke=false;
 uint64_t sequence=0, stamp=0, lastSequence=0;
@@ -159,6 +159,8 @@ void SyncSources(bool chooseGameInput=false)
     }
     if(!chooseGameInput && sourceRevision==displayed.Revision())return;
     sourceRevision=displayed.Revision();
+    const unsigned lastPage=displayed.Count()?((displayed.Count()-1)/4)*4:0;
+    if(logOffset>lastPage)logOffset=lastPage;
     const int old=selected;
     devices.assign(known.begin(),known.begin()+displayedCount);
     SendMessageW(sourceBox,CB_RESETCONTENT,0,0);
@@ -367,7 +369,7 @@ void Text(HDC dc,int x,int y,const wchar_t* s,COLORREF color=RGB(224,233,245))
     SetTextColor(dc,color);SetBkMode(dc,TRANSPARENT);TextOutW(dc,x,y,s,static_cast<int>(wcslen(s)));
 }
 void DrawTopology(Gdiplus::Graphics& g,const topology_view::Journal& j,unsigned count,
-                  int selectedSource,ULONGLONG start,bool simulated)
+                  int selectedSource,ULONGLONG start,bool simulated,unsigned offset=0)
 {
     using namespace controller_visual;
     using Gdiplus::RectF;
@@ -406,13 +408,14 @@ void DrawTopology(Gdiplus::Graphics& g,const topology_view::Journal& j,unsigned 
         controller_visual::Text(g,text,RectF(24,649,952,21),13,statusColor(j.Get(static_cast<unsigned>(selectedSource)).shown));
     }
     Round(g,RectF(24,760,952,128),10,C(27,39,53),C(20,29,41),C(53,70,88));
-    swprintf_s(text,L"CONNECTION JOURNAL  |  %u retained / %llu total",j.Count(),static_cast<unsigned long long>(j.Total()));
-    controller_visual::Text(g,text,RectF(36,765,740,23),14,C(210,226,240),false,true);
+    const unsigned end=(std::min)(offset+4,j.Count());
+    swprintf_s(text,L"CONNECTION JOURNAL  |  %u-%u / %u  |  %llu total",j.Count()?offset+1:0,end,j.Count(),static_cast<unsigned long long>(j.Total()));
+    controller_visual::Text(g,text,RectF(36,765,580,23),14,C(210,226,240),false,true);
     if(!j.Count())
         controller_visual::Text(g,L"No connection transitions observed yet.",RectF(36,792,850,20),14,Dim());
-    for(unsigned i=0;i<j.Count() && i<4;++i)
+    for(unsigned i=0;offset+i<j.Count() && i<4;++i)
     {
-        const auto e=j.Newest(i);
+        const auto e=j.Newest(offset+i);
         const auto elapsed=e.time>=start?e.time-start:0;
         const auto color=(e.kind==Kind::Connected || e.kind==Kind::Reconnected)?Green():
             e.kind==Kind::Error?C(251,187,86):Dim();
@@ -432,12 +435,12 @@ void Draw(HDC dc)
     {
         Gdiplus::Graphics graphics(dc);
         controller_visual::Draw(graphics,state,valid);
-        DrawTopology(graphics,displayed,displayedCount,selected,sessionStart,demo);
+        DrawTopology(graphics,displayed,displayedCount,selected,sessionStart,demo,logOffset);
     }
     wchar_t raw[250];swprintf_s(raw,L"Mask 0x%04X   |   Sequence / packet %llu   |   Timestamp %llu us   |   Observed changes/s %u",
         static_cast<unsigned>(state.buttons),static_cast<unsigned long long>(sequence),static_cast<unsigned long long>(stamp),observed);
     Text(dc,24,670,raw);
-    Text(dc,24,741,L"Guide / Share visual only. Latency = API service time, not physical lag.",RGB(154,174,191));
+    if(selected<4)Text(dc,24,649,L"Guide / Share visual only. API timing is not physical input lag.",RGB(154,174,191));
     SelectObject(dc,old);
 }
 // Render deterministic sample artwork in CI without a controller or window.
@@ -483,16 +486,18 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
         hotplugBox=Control(L"BUTTON",L"Autonomous",BS_AUTOCHECKBOX,155,86,145,30,Hotplug);
         sourceBox=Control(L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_VSCROLL,310,86,470,220,Source);
         refreshButton=Control(L"BUTTON",L"Refresh devices",BS_PUSHBUTTON,794,86,180,30,Refresh);
-        clearButton=Control(L"BUTTON",L"Clear journal",BS_PUSHBUTTON,822,765,142,24,ClearEvents);
+        Control(L"BUTTON",L"Newer",BS_PUSHBUTTON,630,765,82,24,NewerEvents);
+        Control(L"BUTTON",L"Older",BS_PUSHBUTTON,720,765,82,24,OlderEvents);
+        clearButton=Control(L"BUTTON",L"Clear journal",BS_PUSHBUTTON,810,765,154,24,ClearEvents);
         statusBox=Control(L"STATIC",L"Direct XInput available. Choose a trusted project DLL to test GameInput.",SS_LEFT,24,122,950,25);
-        Control(L"BUTTON",L"Low motor",BS_PUSHBUTTON,24,696,112,32,Low);
-        Control(L"BUTTON",L"High motor",BS_PUSHBUTTON,143,696,112,32,High);
-        Control(L"BUTTON",L"LT rumble",BS_PUSHBUTTON,262,696,112,32,Left);
-        Control(L"BUTTON",L"RT rumble",BS_PUSHBUTTON,381,696,112,32,Right);
-        Control(L"BUTTON",L"Stop",BS_PUSHBUTTON,500,696,80,32,Stop);
-        Control(L"BUTTON",L"API latency",BS_PUSHBUTTON,590,696,150,32,Latency);
-        Control(L"BUTTON",L"CI benchmark report",BS_PUSHBUTTON,750,696,224,32,Report);
-        latencyBox=Control(L"STATIC",L"Select a device and click API latency.",SS_LEFT,24,723,950,17);
+        Control(L"BUTTON",L"Low motor",BS_PUSHBUTTON,24,692,112,28,Low);
+        Control(L"BUTTON",L"High motor",BS_PUSHBUTTON,143,692,112,28,High);
+        Control(L"BUTTON",L"LT rumble",BS_PUSHBUTTON,262,692,112,28,Left);
+        Control(L"BUTTON",L"RT rumble",BS_PUSHBUTTON,381,692,112,28,Right);
+        Control(L"BUTTON",L"Stop",BS_PUSHBUTTON,500,692,80,28,Stop);
+        Control(L"BUTTON",L"API latency",BS_PUSHBUTTON,590,692,150,28,Latency);
+        Control(L"BUTTON",L"CI benchmark report",BS_PUSHBUTTON,750,692,224,28,Report);
+        latencyBox=Control(L"STATIC",L"Select a device and click API latency.",SS_LEFT,24,726,950,24);
         {auto p=exeDir+L"\\..\\gameinput.dll";if(!Exists(p))p=exeDir+L"\\gameinput.dll";if(Exists(p))Label(pathBox,p.c_str());}
         if(!font || !pathBox || !browseButton || !loadButton || !multiBox || !hotplugBox || !sourceBox || !refreshButton || !statusBox || !latencyBox || !clearButton)
             return -1;
@@ -513,7 +518,9 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
             case Load:LoadDll();break;
             case Refresh:RefreshSources();break;
             case Multi:EnableWindow(hotplugBox,SendMessageW(multiBox,BM_GETCHECK,0,0)==BST_CHECKED);break;
-            case ClearEvents:{std::lock_guard<std::mutex> lock(inventory->mutex);inventory->journal.ClearEvents();displayed=inventory->journal;break;}
+            case ClearEvents:{std::lock_guard<std::mutex> lock(inventory->mutex);inventory->journal.ClearEvents();displayed=inventory->journal;logOffset=0;break;}
+            case OlderEvents:if(logOffset+4<displayed.Count())logOffset+=4;break;
+            case NewerEvents:logOffset=logOffset>=4?logOffset-4:0;break;
             case Low:case High:case Left:case Right:Pulse(LOWORD(wp));break;
             case Stop:StopRumble();break;
             case Latency:MeasureSelected();break;
