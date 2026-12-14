@@ -6,6 +6,14 @@ The optional adapter is implemented and CI validated at 53ab093; real Steam Inpu
 
 GameInput2XInput is a partial Windows GameInput compatibility library backed by XInput. It is not the official Microsoft runtime or a complete GameInput implementation. The DLL is loaded by a Windows game, including games running under Wine/Proton.
 
+## Binary downloads / Téléchargements des binaires
+
+[Stable 1.1.0](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.1.0) · [All releases and development pre-releases](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases)
+
+Successful x86/x64 builds on dev, gameinput2steaminput and gameinput2hid are published as commit-specific GitHub **pre-releases**, after their respective tests succeed. They do not replace the stable Latest release. Look for tags beginning with `v1.2.0-dev-`, `steaminput-exp-` or `hid-research-`. Every release targets its exact source commit and includes source, SHA-256 checksums and documentation. No executable is committed to source history. Development packages contain the DLL and tools; separate tools-only archives are provided for testing the stable DLL too. Steam Input packages contain the experimental DLL; HID packages contain only the metadata probe. SDL3 is not yet implemented and has no binary release.
+
+Les préversions sont téléchargeables depuis Releases sans passer par les artefacts temporaires d'Actions. Choisir x86 ou x64 selon l'exécutable testé. Les préversions restent expérimentales : succès CI ne signifie pas validation physique. Les anciens artefacts Actions restent des références historiques. Une préversion est publiée après la réussite des deux architectures ; un échec ne remplace pas une version précédente.
+
 ## Choose a branch / Choisir une branche
 
 | Branch | Status and purpose / Statut et objectif | Artifact / Archive |
