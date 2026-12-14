@@ -7,6 +7,10 @@
 #ifndef PCH_H
 #define PCH_H
 
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+
 #ifdef _MSC_VER
 #pragma comment(lib, "xinput")
 #endif

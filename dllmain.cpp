@@ -1,36 +1,67 @@
 // dllmain.cpp : Defines the entry point for the DLL application.
 
-#define NOMINMAX // Prevents windows.h from breaking min/max
-
 #include "pch.h"
 #include "gameinput.h"
 #include "aixlog.hpp"
 #include "xinput.h"
 #include <algorithm>
+#include <atomic>
+#include <mutex>
+#include <utility>
+#include "input_math.h"
 
-#define LOG_FUNCTION_CALL do {															\
-	static bool emitted = false;														\
-	if (!emitted)																		\
-	{																					\
-		LOG(AixLog::Severity::info) << "function invoked" << std::endl;					\
-		emitted = true;																	\
-	}																					\
+// Initialize logging on first API use, not under the Windows loader lock.
+// The setting is read once per process; 0 disables all logging.
+static bool LoggingEnabled() noexcept
+{
+    static const bool enabled = []() noexcept {
+        wchar_t value[8] = {};
+        if (GetEnvironmentVariableW(L"GAMEINPUT2XINPUT_LOG", value, 8) == 1
+            && value[0] == L'0')
+            return false;
+        try
+        {
+            auto sink_cout = std::make_shared<AixLog::SinkCout>(AixLog::Severity::info);
+            auto sink_file = std::make_shared<AixLog::SinkFile>(AixLog::Severity::info, "gameinput.log");
+            AixLog::Log::init({ sink_cout, sink_file });
+            return true;
+        }
+        catch (...)
+        {
+            return false;
+        }
+    }();
+    return enabled;
+}
+
+#define LOG_SAFE(severity, message) do { \
+    if (LoggingEnabled()) { \
+        try { LOG(severity) << message << std::endl; } catch (...) {} \
+    } \
 } while (0)
 
-BOOL APIENTRY DllMain(HMODULE hModule,
-	DWORD  ul_reason_for_call,
-	LPVOID lpReserved
-)
-{
-	if (ul_reason_for_call == DLL_PROCESS_ATTACH)
-	{
-		auto sink_cout = std::make_shared<AixLog::SinkCout>(AixLog::Severity::trace);
-		auto sink_file = std::make_shared<AixLog::SinkFile>(AixLog::Severity::trace, "gameinput.log");
-		AixLog::Log::init({ sink_cout, sink_file });
-		LOG_FUNCTION_CALL;
-	}
+#define LOG_FUNCTION_CALL do { \
+    static std::atomic<bool> emitted{false}; \
+    if (!emitted.exchange(true, std::memory_order_relaxed)) \
+        LOG_SAFE(AixLog::Severity::info, "function invoked"); \
+} while (0)
 
-	return TRUE;
+BOOL APIENTRY DllMain(HMODULE, DWORD, LPVOID)
+{
+    return TRUE;
+}
+
+static uint64_t TimestampMicroseconds() noexcept
+{
+    static const uint64_t frequency = []() noexcept -> uint64_t {
+        LARGE_INTEGER value = {};
+        return QueryPerformanceFrequency(&value) && value.QuadPart > 0
+            ? static_cast<uint64_t>(value.QuadPart) : 0;
+    }();
+    LARGE_INTEGER counter = {};
+    if (!QueryPerformanceCounter(&counter) || counter.QuadPart < 0)
+        return 0;
+    return input_math::CounterToMicroseconds(static_cast<uint64_t>(counter.QuadPart), frequency);
 }
 
 // https://github.com/SpecialKO/SpecialK/blob/245e0c06b4cc2785972a35adbe0b4d1552a83b5b/src/input/game_input.cpp#L1859
@@ -42,14 +73,14 @@ static void ConvertXInputToGameInput(const XINPUT_STATE& xinputState, GameInputG
 	state->buttons = GameInputGamepadNone;
 
 	state->leftThumbstickX =
-		static_cast <float> (static_cast <double> (xgamepad.sThumbLX) / 32767.0);
+		input_math::NormalizeAxis(xgamepad.sThumbLX);
 	state->leftThumbstickY =
-		static_cast <float> (static_cast <double> (xgamepad.sThumbLY) / 32767.0);
+		input_math::NormalizeAxis(xgamepad.sThumbLY);
 
 	state->rightThumbstickX =
-		static_cast <float> (static_cast <double> (xgamepad.sThumbRX) / 32767.0);
+		input_math::NormalizeAxis(xgamepad.sThumbRX);
 	state->rightThumbstickY =
-		static_cast <float> (static_cast <double> (xgamepad.sThumbRY) / 32767.0);
+		input_math::NormalizeAxis(xgamepad.sThumbRY);
 
 	state->leftTrigger =
 		static_cast <float> (static_cast <double> (xgamepad.bLeftTrigger) / 255.0);
@@ -78,7 +109,7 @@ static void ConvertXInputToGameInput(const XINPUT_STATE& xinputState, GameInputG
 
 class GameInputDeviceState {
 public:
-	int xinputSlot = -1;
+	std::atomic<int> xinputSlot{-1};
 };
 
 class GameInputDevice : public IGameInputDevice {
@@ -222,18 +253,12 @@ public:
 
 		if (params != nullptr)
 		{
-			float leftTotal  = params->lowFrequency + params->leftTrigger;
-			float rightTotal = params->highFrequency + params->rightTrigger;
-
-			auto clamp = [](float v) { return v < 0.0f ? 0.0f : (v > 1.0f ? 1.0f : v); };
-			leftTotal  = clamp(leftTotal);
-			rightTotal = clamp(rightTotal);
-
-			vibration.wLeftMotorSpeed  = static_cast<WORD>(leftTotal  * 65535.0f);
-			vibration.wRightMotorSpeed = static_cast<WORD>(rightTotal * 65535.0f);
+			// XInput has two motors: fold trigger effects into the main motors.
+			vibration.wLeftMotorSpeed = input_math::MotorSpeed(params->lowFrequency, params->leftTrigger);
+			vibration.wRightMotorSpeed = input_math::MotorSpeed(params->highFrequency, params->rightTrigger);
 		}
 
-		auto xinputSlot = _deviceState->xinputSlot;
+		const auto xinputSlot = _deviceState->xinputSlot.load();
 
 		if (xinputSlot != -1)
 		{
@@ -241,7 +266,7 @@ public:
 
 			if (result != ERROR_SUCCESS)
 			{
-				LOG(AixLog::Severity::error) << "xinput set state error: " << result << " slot: " << xinputSlot << std::endl;
+				LOG_SAFE(AixLog::Severity::error, "xinput set state error: " << result << " slot: " << xinputSlot);
 			}
 		}
 	}
@@ -311,8 +336,11 @@ public:
 
 class GameInputReading : public IGameInputReading {
 private:
-	LARGE_INTEGER _timestamp = {};
-	XINPUT_STATE _lastXinputState = {};
+	std::atomic<uint64_t> _timestamp{0};
+	std::atomic<uint64_t> _sequence{0};
+	std::mutex _readingMutex;
+	DWORD _lastPacketNumber = 0;
+	bool _hasPacket = false;
 	GameInputDeviceState* _deviceState;
 	bool _logAllXinputErrorsOnce = true;
 
@@ -348,13 +376,13 @@ public:
 	uint64_t GetSequenceNumber(GameInputKind inputKind) noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		return 0;
+		return (inputKind & GameInputKindGamepad) != 0 ? _sequence.load() : 0;
 	}
 
 	uint64_t GetTimestamp() noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		return _timestamp.QuadPart;
+		return _timestamp.load();
 	}
 
 	void GetDevice(IGameInputDevice** device) noexcept override
@@ -456,13 +484,17 @@ public:
 	{
 		LOG_FUNCTION_CALL;
 
+		if (state == nullptr)
+			return false;
+
+		std::lock_guard<std::mutex> lock(_readingMutex);
 		XINPUT_STATE xinputState;
 		bool xinputSuccess = false;
 
 		ZeroMemory(&xinputState, sizeof(XINPUT_STATE));
 		ZeroMemory(state, sizeof(GameInputGamepadState));
 
-		auto xinputSlot = _deviceState->xinputSlot;
+		const auto xinputSlot = _deviceState->xinputSlot.load();
 
 		if (xinputSlot == -1)
 		{
@@ -472,7 +504,7 @@ public:
 
 				if (result == ERROR_SUCCESS)
 				{
-					LOG(AixLog::Severity::info) << "using xinput slot: " << i << std::endl;
+					LOG_SAFE(AixLog::Severity::info, "using xinput slot: " << i);
 					xinputSuccess = true;
 					_deviceState->xinputSlot = i;
 					break;
@@ -481,7 +513,7 @@ public:
 				{
 					if (_logAllXinputErrorsOnce)
 					{
-						LOG(AixLog::Severity::error) << "xinput error: " << result << " slot: " << i << std::endl;
+						LOG_SAFE(AixLog::Severity::error, "xinput error: " << result << " slot: " << i);
 					}
 				}
 			}
@@ -498,25 +530,27 @@ public:
 			}
 			else
 			{
-				LOG(AixLog::Severity::error) << "xinput error: " << result << " slot: " << xinputSlot << std::endl;
+				LOG_SAFE(AixLog::Severity::error, "xinput error: " << result << " slot: " << xinputSlot);
 				_logAllXinputErrorsOnce = true;
 			}
 		}
 
 		if (xinputSuccess)
 		{
-			if (std::exchange(_lastXinputState.dwPacketNumber, xinputState.dwPacketNumber) < xinputState.dwPacketNumber)
+			if (!_hasPacket || _lastPacketNumber != xinputState.dwPacketNumber)
 			{
-				QueryPerformanceCounter(&_timestamp);
+				_lastPacketNumber = xinputState.dwPacketNumber;
+				_hasPacket = true;
+				_timestamp.store(TimestampMicroseconds());
+				++_sequence;
 			}
 
 			ConvertXInputToGameInput(xinputState, state);
 		}
 		else
 		{
-			_timestamp = {};
 			_deviceState->xinputSlot = -1;
-			_lastXinputState.dwPacketNumber = 0;
+			_hasPacket = false;
 		}
 
 		return xinputSuccess;
@@ -541,6 +575,7 @@ private:
 	GameInputDevice _device{ &_deviceState };
 	GameInputReading _reading{ &_deviceState };
 	UINT64 _lastGamepadReading = 0;
+	std::mutex _nextReadingMutex;
 
 public:
 	HRESULT QueryInterface(const IID& riid, void** ppvObj) noexcept override
@@ -564,7 +599,7 @@ public:
 	uint64_t GetCurrentTimestamp() noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		return 0;
+		return TimestampMicroseconds();
 	}
 
 	HRESULT GetCurrentReading(GameInputKind inputKind, IGameInputDevice* device, IGameInputReading** reading) noexcept override
@@ -586,10 +621,12 @@ public:
 
 		if (device == &_device)
 		{
+			std::lock_guard<std::mutex> lock(_nextReadingMutex);
 			GameInputGamepadState gamepad_state = {};
 			if (_reading.GetGamepadState(&gamepad_state))
 			{
-				if (std::exchange(_lastGamepadReading, _reading.GetTimestamp()) < _reading.GetTimestamp())
+				const auto sequence = _reading.GetSequenceNumber(GameInputKindGamepad);
+				if (std::exchange(_lastGamepadReading, sequence) != sequence)
 				{
 					*reading = &_reading;
 					return S_OK;
@@ -626,14 +663,12 @@ public:
 
 		if ((inputKind & GameInputKindGamepad) != 0 && (statusFilter & GameInputDeviceConnected) != 0)
 		{
-			LOG(AixLog::Severity::info) << "calling device callback with our fake device" << std::endl;
-			LARGE_INTEGER timestamp;
-			QueryPerformanceCounter(&timestamp);
-			callbackFunc(callbackToken != nullptr ? *callbackToken : 0, context, &_device, timestamp.QuadPart, GameInputDeviceConnected, GameInputDeviceConnected);
+			LOG_SAFE(AixLog::Severity::info, "calling device callback with our fake device");
+			callbackFunc(callbackToken != nullptr ? *callbackToken : 0, context, &_device, TimestampMicroseconds(), GameInputDeviceConnected, GameInputDeviceConnected);
 			return S_OK;
 		}
 
-		LOG(AixLog::Severity::info) << "not returning fake device, inputKind: " << inputKind << " statusFilter: " << statusFilter << std::endl;
+		LOG_SAFE(AixLog::Severity::info, "not returning fake device, inputKind: " << inputKind << " statusFilter: " << statusFilter);
 
 		return E_NOTIMPL;
 	}
@@ -712,6 +747,9 @@ public:
 extern "C" __declspec(dllexport) HRESULT __stdcall GameInputCreate(_COM_Outptr_ IGameInput** gameInput)
 {
 	LOG_FUNCTION_CALL;
+
+	if (gameInput == nullptr)
+		return E_POINTER;
 
 	static GameInput gameInputSingleton{};
 

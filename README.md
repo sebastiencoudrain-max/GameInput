@@ -8,3 +8,30 @@ This library partially reimplements gameinput using xinput.
 # Tested games
 - Stalker 2
 - Kingdom Come: Deliverance II
+
+## Development version 1.1.0 (not yet validated)
+
+- Build with Visual Studio 2022 (MSVC v143), Release x64 or x86.
+- To disable all compatibility-library logging, set `GAMEINPUT2XINPUT_LOG=0` before starting the game.
+- This still exposes a single emulated gamepad backed by XInput; multiple devices and full GameInput callbacks are not implemented.
+
+### Batocera / Wine-Proton
+
+The upstream 1.0.3 DLL was reported working with RENNSPORT on Batocera 44. Version 1.1.0 still needs runtime validation. Back up the working DLL, then put the matching-architecture replacement next to the main game executable as `gameinput.dll`.
+
+Preserve Batocera's DirectX DLL overrides when adding the GameInput native override. For example, in the game's `autorun.cmd` (adapt if your configuration differs):
+
+```ini
+ENV=env WINEDLLOVERRIDES="${WINEDLLOVERRIDES};gameinput=n,b"
+```
+
+Optional: append `GAMEINPUT2XINPUT_LOG=0` to that line. Do not overwrite any existing DLL overrides needed by DXVK or VKD3D.
+
+### Tests
+
+From a Visual Studio Developer Command Prompt at the repository root:
+
+```bat
+cl /nologo /EHsc /std:c++14 tests\input_math_tests.cpp /Fe:input_math_tests.exe
+input_math_tests.exe
+```
