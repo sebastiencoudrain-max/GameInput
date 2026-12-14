@@ -65,7 +65,7 @@ SDL3 is planning only. Do not install SDL3.dll or treat the current branch binar
 | Loader error | Actual executable path, architecture, imports and overrides |
 | Game crashes | Restore baseline; check graphical overrides and GameInput ABI |
 | No controller input | Confirm XInput works in same runner/prefix, test one controller, check native load |
-| Wrong controller | One virtual gamepad, first available XInput slot |
+| Wrong controller | Classic mode: first available XInput slot; dev multi-device mode: check enumeration indices and XInput slots |
 | No rumble | Game setting, controller capabilities and runner support |
 | No trigger rumble | Steam adapter conditions, fallback may be active |
 | HID probe empty | XInput may not expose an accessible HID interface |
@@ -88,4 +88,4 @@ Use Platform=Win32 for x86. Check MSBuild output for the DLL location. Recent 1.
 
 ## Standalone controller diagnostic (1.2.0-dev)
 
-See [GAMEINPUT_TEST.md](GAMEINPUT_TEST.md) for gameinput_test.exe, which can test the project DLLs including stable 1.1.0. It lists devices, watches inputs and requests bounded rumble pulses. Multi-controller support in the DLL is still planned.
+See [GAMEINPUT_TEST.md](GAMEINPUT_TEST.md) for gameinput_test.exe, which can test the project DLLs including stable 1.1.0. It lists devices, watches inputs and requests bounded rumble pulses. The 1.2.0 dev prototype exposes up to four connected slots when GAMEINPUT2XINPUT_MULTIPAD=1 is set before launch. The one-device mode remains default. Physical validation is pending.

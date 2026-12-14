@@ -102,7 +102,7 @@ SDL3 : aucune DLL SDL3 à installer ; ne pas télécharger SDL3.dll dans l'espoi
 | DLL introuvable / erreur de chargement | Nom, emplacement, architecture, imports et override ; ne pas télécharger des DLL système aléatoires |
 | Jeu ne démarre plus | Restaurer la DLL et les options d'origine ; vérifier les overrides graphiques et la compatibilité ABI |
 | Aucune entrée | Tester XInput dans le même runner/préfixe, une seule manette, vérifier la trace native |
-| Manette incorrecte | La DLL expose une seule manette virtuelle ; le premier slot XInput disponible est choisi |
+| Manette incorrecte | En mode classique, une seule manette virtuelle utilise le premier slot disponible ; en mode multimanette dev, vérifier les indices d'énumération et les ports XInput |
 | Absence de vibration | Activer les vibrations dans le jeu, vérifier alimentation et support du runner, tester la version classique |
 | Pas de vibration des gâchettes avec Steam | Interface/version, correspondance du slot, modèle pris en charge ; le fallback est possible |
 | Aucun HID visible | XInput peut fonctionner sans accès HID exposé au processus Windows |
@@ -125,4 +125,4 @@ Pour x86, utiliser Platform=Win32. Lancer depuis un Developer Command Prompt app
 
 ## Outil de diagnostic autonome (1.2.0-dev)
 
-Voir [GAMEINPUT_TEST.md](GAMEINPUT_TEST.md) pour télécharger et utiliser gameinput_test.exe avec les DLL du projet, notamment la 1.1.0 stable. Il liste les périphériques, affiche les entrées et permet de demander des vibrations temporisées. Le support multimanette de la DLL reste à développer.
+Voir [GAMEINPUT_TEST.md](GAMEINPUT_TEST.md) pour télécharger et utiliser gameinput_test.exe avec les DLL du projet, notamment la 1.1.0 stable. Il liste les périphériques, affiche les entrées et permet de demander des vibrations temporisées. Sur dev 1.2.0, le prototype multimanette est activable par GAMEINPUT2XINPUT_MULTIPAD=1 avant le lancement. Il énumère jusqu'à quatre ports connectés, avec des lectures et vibrations indépendantes. Par défaut, le mode historique à une manette est conservé. Les essais physiques restent nécessaires.

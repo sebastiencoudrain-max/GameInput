@@ -38,7 +38,7 @@ On Batocera use the Wine/Proton version you intend to test; a system Wine instal
 1. Connect one controller; run list on stable 1.1.0, then on dev. Compare announced device count and XInput slots.
 2. Watch while pressing each button, moving both sticks to their limits and releasing them, and sweeping both triggers. Verify values and sequence changes.
 3. Issue separate low/high/left/right pulses and record the actual motors. Repeat USB and Bluetooth separately.
-4. Repeat watch with two, three and four controllers as later milestones implement multi-device support. Record the expected versus observed enumeration and independence. Currently only one virtual GameInput device is expected.
+4. Repeat watch with two, three and four controllers as later milestones implement multi-device support. Record the expected versus observed enumeration and independence. With the stable DLL or default dev mode, only one virtual GameInput device is expected; with the opt-in dev mode, expect one device per connected slot.
 5. Record DLL version, commit, architecture, controller model, connection, runner version and outcomes; send results to the maintainer for docs/COMPATIBILITY.md. Never mark physical tests as passed based on CI alone.
 
 ## Build locally
