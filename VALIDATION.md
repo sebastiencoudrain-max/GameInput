@@ -16,7 +16,10 @@
 - [x] Compare existing RC1/dev synthetic reports; implement same-process three-mode CPU/polling/latency benchmark and inactive-subscriber fast path.
 - [x] Benchmark reviewed; see docs/HOTPLUG_PERFORMANCE.md and docs/AUDIT_1.3.0.md. CPU granularity and physical latency remain unresolved.
 - [x] Runtime baseline 2c760d2 passed both architecture jobs and publication (49327650685), including logger concurrency, 41 real DLL load/unload cycles, GDI ownership, GUI smoke and ABI/import audits.
-- [ ] Named 1.3.0-RC1 metadata, exact-revision x86/x64 CI and publication.
+- [x] Corrected Test Center flicker and click crash: reusable GDI frame, guarded viewport, heap-backed paths and isolated command dispatch. Dev 03a036af1de8 passed x86/x64 CI and publication (49330618127); maintenance 99cc74d3fe97 passed both builds and GUI interaction smoke (49330628473).
+- [x] Maintainer's limited Windows 11 x64 retest reported the issue apparently resolved on corrected dev build (2026-12-14). Extended GUI, hardware and Wine testing remains deferred.
+- [x] Prepare named 1.3.0-RC1 metadata and separate maintenance branch, preserving stable.
+- [ ] Exact final candidate CI and release publication (check GitHub Actions and Releases; not implied by earlier green runs).
 - [ ] Validate real controllers and Wine separately.
 
 Historical 1.2.0 evidence follows; it does not certify 1.3.0 runtime changes.
