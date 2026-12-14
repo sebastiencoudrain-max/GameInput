@@ -50,3 +50,18 @@ Compared with the earlier baseline in HOTPLUG_PERFORMANCE.md, some synthetic val
 2. Review exact-revision benchmark reports and record known limitations. No whole-process leak proof is claimed.
 3. Review CI publication permissions and verify candidate archives, hashes and source identity; no promotion of master.
 4. Prepare named 1.3.0-RC1 and separate maintenance branch only after the above. Physical Windows/Proton controller, DPI and graphical acceptance remains deferred, as requested by maintainer.
+
+## Runtime baseline verification before named RC1
+
+CI 49327650685, commit 2c760d2: both Windows jobs and development publication succeeded. The new logger tests passed 8,192 records and 256 thread lifetimes; the DLL integration test passed all 41 load/unload cycles with separate INIs and logs, Unicode path, unrelated working directory and environment precedence. GDI counters were 2 before and 2 after on both architectures. GUI smoke and ABI/import audits passed; the expected two imports and pinned ABI header were preserved. Synthetic mean/P99 (us, logging disabled, shared runners):
+
+| Scenario | x64 | x86 |
+|---|---:|---:|
+| Legacy filtered unchanged | 0.055 / 0.100 | 0.102 / 0.200 |
+| Multi filtered unchanged | 0.069 / 0.100 | 0.114 / 0.300 |
+| Multi unfiltered unchanged | 0.090 / 0.100 | 0.167 / 0.200 |
+| Multi filtered changed | 0.146 / 0.200 | 0.257 / 0.400 |
+| Multi unfiltered changed | 0.171 / 0.200 | 0.305 / 0.400 |
+| Multi next changed | 0.228 / 0.300 | 0.482 / 0.600 |
+
+The named candidate is built again with its own version metadata and packaging gate. This is not a physical acceptance result or an isolated logger-overhead measurement.
