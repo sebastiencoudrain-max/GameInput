@@ -10,7 +10,7 @@ Vibration buttons send a 500 ms pulse at 50%, with stop on timeout, selection ch
 
 API latency runs 1000 measured calls plus warmup on the selected source and displays mean, P50/P95/P99/max in microseconds. The interface temporarily pauses during measurement; this is not physical input-to-display lag. CI benchmark report opens the packaged input-latency.txt (synthetic results); use the existing benchmark executable for a fresh synthetic run, and the CLI for CSV/stream/longer measurements. HID probe remains a separate console research tool. See INPUT_LATENCY.md.
 
-Demo mode: gameinput_test_center.exe --demo (simulated state; no vibration or latency commands). CI --smoke opens the demo window, draws it and closes after a short timer. CI does not validate real visual interaction, Wine windowing, physical rumble or input lag. Test under the actual runner later.
+Demo mode: gameinput_test_center.exe --demo (simulated stick motion and cycling buttons; no vibration or latency commands). CI --smoke opens the demo window, draws it and closes after a short timer. CI does not validate real visual interaction, Wine windowing, physical rumble or input lag. Test under the actual runner later.
 
 Build in VS2022 developer prompt:
 ```bat

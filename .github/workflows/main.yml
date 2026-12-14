@@ -173,6 +173,7 @@ jobs:
           exit /b 0
 
       - name: Build native Win32 graphical test center
+        timeout-minutes: 3
         shell: cmd
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}

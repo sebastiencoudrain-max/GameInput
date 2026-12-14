@@ -64,7 +64,11 @@ void PollSelected()
         state.leftThumbstickX=static_cast<float>(std::sin(a));state.leftThumbstickY=static_cast<float>(std::cos(a));
         state.rightThumbstickX=-state.leftThumbstickY;state.rightThumbstickY=state.leftThumbstickX;
         state.leftTrigger=(state.leftThumbstickX+1)/2;state.rightTrigger=(state.leftThumbstickY+1)/2;
-        state.buttons=GameInputGamepadA|GameInputGamepadDPadUp|GameInputGamepadLeftShoulder;
+        const GameInputGamepadButtons buttons[]={GameInputGamepadA,GameInputGamepadB,GameInputGamepadX,GameInputGamepadY,
+            GameInputGamepadDPadUp,GameInputGamepadDPadRight,GameInputGamepadDPadDown,GameInputGamepadDPadLeft,
+            GameInputGamepadLeftShoulder,GameInputGamepadRightShoulder,GameInputGamepadLeftThumbstick,
+            GameInputGamepadRightThumbstick,GameInputGamepadMenu,GameInputGamepadView};
+        state.buttons=buttons[(GetTickCount64()/500)%_countof(buttons)];
         sequence=GetTickCount64()/16;valid=true;
     }
     else if(selected<4)
@@ -125,6 +129,7 @@ void RebuildSources()
 }
 void BrowseDll()
 {
+    StopRumble();
     wchar_t file[32768]{};
     OPENFILENAMEW of{};of.lStructSize=sizeof(of);of.hwndOwner=window;of.lpstrFile=file;of.nMaxFile=_countof(file);
     of.lpstrFilter=L"GameInput DLL (*.dll)\0*.dll\0All files\0*.*\0";of.Flags=OFN_FILEMUSTEXIST|OFN_NOCHANGEDIR;
@@ -133,6 +138,7 @@ void BrowseDll()
 void LoadDll()
 {
     if(module || demo)return;
+    StopRumble();
     wchar_t raw[32768]{},absolute[32768]{};
     GetWindowTextW(pathBox,raw,_countof(raw));
     if(!*raw){BrowseDll();GetWindowTextW(pathBox,raw,_countof(raw));}
@@ -202,6 +208,27 @@ void Shape(HDC dc,int x,int y,int w,int h,COLORREF fill,bool circle=false)
     if(circle)Ellipse(dc,x,y,x+w,y+h);else RoundRect(dc,x,y,x+w,y+h,16,16);
     SelectObject(dc,pen);SelectObject(dc,old);DeleteObject(b);
 }
+void ControllerBody(HDC dc)
+{
+    // Original stylized Xbox-like silhouette, including two hand grips.
+    HBRUSH b=CreateSolidBrush(RGB(28,40,59));
+    HPEN pen=CreatePen(PS_SOLID,2,RGB(72,91,117));
+    auto ob=SelectObject(dc,b);auto op=SelectObject(dc,pen);
+    BeginPath(dc);MoveToEx(dc,230,190,nullptr);
+    POINT curves[]={
+        {300,173},{385,190},{500,190},
+        {615,190},{700,173},{770,190},
+        {845,210},{877,310},{900,410},
+        {923,510},{882,561},{830,550},
+        {780,540},{738,486},{688,480},
+        {610,465},{390,465},{312,480},
+        {262,486},{220,540},{170,550},
+        {118,561},{77,510},{100,410},
+        {123,310},{155,210},{230,190}
+    };
+    PolyBezierTo(dc,curves,_countof(curves));CloseFigure(dc);EndPath(dc);StrokeAndFillPath(dc);
+    SelectObject(dc,op);SelectObject(dc,ob);DeleteObject(pen);DeleteObject(b);
+}
 void ButtonFace(HDC dc,int x,int y,int w,int h,const wchar_t* name,GameInputGamepadButtons bit,bool circle=false)
 {
     bool pressed=valid && (state.buttons&bit)!=0;
@@ -232,12 +259,12 @@ void Draw(HDC dc)
     auto old=SelectObject(dc,font);
     Text(dc,24,14,L"GAMEINPUT  /  TEST CENTER",RGB(100,185,255));
     Text(dc,24,150,demo?L"DEMO - SIMULATED INPUT":(valid?L"INPUT LIVE":L"NO ACTIVE READING"),valid?RGB(35,203,139):RGB(255,178,92));
-    Shape(dc,85,180,830,382,RGB(28,40,59));
+    ControllerBody(dc);
     Shape(dc,170,237,660,264,RGB(40,54,75));
     Trigger(dc,208,223,state.leftTrigger,L"LT");Trigger(dc,632,223,state.rightTrigger,L"RT");
     ButtonFace(dc,208,255,160,36,L"LB",GameInputGamepadLeftShoulder);
     ButtonFace(dc,632,255,160,36,L"RB",GameInputGamepadRightShoulder);
-    Stick(dc,245,310,state.leftThumbstickX,state.leftThumbstickY,L"L3",GameInputGamepadLeftThumbstick);
+    Stick(dc,210,310,state.leftThumbstickX,state.leftThumbstickY,L"L3",GameInputGamepadLeftThumbstick);
     Stick(dc,530,390,state.rightThumbstickX,state.rightThumbstickY,L"R3",GameInputGamepadRightThumbstick);
     ButtonFace(dc,429,292,55,32,L"VIEW",GameInputGamepadView);
     ButtonFace(dc,516,292,55,32,L"MENU",GameInputGamepadMenu);
@@ -280,8 +307,11 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
         Control(L"BUTTON",L"CI benchmark report",BS_PUSHBUTTON,750,632,224,32,Report);
         latencyBox=Control(L"STATIC",L"Select a device and click API latency.",SS_LEFT,24,710,950,24);
         {auto p=exeDir+L"\\..\\gameinput.dll";if(!Exists(p))p=exeDir+L"\\gameinput.dll";if(Exists(p))Label(pathBox,p.c_str());}
-        RebuildSources();SetTimer(h,1,16,nullptr);
-        if(smoke)SetTimer(h,2,400,nullptr);
+        if(!font || !pathBox || !browseButton || !loadButton || !multiBox || !sourceBox || !refreshButton || !statusBox || !latencyBox)
+            return -1;
+        RebuildSources();
+        if(!SetTimer(h,1,16,nullptr))return -1;
+        if(smoke && !SetTimer(h,2,400,nullptr))return -1;
         return 0;
     case WM_COMMAND:
         if(LOWORD(wp)==Source && HIWORD(wp)==CBN_SELCHANGE)

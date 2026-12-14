@@ -56,3 +56,7 @@ The compiled synthetic benchmark is also supplied in the development pre-release
 ## First CI baseline and optimization
 
 Run 49291960732: x64 synthetic mean 0.102 us (four-slot unchanged), 0.286 us (next changed); x86 0.126 and 0.356 us. Unsuccessful actual no-controller scans averaged 77.424 us x64 / 73.014 us x86. These are different workloads; do not compare the mock numbers to physical lag. The first optimization throttles known-empty slots for unfiltered reads only (100 ms retry), with no intentional throttle for connected devices. Benchmark now reports actual mock poll counts including warmup; deterministic tests verify the retry policy independently of timing noise.
+
+## Optimization CI result
+
+Run 49296527673 passed. Both x86 and x64 reported 20,128 active-slot polls (including warmup) and only one probe of each of the three empty slots. The actual all-unavailable real API test (100 unsuccessful calls, after warmup) averaged 0.101 us x86 and 0.076 us x64, compared with 73.014/77.424 us before throttling. This is the cached empty-port path, not physical input latency. Synthetic changed next-reading mean was 0.496 us x86 / 0.311 us x64. Hosted runner noise and additional bookkeeping preclude claiming a universal speedup for connected devices.
