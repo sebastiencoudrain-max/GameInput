@@ -2,10 +2,18 @@ name: Build and test DLL
 
 on:
   push:
-    branches: [master, dev]
+    branches: ['release/1.2.0']
   pull_request:
-    branches: [master, dev]
+    branches: ['release/1.2.0']
   workflow_dispatch:
+    inputs:
+      publish_candidate:
+        description: 'Publish the named candidate after both builds pass'
+        type: boolean
+        default: false
+
+env:
+  CANDIDATE_VERSION: '1.2.0-rc1'
 
 permissions:
   contents: read
@@ -234,7 +242,7 @@ jobs:
         run: |
           $dll = Get-Item artifacts/gameinput2xinput.dll -ErrorAction Stop
           Write-Host "File version: $($dll.VersionInfo.FileVersion)"
-          if ($dll.VersionInfo.FileVersion -ne "1.2.0-rc1" -or $dll.VersionInfo.ProductVersion -ne "1.2.0-rc1" -or -not $dll.VersionInfo.IsPreRelease) { throw "Expected RC1 prerelease metadata" }
+          if ($dll.VersionInfo.FileVersion -ne $env:CANDIDATE_VERSION -or $dll.VersionInfo.ProductVersion -ne $env:CANDIDATE_VERSION -or -not $dll.VersionInfo.IsPreRelease) { throw "Expected candidate prerelease metadata" }
           if ($dll.VersionInfo.FileMajorPart -ne 1 -or $dll.VersionInfo.FileMinorPart -ne 2 -or $dll.VersionInfo.FileBuildPart -ne 0 -or $dll.VersionInfo.FilePrivatePart -ne 0) { throw "Expected file version 1.2.0.0" }
           New-Item -ItemType Directory -Path package -Force | Out-Null
           Copy-Item $dll.FullName package/gameinput.dll
@@ -256,20 +264,20 @@ jobs:
       - name: Upload DLL
         uses: actions/upload-artifact@v4
         with:
-          name: gameinput-1.2.0-rc1-${{ matrix.arch }}
+          name: gameinput-${{ env.CANDIDATE_VERSION }}-${{ matrix.arch }}
           path: package/
           if-no-files-found: error
 
 
   publish-prerelease:
-    name: Publish tested RC1 binaries
+    name: Publish tested maintenance candidate
     needs: build
-    if: github.ref == 'refs/heads/dev' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: github.ref == 'refs/heads/release/1.2.0' && github.event_name == 'workflow_dispatch' && inputs.publish_candidate
     runs-on: ubuntu-latest
     permissions:
       contents: write
     concurrency:
-      group: prerelease-dev-${{ github.sha }}
+      group: prerelease-maintenance-${{ env.CANDIDATE_VERSION }}
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
@@ -277,11 +285,11 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: gameinput-1.2.0-rc1-x64
+          name: gameinput-${{ env.CANDIDATE_VERSION }}-x64
           path: release-x64
       - uses: actions/download-artifact@v4
         with:
-          name: gameinput-1.2.0-rc1-x86
+          name: gameinput-${{ env.CANDIDATE_VERSION }}-x86
           path: release-x86
       - name: Verify, package and publish exact tested revision
         env:
@@ -289,14 +297,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tag="v1.2.0-rc1"
+          tag="v$CANDIDATE_VERSION"
+          [[ "$CANDIDATE_VERSION" =~ ^1\.2\.0-rc[1-9][0-9]*$ ]] || exit 1
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             existing=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish)
             if [[ "$existing" == "$GITHUB_SHA" ]]; then
               echo "Release $tag already exists for this commit; not overwriting it."
               exit 0
             fi
-            echo "RC1 already exists for another commit; bump the version for subsequent changes."
+            echo "Candidate already exists for another commit; bump the version for subsequent changes."
             exit 1
           fi
           if git ls-remote --exit-code origin "refs/tags/$tag" >/dev/null 2>&1; then
@@ -320,5 +329,5 @@ jobs:
           assets+=("$tag-source.zip")
           sha256sum "${assets[@]}" > "$tag-SHA256.txt"
           assets+=("$tag-SHA256.txt")
-          printf '%s\n\nSource commit: %s\n\nCI run: %s/%s/actions/runs/%s\n\nBoth x86 and x64 jobs passed. Check the packaged documentation and SHA-256 checksums. This is a pre-release, not the stable Latest release.\n' "Release candidate 1 (RC1); opt-in multi-controller mode, Xbox Series-inspired visual Test Center, CLI diagnostics and synthetic API benchmark. Not a stable release. Physical acceptance, Wine graphics and input-to-display latency remain pending." "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > release-notes.txt
-          gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "GameInput2XInput 1.2.0-RC1" --notes-file release-notes.txt --prerelease --latest=false
+          printf '%s\n\nSource commit: %s\n\nCI run: %s/%s/actions/runs/%s\n\nBoth x86 and x64 jobs passed. Check the packaged documentation and SHA-256 checksums. This is a pre-release, not the stable Latest release.\n' "Maintenance release candidate; opt-in multi-controller mode, Xbox Series-inspired visual Test Center, CLI diagnostics and synthetic API benchmark. Not a stable release. Physical acceptance, Wine graphics and input-to-display latency remain pending." "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > release-notes.txt
+          gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "GameInput2XInput $CANDIDATE_VERSION" --notes-file release-notes.txt --prerelease --latest=false

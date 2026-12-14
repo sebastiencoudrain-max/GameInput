@@ -30,9 +30,9 @@ This version starts from the 1.1.0 stable baseline. The historical 1.1.0 validat
 - [x] Latest lock-scope changes and mixed contention passed x86/x64 CI at 20aba04 (run 49300823885).
 - [x] Scoped pre-RC review and benchmark comparison documented in docs/PRE_RC_REVIEW.md.
 - [x] Add PE architecture/exports and pinned stable ABI header checks; redesign native controller panel.
-- [ ] Validate new ABI gate, PNG render, GUI smoke and publication on x86/x64.
+- [x] ABI gate, PNG render, GUI smoke and publication passed x86/x64 at b29b6db (run 49303988963).
 - [x] Prepare named RC1 metadata, immutable publication workflow and release notes; no runtime changes from reviewed dev engine.
-- [ ] Confirm full RC1 CI and published `v1.2.0-rc1` assets.
+- [x] Full RC1 CI passed and all six v1.2.0-rc1 assets published at b29b6db.
 - [ ] Validate graphical interaction and hardware under Windows/Wine later.
 - [x] Address scoped software audit findings A01/A03/A05/A06 and snapshot ownership stress; physical identity, full COM and hotplug remain outside this milestone.
 - [ ] Physical acceptance of routing and identity limitations (A04).
