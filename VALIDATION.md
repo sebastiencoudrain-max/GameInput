@@ -31,9 +31,11 @@ This version starts from the 1.1.0 stable baseline. The historical 1.1.0 validat
 - [x] Scoped pre-RC review and benchmark comparison documented in docs/PRE_RC_REVIEW.md.
 - [x] Add PE architecture/exports and pinned stable ABI header checks; redesign native controller panel.
 - [ ] Validate new ABI gate, PNG render, GUI smoke and publication on x86/x64.
-- [ ] Freeze development RC1 after validation.
+- [x] Prepare named RC1 metadata, immutable publication workflow and release notes; no runtime changes from reviewed dev engine.
+- [ ] Confirm full RC1 CI and published `v1.2.0-rc1` assets.
 - [ ] Validate graphical interaction and hardware under Windows/Wine later.
-- [ ] Resolve high-priority in-scope audit findings.
+- [x] Address scoped software audit findings A01/A03/A05/A06 and snapshot ownership stress; physical identity, full COM and hotplug remain outside this milestone.
+- [ ] Physical acceptance of routing and identity limitations (A04).
 - [ ] Measure real API latency with USB/Bluetooth hardware and controlled physical input-to-display lag.
 - [ ] Verify device enumeration, simultaneous inputs and independent vibration with real controllers.
 - [ ] Compare against stable 1.1.0 in controlled games and record regressions.

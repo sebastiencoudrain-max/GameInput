@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.2.0 (unreleased)
+## 1.2.0-RC1 (release candidate; CI-gated publication)
 
 - Open the next development cycle from the 1.1.0 stable baseline.
 - Add standalone GameInput controller diagnostic for enumeration, live readings and explicit bounded rumble pulses, with x86/x64 CI and documentation.
@@ -25,6 +25,7 @@
 - Add mixed contention regression covering 80,000 reads, 40,000 vibration requests/stops, 20,000 status checks and lifetime bounds with four simulated controllers.
 - Redesign the Test Center with an original anti-aliased Xbox Series-inspired Carbon Black controller, faceted D-pad, colored ABXY, asymmetric sticks, animated triggers and side axis cards. Guide and Share are visual only.
 - Add deterministic PNG visual preview to CI and archives; add PE/ABI/export audit and scoped pre-RC review.
+- Freeze RC1 metadata and named pre-release packaging; replace the faulty export-report parser with line-by-line validation and exact export/count checks.
 - No asynchronous hotplug, native full input stream, aggregate-device creation or full device/GameInput COM ownership yet.
 
 

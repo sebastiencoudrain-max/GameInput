@@ -89,3 +89,7 @@ Use Platform=Win32 for x86. Check MSBuild output for the DLL location. Recent 1.
 ## Standalone controller diagnostic (1.2.0-dev)
 
 See [GAMEINPUT_TEST.md](GAMEINPUT_TEST.md) for gameinput_test.exe, which can test the project DLLs including stable 1.1.0. It lists devices, watches inputs and requests bounded rumble pulses. The 1.2.0 dev prototype exposes up to four connected slots when GAMEINPUT2XINPUT_MULTIPAD=1 is set before launch. The one-device mode remains default. Physical validation is pending.
+
+## 1.2.0-RC1 candidate
+
+RC1 is a prerelease, not the stable release. Legacy mode remains default. Set `GAMEINPUT2XINPUT_MULTIPAD=1` before launching a game to test multiple controllers. The graphical Test Center compares direct XInput and a selected project DLL. Physical Windows and Batocera/Wine validation remains pending. See [GAMEINPUT_TEST_CENTER.md](GAMEINPUT_TEST_CENTER.md) and [INPUT_LATENCY.md](INPUT_LATENCY.md).

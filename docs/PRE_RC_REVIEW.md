@@ -31,3 +31,5 @@ The active path remains sub-microsecond in this synthetic sample; the small diff
 
 
 First graphical build 765cb58 compiled and rendered the controller panel in CI; the x86 export report showed the expected two names. The new PowerShell parser initially failed because it joined dumpbin lines with a literal backslash-n; corrected to real newlines, and added a count check against the actual function/name counts (also rejects anonymous exports). This is a tooling fix; no DLL engine changes.
+
+The subsequent 1cd1e12 run (49302569395) compiled both architectures and the refined controller panel, but failed the PowerShell syntax check in the export audit. Actual dumpbin reports from 765cb58 show one x64 export (GameInputCreate) and two x86 names (GameInputCreate and _GameInputCreate@4), with matching function/name counts. RC1 rewrites the parser rather than patching it again, checks each line and exact export set/count, compares the committed header blob and checks for working-tree changes. RC1 publication remains blocked until both architectures pass all gates. No runtime engine change since 20aba04.

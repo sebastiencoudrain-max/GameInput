@@ -126,3 +126,7 @@ Pour x86, utiliser Platform=Win32. Lancer depuis un Developer Command Prompt app
 ## Outil de diagnostic autonome (1.2.0-dev)
 
 Voir [GAMEINPUT_TEST.md](GAMEINPUT_TEST.md) pour télécharger et utiliser gameinput_test.exe avec les DLL du projet, notamment la 1.1.0 stable. Il liste les périphériques, affiche les entrées et permet de demander des vibrations temporisées. Sur dev 1.2.0, le prototype multimanette est activable par GAMEINPUT2XINPUT_MULTIPAD=1 avant le lancement. Il énumère jusqu'à quatre ports connectés, avec des lectures et vibrations indépendantes. Par défaut, le mode historique à une manette est conservé. Les essais physiques restent nécessaires.
+
+## Version candidate 1.2.0-RC1
+
+La RC1 est une préversion, pas la version stable. Le mode historique reste le défaut. Pour tester plusieurs manettes, activer `GAMEINPUT2XINPUT_MULTIPAD=1` avant le lancement du jeu. Le Test Center graphique permet de comparer XInput direct et la DLL choisie. Les essais physiques sous Windows et Batocera/Wine restent à effectuer. Voir [GAMEINPUT_TEST_CENTER.md](GAMEINPUT_TEST_CENTER.md) et [INPUT_LATENCY.md](INPUT_LATENCY.md).
