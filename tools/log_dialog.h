@@ -1,13 +1,15 @@
 #pragma once
+#include "center_theme.h"
 #include "log_view.h"
 namespace log_view {
 struct Dialog {
+    center_theme::Palette palette;
     std::wstring directory;
     HWND archive{},level{},search{},body{},status{};
     HWND Add(HWND h,const wchar_t* cls,const wchar_t* text,DWORD style,int x,int y,int w,int height,int id=0){
-        auto child=CreateWindowExW(0,cls,text,WS_CHILD|WS_VISIBLE|style,x,y,w,height,h,
+        auto child=CreateWindowExW(0,cls,text,WS_CHILD|WS_VISIBLE|center_theme::ButtonStyle(cls,style),x,y,w,height,h,
             reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),GetModuleHandleW(nullptr),nullptr);
-        SendMessageW(child,WM_SETFONT,reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)),TRUE);
+        palette.Apply(child);
         return child;
     }
     void Refresh(){
@@ -36,6 +38,7 @@ struct Dialog {
         if(!d)return DefWindowProcW(h,m,w,l);
         switch(m){
         case WM_CREATE:
+            if(!d->palette.Ready())return -1;
             d->Add(h,L"EDIT",d->directory.c_str(),ES_READONLY|ES_AUTOHSCROLL|WS_BORDER,12,12,830,24);
             d->archive=d->Add(h,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP,12,48,180,250,101);
             d->level=d->Add(h,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP,202,48,130,220,102);
@@ -55,6 +58,13 @@ struct Dialog {
                 SendMessageW(d->level,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(name));
             SendMessageW(d->archive,CB_SETCURSEL,0,0);SendMessageW(d->level,CB_SETCURSEL,0,0);
             d->Refresh();return 0;
+        case WM_ERASEBKGND:
+            d->palette.Erase(h,reinterpret_cast<HDC>(w));return 1;
+        case WM_CTLCOLORSTATIC:case WM_CTLCOLOREDIT:case WM_CTLCOLORLISTBOX:case WM_CTLCOLORBTN:
+            return d->palette.Color(m,reinterpret_cast<HDC>(w),reinterpret_cast<HWND>(l));
+        case WM_DRAWITEM:
+            if(center_theme::DrawButton(reinterpret_cast<DRAWITEMSTRUCT*>(l),d->palette.font,LOWORD(w)==104))return TRUE;
+            break;
         case WM_COMMAND:
             if(LOWORD(w)==IDCANCEL){DestroyWindow(h);return 0;}
             if(LOWORD(w)==104||((LOWORD(w)==101||LOWORD(w)==102)&&HIWORD(w)==CBN_SELCHANGE)){d->Refresh();return 0;}
@@ -68,7 +78,7 @@ inline bool Show(HWND owner,const std::wstring& directory,bool smoke=false){
     Dialog d;d.directory=directory;
     WNDCLASSW cls{};cls.hInstance=GetModuleHandleW(nullptr);cls.lpfnWndProc=Dialog::Proc;
     cls.lpszClassName=L"GameInputLocalLogs";cls.hCursor=LoadCursorW(nullptr,IDC_ARROW);
-    cls.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_WINDOW+1);
+    cls.hbrBackground=nullptr;
     if(!RegisterClassW(&cls)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return false;
     HWND h=CreateWindowExW(WS_EX_DLGMODALFRAME,cls.lpszClassName,L"GameInput Test Center - Logs",
         WS_CAPTION|WS_SYSMENU,CW_USEDEFAULT,CW_USEDEFAULT,880,560,owner,nullptr,cls.hInstance,&d);
