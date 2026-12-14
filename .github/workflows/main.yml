@@ -464,3 +464,12 @@ jobs:
           assets+=("$tag-SHA256.txt")
           printf '%s\n\nSource commit: %s\n\nCI run: %s/%s/actions/runs/%s\n\nBoth x86 and x64 jobs passed. Check the packaged documentation and SHA-256 checksums. This is a pre-release, not the stable Latest release.\n' "Development build from the 1.2.0-RC1 baseline; 1.3.0 hotplug development cycle. See the changelog for implemented features. Not a stable release. Physical acceptance, Wine graphics and input-to-display latency remain pending." "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > release-notes.txt
           gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "GameInput2XInput 1.3.0 development (${GITHUB_SHA:0:12})" --notes-file release-notes.txt --prerelease --latest=false
+      - name: Retain verified release packages if publication fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-development-release-packages
+          path: |
+            v1.3.0-dev-*.zip
+            v1.3.0-dev-*-SHA256.txt
+          if-no-files-found: warn
