@@ -124,5 +124,79 @@ int main(){
         queue.Enqueue(first,i,GameInputDeviceConnected,GameInputDeviceNoStatus);
     assert(queue.TakeOverflows()==1);queue.FinishInitial(q);queue.Drain();
     assert(overflow.events.empty() && queue.Unregister(q,0));
+    // Exercise every logical slot through repeated confirmed disconnects
+    // and reconnects. Fixed device identities must remain distinct and stable.
+    for(auto& result:results) result=ERROR_SUCCESS;
+    Context stress{};
+    auto stressToken=Subscribe(input,stress,GameInputBlockingEnumeration);
+    assert(stress.events.size()==4);
+    std::array<IGameInputDevice*,4> devices{};
+    for(unsigned i=0;i<4;++i){
+        devices[i]=stress.events[i].device;
+        assert(devices[i]);
+        for(unsigned j=0;j<i;++j) assert(devices[i]!=devices[j]);
+    }
+    Context slotOnly{};
+    auto slotToken=Subscribe(input,slotOnly,GameInputNoEnumeration,devices[2]);
+    for(unsigned cycle=0;cycle<1000;++cycle){
+        stress.events.clear();
+        slotOnly.events.clear();
+        for(unsigned phase=0;phase<2;++phase){
+            for(unsigned i=0;i<4;++i){
+                results[i]=phase?ERROR_SUCCESS:ERROR_DEVICE_NOT_CONNECTED;
+                devices[i]->GetDeviceStatus();
+                // Repeated observation and unexpected errors are not transitions.
+                devices[i]->GetDeviceStatus();
+                results[i]=ERROR_GEN_FAILURE;
+                devices[i]->GetDeviceStatus();
+                results[i]=phase?ERROR_SUCCESS:ERROR_DEVICE_NOT_CONNECTED;
+                devices[i]->GetDeviceStatus();
+            }
+        }
+        assert(stress.events.size()==8 && slotOnly.events.size()==2);
+        for(unsigned i=0;i<8;++i){
+            const auto& e=stress.events[i];
+            assert(e.device==devices[i%4]);
+            assert(e.current==(i<4?GameInputDeviceNoStatus:GameInputDeviceConnected));
+            assert(e.previous==(i<4?GameInputDeviceConnected:GameInputDeviceNoStatus));
+        }
+        assert(slotOnly.events[0].device==devices[2] &&
+               slotOnly.events[1].device==devices[2]);
+    }
+    assert(input.UnregisterCallback(slotToken,0));
+    assert(input.UnregisterCallback(stressToken,0));
+
+    // Repeated full registry saturation and reuse, with exact fanout,
+    // monotonic tokens, cancellation, and no stale pending notifications.
+    hotplug::DeviceCallbacks registry;
+    std::array<Context,hotplug::DeviceCallbacks::Capacity> listeners{};
+    std::array<GameInputCallbackToken,hotplug::DeviceCallbacks::Capacity> tokens{};
+    GameInputCallbackToken last=0;
+    for(unsigned cycle=0;cycle<64;++cycle){
+        for(unsigned i=0;i<tokens.size();++i){
+            listeners[i].events.clear();
+            assert(SUCCEEDED(registry.Register(nullptr,&listeners[i],Record,tokens[i])));
+            assert(tokens[i]>last);last=tokens[i];
+        }
+        GameInputCallbackToken excess=0;
+        assert(registry.Register(nullptr,&listeners[0],Record,excess)==E_OUTOFMEMORY && !excess);
+        registry.Enqueue(devices[0],cycle,GameInputDeviceNoStatus,GameInputDeviceConnected);
+        registry.Drain();
+        for(unsigned i=0;i<tokens.size();++i){
+            assert(listeners[i].events.size()==1);
+            assert(listeners[i].events[0].device==devices[0]);
+            registry.Stop(tokens[i]);
+        }
+        assert(!registry.HasActive());
+        registry.Enqueue(devices[0],cycle,GameInputDeviceConnected,GameInputDeviceNoStatus);
+        registry.Drain();
+        for(unsigned i=0;i<tokens.size();++i){
+            assert(listeners[i].events.size()==1);
+            assert(registry.Unregister(tokens[i],0));
+            assert(!registry.Unregister(tokens[i],0));
+        }
+        assert(registry.TakeOverflows()==0);
+    }
+    std::puts("Stress: 8000 four-slot transitions and 4096 subscription lifecycles passed.");
     std::puts("Dynamic callbacks: connection, loss, recovery, filters, reentry, FIFO, enumeration ordering and overflow passed.");
 }
