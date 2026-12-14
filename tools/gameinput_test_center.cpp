@@ -14,9 +14,14 @@
 #include "log_dialog.h"
 #include "compatibility_view.h"
 #include "compatibility_details.h"
+#include "center_navigation.h"
 
 namespace {
-constexpr int W=1000, H=900;
+constexpr int Sidebar=center_navigation::Sidebar, W=1000+Sidebar, H=900;
+using center_navigation::Page;
+Page page=Page::Controllers;
+constexpr int NavFirst=200;
+HWND nav[center_navigation::Count]{};
 enum { Browse=101, Load, Multi, Source, Refresh, Low, High, Left, Right, Stop, Latency, Report, Hotplug, ClearEvents, OlderEvents, NewerEvents, EditConfig, Performance, Logs, Compatibility };
 HWND window, pathBox, multiBox, hotplugBox, sourceBox, statusBox, latencyBox, loadButton, browseButton, refreshButton, clearButton;
 HFONT font, headingFont;
@@ -69,7 +74,7 @@ bool Exists(const std::wstring& p)
 void Label(HWND h,const wchar_t* s){SetWindowTextW(h,s);}
 HWND Control(const wchar_t* cls,const wchar_t* name,DWORD style,int x,int y,int w,int h,int id=0)
 {
-    HWND c=CreateWindowExW(0,cls,name,WS_CHILD|WS_VISIBLE|style,x,y,w,h,window,
+    HWND c=CreateWindowExW(0,cls,name,WS_CHILD|WS_VISIBLE|style,x+Sidebar,y,w,h,window,
         reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),GetModuleHandleW(nullptr),nullptr);
     SendMessageW(c,WM_SETFONT,reinterpret_cast<WPARAM>(font),TRUE); return c;
 }
@@ -78,6 +83,43 @@ void StopRumble()
     if(rumbleDevice){const GameInputRumbleParams zero{}; rumbleDevice->SetRumbleState(&zero); rumbleDevice->SetRumbleState(nullptr);}
     if(rumbleSlot>=0){XINPUT_VIBRATION zero{};XInputSetState(static_cast<DWORD>(rumbleSlot),&zero);}
     rumbleDevice=nullptr;rumbleSlot=-1;stopAt=0;
+}
+void SelectPage(Page next)
+{
+    StopRumble();
+    page=next;
+    const bool controllers=page==Page::Controllers;
+    const bool hotplug=page==Page::Hotplug;
+    auto place=[&](int id,bool visible,int x,int y,int width,int height){
+        HWND child=GetDlgItem(window,id);
+        if(!child)return;
+        if(visible)SetWindowPos(child,nullptr,x+Sidebar,y,width,height,SWP_NOZORDER|SWP_NOACTIVATE);
+        ShowWindow(child,visible?SW_SHOW:SW_HIDE);
+    };
+    place(Multi,controllers||hotplug,24,86,125,30);
+    place(Hotplug,controllers||hotplug,155,86,145,30);
+    place(Source,controllers||hotplug,310,86,470,220);
+    place(Refresh,controllers||hotplug,794,86,180,30);
+    place(Low,controllers,24,692,112,28);
+    place(High,controllers,143,692,112,28);
+    place(Left,controllers,262,692,112,28);
+    place(Right,controllers,381,692,112,28);
+    place(Stop,controllers,500,692,80,28);
+    place(Latency,controllers||page==Page::Performance,controllers?590:24,controllers?692:300,150,32);
+    place(Performance,page==Page::Performance,24,240,240,38);
+    place(Report,page==Page::Performance,280,240,220,38);
+    place(EditConfig,page==Page::Configuration,24,240,240,38);
+    place(Logs,page==Page::Logs,24,240,240,38);
+    place(Compatibility,page==Page::Compatibility,24,240,240,38);
+    place(NewerEvents,controllers||hotplug,630,hotplug?465:765,82,24);
+    place(OlderEvents,controllers||hotplug,720,hotplug?465:765,82,24);
+    place(ClearEvents,controllers||hotplug,810,hotplug?465:765,154,24);
+    if(latencyBox){
+        SetWindowPos(latencyBox,nullptr,Sidebar+24,controllers?726:350,940,24,SWP_NOZORDER|SWP_NOACTIVATE);
+        ShowWindow(latencyBox,(controllers||page==Page::Performance)?SW_SHOW:SW_HIDE);
+    }
+    for(auto button:nav)if(button)InvalidateRect(button,nullptr,TRUE);
+    InvalidateRect(window,nullptr,TRUE);
 }
 IGameInputDevice* SelectedDevice()
 {
@@ -501,20 +543,55 @@ void DrawTopology(Gdiplus::Graphics& g,const topology_view::Journal& j,unsigned 
 void Draw(HDC dc)
 {
     RECT r{0,0,W,H};HBRUSH bg=CreateSolidBrush(RGB(16,24,36));FillRect(dc,&r,bg);DeleteObject(bg);
+    RECT side{0,0,Sidebar,H};HBRUSH sideBrush=CreateSolidBrush(RGB(10,17,26));FillRect(dc,&side,sideBrush);DeleteObject(sideBrush);
     auto old=SelectObject(dc,headingFont?headingFont:font);
-    Text(dc,24,9,L"GameInput Test Center",RGB(235,241,247));
+    Text(dc,16,16,L"GAMEINPUT",RGB(89,218,132));
+    Text(dc,Sidebar+24,9,L"GameInput Test Center",RGB(235,241,247));
     SelectObject(dc,font);
-    Text(dc,750,14,L"XINPUT / GAMEINPUT",RGB(143,166,185));
-    Text(dc,24,150,demo?L"DEMO  /  SIMULATED INPUT":(valid?L"INPUT LIVE":L"NO ACTIVE READING"),valid?RGB(87,218,132):RGB(255,178,92));
-    {
+    Text(dc,16,48,L"TEST CENTER",RGB(143,166,185));
+    Text(dc,16,850,L"1.3.0 DEV",RGB(143,166,185));
+    Text(dc,Sidebar+750,14,L"XINPUT / GAMEINPUT",RGB(143,166,185));
+    if(page==Page::Controllers){
+        Text(dc,Sidebar+24,150,demo?L"DEMO  /  SIMULATED INPUT":(valid?L"INPUT LIVE":L"NO ACTIVE READING"),valid?RGB(87,218,132):RGB(255,178,92));
         Gdiplus::Graphics graphics(dc);
+        graphics.TranslateTransform(static_cast<float>(Sidebar),0);
         controller_visual::Draw(graphics,state,valid);
         DrawTopology(graphics,displayed,displayedCount,selected,sessionStart,demo,logOffset);
+        wchar_t raw[250];swprintf_s(raw,L"Mask 0x%04X   |   Sequence / packet %llu   |   Timestamp %llu us   |   Observed changes/s %u",
+            static_cast<unsigned>(state.buttons),static_cast<unsigned long long>(sequence),static_cast<unsigned long long>(stamp),observed);
+        Text(dc,Sidebar+24,670,raw);
+        if(selected<4)Text(dc,Sidebar+24,649,L"Guide / Share visual only. API timing is not physical input lag.",RGB(154,174,191));
+    }else{
+        SelectObject(dc,headingFont?headingFont:font);
+        Text(dc,Sidebar+24,160,center_navigation::Name(page),RGB(235,241,247));
+        SelectObject(dc,font);
+        Text(dc,Sidebar+24,200,center_navigation::Description(page),RGB(154,174,191));
+        if(page==Page::Hotplug){
+            Gdiplus::Graphics graphics(dc);
+            graphics.TranslateTransform(static_cast<float>(Sidebar),-300);
+            DrawTopology(graphics,displayed,displayedCount,selected,sessionStart,demo,logOffset);
+        }else if(page==Page::Configuration){
+            Text(dc,Sidebar+24,304,L"One game / one DLL / one local INI. No DLL load required.");
+            Text(dc,Sidebar+24,334,L"Environment overrides take priority. Restart the game after saving.");
+        }else if(page==Page::Performance){
+            Text(dc,Sidebar+24,400,L"Measures API service time, not physical controller latency.");
+        }else if(page==Page::Logs){
+            Text(dc,Sidebar+24,304,L"Read-only inspection of gameinput.log and numbered archives.");
+            Text(dc,Sidebar+24,334,L"Filter by severity or search text; no DLL load required.");
+        }else if(page==Page::Compatibility){
+            Text(dc,Sidebar+24,304,L"Compare architectures, exports, direct imports and local checksums.");
+            Text(dc,Sidebar+24,334,L"Static inspection only; no game code is executed.");
+        }else{
+            Text(dc,Sidebar+24,248,L"GameInput2XInput 1.3.0-dev | GPL-3.0");
+#if defined(_WIN64)
+            Text(dc,Sidebar+24,282,L"Test Center architecture: x64");
+#else
+            Text(dc,Sidebar+24,282,L"Test Center architecture: x86");
+#endif
+            Text(dc,Sidebar+24,316,L"Partial GameInput compatibility library backed by XInput.");
+            Text(dc,Sidebar+24,350,L"Development build. Physical acceptance remains pending.");
+        }
     }
-    wchar_t raw[250];swprintf_s(raw,L"Mask 0x%04X   |   Sequence / packet %llu   |   Timestamp %llu us   |   Observed changes/s %u",
-        static_cast<unsigned>(state.buttons),static_cast<unsigned long long>(sequence),static_cast<unsigned long long>(stamp),observed);
-    Text(dc,24,670,raw);
-    if(selected<4)Text(dc,24,649,L"Guide / Share visual only. API timing is not physical input lag.",RGB(154,174,191));
     SelectObject(dc,old);
 }
 // Render deterministic sample artwork in CI without a controller or window.
@@ -552,6 +629,13 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
         font=CreateFontW(-17,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
         headingFont=CreateFontW(-24,0,0,0,FW_SEMIBOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
         panelBrush=CreateSolidBrush(RGB(16,24,36));
+        for(int i=0;i<center_navigation::Count;++i){
+            nav[i]=CreateWindowW(L"BUTTON",center_navigation::Name(static_cast<Page>(i)),
+                WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,10,90+i*46,Sidebar-20,40,h,
+                reinterpret_cast<HMENU>(static_cast<INT_PTR>(NavFirst+i)),GetModuleHandleW(nullptr),nullptr);
+            if(!nav[i])return -1;
+            SendMessageW(nav[i],WM_SETFONT,reinterpret_cast<WPARAM>(font),TRUE);
+        }
         pathBox=Control(L"EDIT",L"",WS_BORDER|ES_AUTOHSCROLL,24,46,565,30);
         browseButton=Control(L"BUTTON",L"Browse...",BS_PUSHBUTTON,600,46,110,30,Browse);
         loadButton=Control(L"BUTTON",L"Load DLL",BS_PUSHBUTTON,720,46,115,30,Load);
@@ -583,12 +667,38 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
         if(!inventory)return -1;
         sessionStart=GetTickCount64();
         UpdateTopology(true);
+        SelectPage(Page::Controllers);
+        if(smoke){
+            for(int i=0;i<center_navigation::Count;++i)SelectPage(static_cast<Page>(i));
+            SelectPage(Page::Controllers);
+        }
         if(!SetTimer(h,1,16,nullptr))return -1;
         if(smoke && !config_editor::Show(h,exeDir+L"\\gameinput-smoke-unused.ini",true))return -1;
         if(smoke && !log_view::Show(h,exeDir+L"\\",true))return -1;
         if(smoke && !SetTimer(h,2,400,nullptr))return -1;
         return 0;
+    case WM_DRAWITEM:{
+        auto* item=reinterpret_cast<DRAWITEMSTRUCT*>(lp);
+        if(item && item->CtlID>=NavFirst && item->CtlID<NavFirst+center_navigation::Count){
+            const auto target=static_cast<Page>(item->CtlID-NavFirst);
+            const bool active=target==page;
+            HBRUSH b=CreateSolidBrush(active?RGB(24,73,46):RGB(22,33,45));
+            FillRect(item->hDC,&item->rcItem,b);DeleteObject(b);
+            SetBkMode(item->hDC,TRANSPARENT);
+            SetTextColor(item->hDC,active?RGB(117,239,159):RGB(221,231,242));
+            auto old=SelectObject(item->hDC,font);
+            RECT label=item->rcItem;label.left+=12;
+            DrawTextW(item->hDC,center_navigation::Name(target),-1,&label,DT_SINGLELINE|DT_VCENTER|DT_LEFT);
+            SelectObject(item->hDC,old);
+            if(item->itemState&ODS_FOCUS)DrawFocusRect(item->hDC,&item->rcItem);
+            return TRUE;
+        }
+        break;
+    }
     case WM_COMMAND:
+        if(LOWORD(wp)>=NavFirst && LOWORD(wp)<NavFirst+center_navigation::Count && HIWORD(wp)==BN_CLICKED){
+            SelectPage(static_cast<Page>(LOWORD(wp)-NavFirst));return 0;
+        }
         if(LOWORD(wp)==Source && HIWORD(wp)==CBN_SELCHANGE)
         {StopRumble();selected=static_cast<int>(SendMessageW(sourceBox,CB_GETCURSEL,0,0));if(selected<0)selected=0;lastSequence=0;changes=observed=0;rateStart=GetTickCount64();}
         else if(HIWORD(wp)==BN_CLICKED)
