@@ -58,6 +58,16 @@ jobs:
           rotating_log_tests.exe
           if errorlevel 1 exit /b 1
 
+      - name: Test graphical configuration editor persistence
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++14 /MT /W4 tests\config_editor_tests.cpp /Fe:config_editor_tests.exe
+          if errorlevel 1 exit /b 1
+          config_editor_tests.exe
+          if errorlevel 1 exit /b 1
+
       - name: Compile and run input math tests
         shell: cmd
         run: |
