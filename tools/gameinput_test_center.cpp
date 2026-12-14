@@ -10,7 +10,7 @@
 #include "controller_visual.h"
 #include "topology_view.h"
 #include "config_dialog.h"
-#include "performance_view.h"
+#include "performance_dialog.h"
 #include "log_dialog.h"
 #include "compatibility_view.h"
 #include "compatibility_details.h"
@@ -438,46 +438,9 @@ void ShowPerformance()
     auto report=performance_view::Report(results);
     if(!api)report+=L"\r\nLoad a trusted project DLL to include GameInput measurements.";
     report+=L"\r\nSelected source observed changes/s (last UI window): "+std::to_wstring(observed);
-    // A scrollable, selectable report, not a blocking unbounded message box.
-    struct Dialog {
-        static LRESULT CALLBACK Proc(HWND h,UINT m,WPARAM w,LPARAM l){
-            switch(m){
-            case WM_CREATE:{
-                auto* cs=reinterpret_cast<CREATESTRUCTW*>(l);
-                auto* content=static_cast<const wchar_t*>(cs->lpCreateParams);
-                HWND edit=CreateWindowExW(WS_EX_CLIENTEDGE,L"EDIT",content,
-                    WS_CHILD|WS_VISIBLE|WS_VSCROLL|ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL,
-                    12,12,840,470,h,reinterpret_cast<HMENU>(1),cs->hInstance,nullptr);
-                if(!edit)return -1;
-                SendMessageW(edit,WM_SETFONT,reinterpret_cast<WPARAM>(GetStockObject(DEFAULT_GUI_FONT)),TRUE);
-                HWND close=CreateWindowW(L"BUTTON",L"Close",WS_CHILD|WS_VISIBLE|BS_PUSHBUTTON,
-                    742,492,110,30,h,reinterpret_cast<HMENU>(2),cs->hInstance,nullptr);
-                return close?0:-1;
-            }
-            case WM_COMMAND:if(LOWORD(w)==2){DestroyWindow(h);return 0;}break;
-            case WM_CLOSE:DestroyWindow(h);return 0;
-            }
-            return DefWindowProcW(h,m,w,l);
-        }
-    };
-    WNDCLASSW cls{};cls.hInstance=GetModuleHandleW(nullptr);cls.lpfnWndProc=Dialog::Proc;
-    cls.lpszClassName=L"GameInputPerformanceDashboard";cls.hCursor=LoadCursorW(nullptr,IDC_ARROW);
-    cls.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_WINDOW+1);
-    if(!RegisterClassW(&cls)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS){
-        Label(latencyBox,L"Unable to create performance dashboard.");return;
+    if(!performance_view::Show(window,results,report)){
+        Label(latencyBox,L"Unable to open performance dashboard.");return;
     }
-    HWND dialog=CreateWindowExW(WS_EX_DLGMODALFRAME,cls.lpszClassName,L"GameInput Test Center - Performance",
-        WS_CAPTION|WS_SYSMENU,CW_USEDEFAULT,CW_USEDEFAULT,880,570,window,nullptr,cls.hInstance,
-        const_cast<wchar_t*>(report.c_str()));
-    if(!dialog){Label(latencyBox,L"Unable to open performance dashboard.");return;}
-    EnableWindow(window,FALSE);ShowWindow(dialog,SW_SHOW);
-    MSG msg{};int result=1;
-    while(IsWindow(dialog)&&(result=GetMessageW(&msg,nullptr,0,0))>0){
-        TranslateMessage(&msg);DispatchMessageW(&msg);
-    }
-    if(IsWindow(dialog))DestroyWindow(dialog);
-    EnableWindow(window,TRUE);SetActiveWindow(window);
-    if(result==0)PostQuitMessage(static_cast<int>(msg.wParam));
     Label(latencyBox,L"Performance measurement complete. Results are API service times.");
 }
 void Text(HDC dc,int x,int y,const wchar_t* s,COLORREF color=RGB(224,233,245))
@@ -689,6 +652,13 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
         if(!SetTimer(h,1,16,nullptr))return -1;
         if(smoke && !config_editor::Show(h,exeDir+L"\\gameinput-smoke-unused.ini",true))return -1;
         if(smoke && !log_view::Show(h,exeDir+L"\\",true))return -1;
+        if(smoke){
+            performance_view::Result example;
+            example.name=L"Synthetic smoke data";example.complete=true;
+            example.samples.success={1,2,3,4,5};example.samples.unsuccessful={8,9};
+            const std::vector<performance_view::Result> results{example};
+            if(!performance_view::Show(h,results,performance_view::Report(results),true))return -1;
+        }
         if(smoke && !SetTimer(h,2,400,nullptr))return -1;
         return 0;
     case WM_DRAWITEM:{
