@@ -13,18 +13,18 @@ namespace
     steam_rumble::InputHandle handle = 9;
     unsigned short channels[4] = {};
     unsigned calls = 0;
-    void* __cdecl GetInterface() { return available ? &instance : nullptr; }
-    steam_rumble::InputHandle __cdecl GetController(void* self, int slot)
+    void* __cdecl MockGetInterface() { return available ? &instance : nullptr; }
+    steam_rumble::InputHandle __cdecl MockGetController(void* self, int slot)
     {
         assert(self == &instance);
         return slot == 1 ? handle : 0;
     }
-    int __cdecl GetType(void* self, steam_rumble::InputHandle id)
+    int __cdecl MockGetType(void* self, steam_rumble::InputHandle id)
     {
         assert(self == &instance && id == handle);
         return type;
     }
-    void __cdecl Vibrate(void* self, steam_rumble::InputHandle id,
+    void __cdecl MockVibrate(void* self, steam_rumble::InputHandle id,
         unsigned short low, unsigned short high, unsigned short left, unsigned short right)
     {
         assert(self == &instance && id == handle);
@@ -37,8 +37,8 @@ namespace
 int main()
 {
     using namespace steam_rumble;
-    const Api api{GetInterface, GetController, GetType, Vibrate};
-    const Api incomplete{GetInterface, GetController, GetType, nullptr};
+    const Api api{MockGetInterface, MockGetController, MockGetType, MockVibrate};
+    const Api incomplete{MockGetInterface, MockGetController, MockGetType, nullptr};
     assert(!Dispatch(incomplete, 1, 1, 1, 1, 1));
     assert(!Dispatch(api, -1, 1, 1, 1, 1));
     assert(!Dispatch(api, 4, 1, 1, 1, 1));
