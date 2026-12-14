@@ -6,6 +6,14 @@ Version 1.1.0 was accepted for stable release by the maintainer on 14 December 2
 
 GameInput2XInput is a partial Windows GameInput compatibility library backed by XInput. It is not the official Microsoft runtime or a complete GameInput implementation. The DLL is loaded by a Windows game, including games running under Wine/Proton.
 
+## Downloads / Téléchargements
+
+- [Stable 1.1.0](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.1.0) — recommended stable DLL.
+- [Development and experimental pre-releases](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases) — look for tags starting with `v1.2.0-dev-` (DLL and standalone diagnostic/latency tools), `steaminput-exp-` (experimental DLL) and `hid-research-` (standalone read-only HID probe).
+- Each pre-release is generated from its exact tested commit after successful x86 and x64 jobs. Pre-releases do not replace the stable Latest release. Verify the SHA-256 checksums and read the matching documentation.
+
+Les binaires de développement et les outils sont publiés dans Releases en tant que préversions, indépendamment de la version stable. Les tests physiques restent à valider. Aucun binaire SDL3 n'est disponible à ce stade.
+
 ## Choose a branch / Choisir une branche
 
 | Branch | Status and purpose / Statut et objectif | Artifact / Archive |
