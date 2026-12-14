@@ -355,7 +355,7 @@ public:
 	}
 };
 
-class GameInputReading : public IGameInputReading {
+class GameInputReading final : public IGameInputReading {
 private:
 	const bool _immutable = false;
 	std::atomic<ULONG> _references{1};
@@ -414,15 +414,21 @@ public:
 		return _immutable ? _references.fetch_add(1, std::memory_order_relaxed) + 1 : 0;
 	}
 
-	ULONG STDMETHODCALLTYPE Release() noexcept override
+	// Internal cache cleanup must not initialize or invoke logging during DLL teardown.
+	ULONG DropSnapshot() noexcept
 	{
-		LOG_FUNCTION_CALL;
 		if (!_immutable)
 			return 0;
 		const ULONG remaining = _references.fetch_sub(1, std::memory_order_acq_rel) - 1;
 		if (!remaining)
 			delete this;
 		return remaining;
+	}
+
+	ULONG STDMETHODCALLTYPE Release() noexcept override
+	{
+		LOG_FUNCTION_CALL;
+		return DropSnapshot();
 	}
 
 	GameInputKind STDMETHODCALLTYPE GetInputKind() noexcept override
@@ -666,7 +672,7 @@ struct DeviceBinding
 
 	DeviceBinding(XInputBackend& backend, int slot)
 		: state(backend, slot), device(&state), reading(&state, &device) {}
-	~DeviceBinding() { if (latest) latest->Release(); }
+	~DeviceBinding() { if (latest) latest->DropSnapshot(); }
 };
 
 class GameInput : public IGameInput {
@@ -800,7 +806,7 @@ public:
 	~GameInput()
 	{
 		for (auto* saved : _history)
-			if (saved) saved->Release();
+			if (saved) saved->DropSnapshot();
 	}
 
 	HRESULT STDMETHODCALLTYPE QueryInterface(const IID& riid, void** ppvObj) noexcept override
