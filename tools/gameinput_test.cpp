@@ -1,0 +1,365 @@
+// Standalone diagnostic for this project's GameInput ABI. No game injection.
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include "../gameinput.h"
+#include <windows.h>
+#include <xinput.h>
+#include <cstdio>
+#include <cwchar>
+#include <cerrno>
+#include <cmath>
+#include <cstdlib>
+#include <mutex>
+#include <cstdint>
+
+namespace
+{
+    using CreateFn = HRESULT (WINAPI*)(IGameInput**);
+    constexpr unsigned MaxDevices = 16;
+    volatile LONG interrupted = 0;
+
+    BOOL WINAPI OnConsoleControl(DWORD type)
+    {
+        if (type == CTRL_C_EVENT || type == CTRL_BREAK_EVENT)
+        {
+            InterlockedExchange(&interrupted, 1);
+            return TRUE;
+        }
+        return FALSE;
+    }
+
+    bool Interrupted()
+    {
+        return InterlockedCompareExchange(&interrupted, 0, 0) != 0;
+    }
+
+    struct Entry
+    {
+        IGameInputDevice* device = nullptr;
+        bool connected = false;
+    };
+
+    struct Inventory
+    {
+        std::mutex mutex;
+        Entry entries[MaxDevices];
+        unsigned count = 0;
+        bool overflow = false;
+    };
+
+    // Retain a reference to each enumerated device; the 1.1.0 singleton has
+    // no-op AddRef/Release. The inventory order is NOT an XInput slot number.
+    void CALLBACK OnDevice(GameInputCallbackToken, void* context,
+        IGameInputDevice* device, uint64_t, GameInputDeviceStatus current,
+        GameInputDeviceStatus)
+    {
+        if (!device || !context)
+            return;
+        auto& inv = *static_cast<Inventory*>(context);
+        std::lock_guard<std::mutex> lock(inv.mutex);
+        const bool connected = (current & GameInputDeviceConnected) != 0;
+        for (unsigned i = 0; i < inv.count; ++i)
+        {
+            if (inv.entries[i].device == device)
+            {
+                inv.entries[i].connected = connected;
+                return;
+            }
+        }
+        if (!connected)
+            return;
+        if (inv.count == MaxDevices)
+        {
+            inv.overflow = true;
+            return;
+        }
+        device->AddRef();
+        inv.entries[inv.count].device = device;
+        inv.entries[inv.count].connected = true;
+        ++inv.count;
+    }
+
+    unsigned Snapshot(Inventory& inv, Entry (&entries)[MaxDevices])
+    {
+        std::lock_guard<std::mutex> lock(inv.mutex);
+        for (unsigned i = 0; i < inv.count; ++i)
+            entries[i] = inv.entries[i];
+        return inv.count;
+    }
+
+    void PrintXInput()
+    {
+        std::puts("XInput inventory (independent of GameInput enumeration):");
+        for (DWORD slot = 0; slot < XUSER_MAX_COUNT; ++slot)
+        {
+            XINPUT_STATE state = {};
+            const DWORD result = XInputGetState(slot, &state);
+            if (result == ERROR_SUCCESS)
+                std::printf("  XInput slot %lu: connected, packet=%lu, buttons=0x%04X\n",
+                    slot, state.dwPacketNumber, static_cast<unsigned>(state.Gamepad.wButtons));
+            else
+                std::printf("  XInput slot %lu: %s (%lu)\n", slot,
+                    result == ERROR_DEVICE_NOT_CONNECTED ? "not connected" : "error", result);
+        }
+    }
+
+    void PrintDevice(unsigned index, const Entry& entry)
+    {
+        const auto info = entry.device->GetDeviceInfo();
+        std::printf("  GameInput #%u: callback=%s, status=0x%X", index + 1,
+            entry.connected ? "connected" : "disconnected",
+            static_cast<unsigned>(entry.device->GetDeviceStatus()));
+        // Read only the fields of the ABI used by this project.
+        if (info && info->infoSize >= sizeof(GameInputDeviceInfo))
+            std::printf(", VID=%04X PID=%04X family=%u kinds=0x%X rumble=0x%X",
+                static_cast<unsigned>(info->vendorId), static_cast<unsigned>(info->productId),
+                static_cast<unsigned>(info->deviceFamily), static_cast<unsigned>(info->supportedInput),
+                static_cast<unsigned>(info->supportedRumbleMotors));
+        else
+            std::printf(", device info unavailable or incompatible");
+        std::putchar('\n');
+    }
+
+    bool ReadGamepad(IGameInput* input, IGameInputDevice* device,
+        GameInputGamepadState& state, uint64_t& sequence, uint64_t& timestamp)
+    {
+        IGameInputReading* reading = nullptr;
+        const HRESULT hr = input->GetCurrentReading(GameInputKindGamepad, device, &reading);
+        if (FAILED(hr) || !reading)
+            return false;
+        const bool available = reading->GetGamepadState(&state);
+        sequence = reading->GetSequenceNumber(GameInputKindGamepad);
+        timestamp = reading->GetTimestamp();
+        reading->Release();
+        return available;
+    }
+
+    void PrintButtons(GameInputGamepadButtons buttons)
+    {
+        const struct { GameInputGamepadButtons bit; const char* name; } names[] = {
+            {GameInputGamepadA, "A"}, {GameInputGamepadB, "B"},
+            {GameInputGamepadX, "X"}, {GameInputGamepadY, "Y"},
+            {GameInputGamepadMenu, "Menu"}, {GameInputGamepadView, "View"},
+            {GameInputGamepadDPadUp, "Up"}, {GameInputGamepadDPadDown, "Down"},
+            {GameInputGamepadDPadLeft, "Left"}, {GameInputGamepadDPadRight, "Right"},
+            {GameInputGamepadLeftShoulder, "LB"}, {GameInputGamepadRightShoulder, "RB"},
+            {GameInputGamepadLeftThumbstick, "L3"}, {GameInputGamepadRightThumbstick, "R3"}
+        };
+        bool any = false;
+        for (const auto& button : names)
+            if ((buttons & button.bit) != 0)
+            {
+                std::printf("%s%s", any ? "+" : "", button.name);
+                any = true;
+            }
+        if (!any) std::printf("-");
+    }
+
+    void PrintReading(IGameInput* input, unsigned index, IGameInputDevice* device)
+    {
+        GameInputGamepadState state = {};
+        uint64_t sequence = 0, timestamp = 0;
+        std::printf("  #%u ", index + 1);
+        if (!ReadGamepad(input, device, state, sequence, timestamp))
+        {
+            std::puts("no gamepad reading");
+            return;
+        }
+        std::printf("seq=%llu timestamp_us=%llu buttons=0x%04X [",
+            static_cast<unsigned long long>(sequence),
+            static_cast<unsigned long long>(timestamp), static_cast<unsigned>(state.buttons));
+        PrintButtons(state.buttons);
+        std::printf("] LX=%+.3f LY=%+.3f RX=%+.3f RY=%+.3f LT=%.3f RT=%.3f\n",
+            state.leftThumbstickX, state.leftThumbstickY, state.rightThumbstickX,
+            state.rightThumbstickY, state.leftTrigger, state.rightTrigger);
+    }
+
+    bool UInt(const wchar_t* text, unsigned min, unsigned max, unsigned& result)
+    {
+        if (!text || !*text) return false;
+        for (const wchar_t* p = text; *p; ++p)
+            if (*p < L'0' || *p > L'9') return false;
+        wchar_t* end = nullptr;
+        errno = 0;
+        const unsigned long n = std::wcstoul(text, &end, 10);
+        if (errno || *end || n < min || n > max) return false;
+        result = static_cast<unsigned>(n);
+        return true;
+    }
+
+    bool Intensity(const wchar_t* text, float& result)
+    {
+        if (!text || !*text) return false;
+        wchar_t* end = nullptr;
+        errno = 0;
+        const double n = std::wcstod(text, &end);
+        if (errno || end == text || *end || !std::isfinite(n) || n < 0 || n > 1)
+            return false;
+        result = static_cast<float>(n);
+        return true;
+    }
+
+    void Usage()
+    {
+        std::puts(
+            "GameInput controller diagnostic (project ABI, x86/x64)\n"
+            "Usage:\n"
+            "  gameinput_test.exe --help\n"
+            "  gameinput_test.exe <dll-path> --list\n"
+            "  gameinput_test.exe <dll-path> --watch <seconds:1..300>\n"
+            "  gameinput_test.exe <dll-path> --rumble <device:1..16> <low|high|left|right|all> <0..1> <ms:50..2000>\n"
+            "Device numbers are GameInput enumeration indices, not XInput slots.\n"
+            "List/watch never send rumble. Rumble requires a valid reading and an explicit request.\n"
+            "A stop is sent after the bounded pulse or Ctrl+C. Physical effects must be observed.");
+    }
+}
+
+int wmain(int argc, wchar_t** argv)
+{
+    if (argc == 2 && std::wcscmp(argv[1], L"--help") == 0)
+    {
+        Usage();
+        return 0;
+    }
+    unsigned seconds = 0, index = 0, duration = 0;
+    float intensity = 0;
+    GameInputRumbleParams rumble = {};
+    enum class Mode { List, Watch, Rumble } mode;
+    if (argc == 3 && std::wcscmp(argv[2], L"--list") == 0)
+        mode = Mode::List;
+    else if (argc == 4 && std::wcscmp(argv[2], L"--watch") == 0 &&
+        UInt(argv[3], 1, 300, seconds))
+        mode = Mode::Watch;
+    else if (argc == 7 && std::wcscmp(argv[2], L"--rumble") == 0 &&
+        UInt(argv[3], 1, MaxDevices, index) && Intensity(argv[5], intensity) &&
+        UInt(argv[6], 50, 2000, duration))
+    {
+        mode = Mode::Rumble;
+        const wchar_t* channel = argv[4];
+        if (std::wcscmp(channel, L"low") == 0) rumble.lowFrequency = intensity;
+        else if (std::wcscmp(channel, L"high") == 0) rumble.highFrequency = intensity;
+        else if (std::wcscmp(channel, L"left") == 0) rumble.leftTrigger = intensity;
+        else if (std::wcscmp(channel, L"right") == 0) rumble.rightTrigger = intensity;
+        else if (std::wcscmp(channel, L"all") == 0)
+            rumble = {intensity, intensity, intensity, intensity};
+        else { Usage(); return 2; }
+    }
+    else { Usage(); return 2; }
+
+    wchar_t path[32768] = {};
+    const DWORD length = GetFullPathNameW(argv[1], static_cast<DWORD>(_countof(path)), path, nullptr);
+    if (!length || length >= _countof(path))
+    {
+        std::fprintf(stderr, "Invalid DLL path.\n");
+        return 2;
+    }
+    // Explicit file path, no implicit lookup of gameinput.dll in the current PATH.
+    HMODULE dll = LoadLibraryExW(path, nullptr,
+        LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!dll)
+    {
+        std::fprintf(stderr, "Cannot load selected DLL (Win32 error %lu). Check path/architecture.\n", GetLastError());
+        return 1;
+    }
+    const auto create = reinterpret_cast<CreateFn>(GetProcAddress(dll, "GameInputCreate"));
+    IGameInput* input = nullptr;
+    if (!create || FAILED(create(&input)) || !input)
+    {
+        std::fprintf(stderr, "GameInputCreate missing or failed.\n");
+        FreeLibrary(dll);
+        return 1;
+    }
+    // The test intentionally uses the legacy ABI bundled with the project.
+    // Keep callback context valid until process exit, including if unregister is
+    // unsupported by a legacy implementation. Do not unload a live callback.
+    static Inventory inventory;
+    GameInputCallbackToken token = 0;
+    const HRESULT registered = input->RegisterDeviceCallback(nullptr, GameInputKindGamepad,
+        GameInputDeviceConnected, GameInputBlockingEnumeration,
+        &inventory, OnDevice, &token);
+    if (FAILED(registered))
+    {
+        std::fprintf(stderr, "Device enumeration failed: 0x%08lX\n", static_cast<unsigned long>(registered));
+        input->Release();
+        FreeLibrary(dll);
+        return 1;
+    }
+
+    SetConsoleCtrlHandler(OnConsoleControl, TRUE);
+    PrintXInput();
+    Entry entries[MaxDevices] = {};
+    unsigned count = Snapshot(inventory, entries);
+    std::printf("GameInput devices announced: %u (virtual devices may exist without hardware)\n", count);
+    for (unsigned i = 0; i < count; ++i)
+        PrintDevice(i, entries[i]);
+
+    int result = 0;
+    if (mode == Mode::List)
+    {
+        for (unsigned i = 0; i < count; ++i)
+            PrintReading(input, i, entries[i].device);
+    }
+    else if (mode == Mode::Watch)
+    {
+        const ULONGLONG start = GetTickCount64();
+        while (!Interrupted() && GetTickCount64() - start < seconds * 1000ULL)
+        {
+            count = Snapshot(inventory, entries);
+            std::printf("t=%llu ms, GameInput devices=%u\n",
+                static_cast<unsigned long long>(GetTickCount64() - start), count);
+            for (unsigned i = 0; i < count; ++i)
+            {
+                if (entries[i].connected) PrintReading(input, i, entries[i].device);
+                else std::printf("  #%u disconnected\n", i + 1);
+            }
+            std::fflush(stdout);
+            Sleep(200);
+        }
+    }
+    else
+    {
+        GameInputGamepadState state = {};
+        uint64_t sequence = 0, timestamp = 0;
+        if (index > count || !entries[index - 1].connected ||
+            !ReadGamepad(input, entries[index - 1].device, state, sequence, timestamp))
+        {
+            std::fprintf(stderr, "Selected GameInput device has no active reading. No vibration sent.\n");
+            result = 1;
+        }
+        else if (!Interrupted())
+        {
+            auto device = entries[index - 1].device;
+            std::printf("Sending explicit %u ms rumble pulse to GameInput #%u. Observe the actual controller.\n", duration, index);
+            device->SetRumbleState(&rumble);
+            const ULONGLONG start = GetTickCount64();
+            while (!Interrupted() && GetTickCount64() - start < duration)
+                Sleep(10);
+            const GameInputRumbleParams stop = {};
+            device->SetRumbleState(&stop);
+            device->SetRumbleState(nullptr);
+            std::puts("Stop requested. Physical vibration is not confirmed by the API.");
+        }
+    }
+
+    if (inventory.overflow)
+        std::puts("WARNING: inventory capacity exceeded.");
+    input->StopCallback(token);
+    const bool removed = input->UnregisterCallback(token, 1000000);
+    if (removed)
+    {
+        for (unsigned i = 0; i < inventory.count; ++i)
+            inventory.entries[i].device->Release();
+        input->Release();
+        FreeLibrary(dll);
+    }
+    else
+    {
+        // Legacy one-shot callback has no unregister implementation.
+        // Leave module and retained objects to process teardown rather than
+        // unloading while a potentially live callback could reference them.
+        std::puts("Callback unregister not supported or incomplete; exiting without explicit DLL unload.");
+    }
+    SetConsoleCtrlHandler(OnConsoleControl, FALSE);
+    return result;
+}

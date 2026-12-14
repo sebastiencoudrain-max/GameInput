@@ -72,6 +72,34 @@ jobs:
           dll_smoke_tests.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --logging
           if errorlevel 1 exit /b 1
 
+      - name: Build and exercise standalone controller diagnostic
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++14 /MT /W4 tools\gameinput_test.cpp /Fe:gameinput_test.exe /link xinput.lib
+          if errorlevel 1 exit /b 1
+          gameinput_test.exe --help
+          if errorlevel 1 exit /b 1
+          set GAMEINPUT2XINPUT_LOG=0
+          gameinput_test.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --list
+          if errorlevel 1 exit /b 1
+          gameinput_test.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --watch 1
+          if errorlevel 1 exit /b 1
+          gameinput_test.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --rumble 1 low 0.5 9999
+          if not errorlevel 2 exit /b 1
+          if errorlevel 3 exit /b 1
+
+      - name: Upload standalone diagnostic
+        uses: actions/upload-artifact@v4
+        with:
+          name: gameinput-test-${{ matrix.arch }}
+          path: |
+            gameinput_test.exe
+            docs/GAMEINPUT_TEST.md
+            LICENSE
+          if-no-files-found: error
+
       - name: Audit direct and delay-loaded DLL imports
         shell: cmd
         run: |
@@ -98,6 +126,8 @@ jobs:
           Copy-Item $dll.FullName package/gameinput.dll
           Copy-Item LICENSE,README.md,CHANGELOG.md,THIRD_PARTY_NOTICES.md,VALIDATION.md package/
           Copy-Item docs -Recurse -Destination package/docs
+          New-Item -ItemType Directory -Path package/tools -Force | Out-Null
+          Copy-Item gameinput_test.exe package/tools/
           Copy-Item dependency-audit/DEPENDENCIES.txt,dependency-audit/IMPORTS.txt package/
           @("Source commit: $env:GITHUB_SHA", "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/tree/$env:GITHUB_SHA", "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/archive/$env:GITHUB_SHA.zip") | Set-Content -Encoding ascii package/SOURCE.txt
           $hash = (Get-FileHash package/gameinput.dll -Algorithm SHA256).Hash.ToLowerInvariant()

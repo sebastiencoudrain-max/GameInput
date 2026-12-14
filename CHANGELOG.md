@@ -3,7 +3,8 @@
 ## 1.2.0 (unreleased)
 
 - Open the next development cycle from the 1.1.0 stable baseline.
-- Planned: standalone GameInput validation tool and up to four simultaneous XInput controllers. Not implemented yet.
+- Add standalone GameInput controller diagnostic for enumeration, live readings and explicit bounded rumble pulses, with x86/x64 CI and documentation.
+- Planned: up to four simultaneous XInput controllers. Runtime still unchanged.
 
 
 ## 1.1.0 — 2026-12-14 (stable release)

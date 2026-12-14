@@ -122,3 +122,7 @@ msbuild gameinput2xinput.vcxproj /m /p:Configuration=Release /p:Platform=x64
 ```
 
 Pour x86, utiliser Platform=Win32. Lancer depuis un Developer Command Prompt approprié. Le fichier produit est gameinput2xinput.dll ; vérifier le répertoire de sortie dans le journal MSBuild. Ne pas distribuer les builds Debug. Pour les branches avec audit : `scripts/audit-dependencies.ps1` avec DllPath et ReportDirectory, dans un environnement contenant dumpbin. Les tests et builds CI sont décrits dans le workflow de chaque branche. La validation en jeu reste indispensable.
+
+## Outil de diagnostic autonome (1.2.0-dev)
+
+Voir [GAMEINPUT_TEST.md](GAMEINPUT_TEST.md) pour télécharger et utiliser gameinput_test.exe avec les DLL du projet, notamment la 1.1.0 stable. Il liste les périphériques, affiche les entrées et permet de demander des vibrations temporisées. Le support multimanette de la DLL reste à développer.

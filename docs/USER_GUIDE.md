@@ -85,3 +85,7 @@ msbuild gameinput2xinput.vcxproj /m /p:Configuration=Release /p:Platform=x64
 ```
 
 Use Platform=Win32 for x86. Check MSBuild output for the DLL location. Recent 1.1.0 Release uses /MT; original and the SDL3 starting branch retain older settings. Do not distribute Debug builds. On branches with audit-dependencies.ps1, run it with DllPath and ReportDirectory from a prompt with dumpbin. The HID probe is a separate executable. CI verifies builds, mathematical/ABI tests and imports where configured, not actual game compatibility.
+
+## Standalone controller diagnostic (1.2.0-dev)
+
+See [GAMEINPUT_TEST.md](GAMEINPUT_TEST.md) for gameinput_test.exe, which can test the project DLLs including stable 1.1.0. It lists devices, watches inputs and requests bounded rumble pulses. Multi-controller support in the DLL is still planned.

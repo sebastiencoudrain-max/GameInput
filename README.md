@@ -1,10 +1,14 @@
 # GameInput2XInput 1.2.0-dev — development / développement
 
-This branch starts 1.2.0 development from the accepted 1.1.0 stable baseline. The next target is simultaneous support for up to four XInput controllers, preceded by a standalone test utility. No multiplayer feature has been implemented yet. Version 1.1.0 remains stable on master. Its runtime code passed x86/x64 CI. Controlled physical game/controller testing continues after release; compatibility entries are confirmed individually, not assumed. See [VALIDATION.md](VALIDATION.md), [CHANGELOG.md](CHANGELOG.md), [ROADMAP.md](ROADMAP.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+This branch starts 1.2.0 development from the accepted 1.1.0 stable baseline. The next target is simultaneous support for up to four XInput controllers, with a standalone test utility now available for validation. No multiplayer feature has been implemented yet. Version 1.1.0 remains stable on master. Its runtime code passed x86/x64 CI. Controlled physical game/controller testing continues after release; compatibility entries are confirmed individually, not assumed. See [VALIDATION.md](VALIDATION.md), [CHANGELOG.md](CHANGELOG.md), [ROADMAP.md](ROADMAP.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 [English user guide](docs/USER_GUIDE.md) · [Guide utilisateur français](docs/GUIDE_UTILISATEUR.md) · [Compatibility and reporting / Compatibilité et rapports](docs/COMPATIBILITY.md)
 
 GameInput2XInput is a partial Windows GameInput compatibility library backed by XInput. It is not the official Microsoft runtime or a complete GameInput implementation. The DLL is loaded by a Windows game, including games running under Wine/Proton.
+
+## Controller diagnostic / Diagnostic des manettes
+
+See [GAMEINPUT_TEST.md](docs/GAMEINPUT_TEST.md) for the standalone x86/x64 utility: list XInput and GameInput devices, watch inputs, and request bounded individual rumble pulses. It also supports testing the stable 1.1.0 project DLL. No runtime changes in this milestone.
 
 ## Choose a branch / Choisir une branche
 

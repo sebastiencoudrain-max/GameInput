@@ -5,10 +5,11 @@ This version starts from the 1.1.0 stable baseline. The historical 1.1.0 validat
 ## Planned gates
 
 - [ ] Build/test x86 and x64 and retain the two-import audit.
-- [ ] Design a standalone GameInput test utility.
+- [x] Implement standalone GameInput test utility (source and documentation).
+- [ ] Confirm latest diagnostic build/list/watch CI and physical testing.
 - [ ] Define and test slot identity and separate per-device input/rumble states.
 - [ ] Implement up to four XInput controllers while retaining single-device game compatibility.
 - [ ] Verify device enumeration, simultaneous inputs and independent vibration with real controllers.
 - [ ] Compare against stable 1.1.0 in controlled games and record regressions.
 
-Only the development version metadata and CI artifact naming have changed so far; the runtime is still the 1.1.0 implementation.
+Development version metadata, CI packaging and the standalone diagnostic have changed; the DLL runtime is still the 1.1.0 implementation. See [GAMEINPUT_TEST.md](docs/GAMEINPUT_TEST.md).
