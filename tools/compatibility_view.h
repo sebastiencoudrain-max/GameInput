@@ -9,19 +9,15 @@ struct Image {
     bool valid=false,dll=false,exportReadable=false,create=false;
     WORD machine=0;
 };
-inline Image Inspect(const std::vector<unsigned char>& b) {
+template<class Reader> inline Image InspectReader(unsigned long long length,Reader read) {
     Image r;
-    auto read=[&](size_t p,void* out,size_t n){
-        if(p>b.size()||n>b.size()-p)return false;
-        std::memcpy(out,b.data()+p,n);return true;
-    };
     IMAGE_DOS_HEADER dos{};
     if(!read(0,&dos,sizeof(dos))||dos.e_magic!=IMAGE_DOS_SIGNATURE||dos.e_lfanew<0)return r;
-    size_t pe=static_cast<size_t>(dos.e_lfanew);
+    unsigned long long pe=static_cast<unsigned long long>(dos.e_lfanew);
     DWORD signature=0;IMAGE_FILE_HEADER file{};
     if(!read(pe,&signature,4)||signature!=IMAGE_NT_SIGNATURE||!read(pe+4,&file,sizeof(file)))return r;
-    size_t optional=pe+4+sizeof(file);
-    if(optional>b.size()||file.SizeOfOptionalHeader>b.size()-optional)return r;
+    unsigned long long optional=pe+4+sizeof(file);
+    if(optional>length||file.SizeOfOptionalHeader>length-optional)return r;
     WORD magic=0; if(!read(optional,&magic,2))return r;
     IMAGE_DATA_DIRECTORY exports{};DWORD headers=0;
     if(magic==IMAGE_NT_OPTIONAL_HDR32_MAGIC){
@@ -34,18 +30,18 @@ inline Image Inspect(const std::vector<unsigned char>& b) {
         if(file.Machine!=IMAGE_FILE_MACHINE_AMD64&&file.Machine!=IMAGE_FILE_MACHINE_ARM64)return r;
         headers=h.SizeOfHeaders;if(h.NumberOfRvaAndSizes)exports=h.DataDirectory[0];
     }else return r;
-    const size_t sections=optional+file.SizeOfOptionalHeader;
-    if(file.NumberOfSections>96||sections>b.size()||
-       file.NumberOfSections>(b.size()-sections)/sizeof(IMAGE_SECTION_HEADER))return r;
+    const unsigned long long sections=optional+file.SizeOfOptionalHeader;
+    if(file.NumberOfSections>96||sections>length||
+       file.NumberOfSections>(length-sections)/sizeof(IMAGE_SECTION_HEADER))return r;
     for(unsigned i=0;i<file.NumberOfSections;++i){
         IMAGE_SECTION_HEADER section{};
         if(!read(sections+i*sizeof(section),&section,sizeof(section)))return r;
-        if(section.SizeOfRawData && (section.PointerToRawData>b.size() ||
-            section.SizeOfRawData>b.size()-section.PointerToRawData))return r;
+        if(section.SizeOfRawData && (section.PointerToRawData>length ||
+            section.SizeOfRawData>length-section.PointerToRawData))return r;
     }
     r.valid=true;r.machine=file.Machine;r.dll=(file.Characteristics&IMAGE_FILE_DLL)!=0;
-    auto map=[&](DWORD address,size_t bytes,size_t& pos){
-        if(address<headers){pos=address;return bytes<=headers-address&&pos<=b.size()&&bytes<=b.size()-pos;}
+    auto map=[&](DWORD address,size_t bytes,unsigned long long& pos){
+        if(address<headers){pos=address;return bytes<=headers-address&&pos<=length&&bytes<=length-pos;}
         for(unsigned i=0;i<file.NumberOfSections;++i){
             IMAGE_SECTION_HEADER s{};
             read(sections+i*sizeof(s),&s,sizeof(s));
@@ -53,17 +49,17 @@ inline Image Inspect(const std::vector<unsigned char>& b) {
             const DWORD delta=address-s.VirtualAddress;
             if(delta>=s.SizeOfRawData||bytes>s.SizeOfRawData-delta)continue;
             const unsigned long long p=static_cast<unsigned long long>(s.PointerToRawData)+delta;
-            if(p>b.size()||bytes>b.size()-static_cast<size_t>(p))return false;
-            pos=static_cast<size_t>(p);return true;
+            if(p>length||bytes>length-p)return false;
+            pos=p;return true;
         }
         return false;
     };
     if(!exports.VirtualAddress&&!exports.Size){r.exportReadable=true;return r;}
-    size_t p=0;IMAGE_EXPORT_DIRECTORY table{};
+    unsigned long long p=0;IMAGE_EXPORT_DIRECTORY table{};
     if(exports.Size<sizeof(table)||!map(exports.VirtualAddress,sizeof(table),p)||!read(p,&table,sizeof(table)))return r;
     if(table.NumberOfNames>65536||table.NumberOfFunctions>65536)return r;
     if(!table.NumberOfNames){r.exportReadable=true;return r;}
-    size_t names=0,ordinals=0,functions=0;
+    unsigned long long names=0,ordinals=0,functions=0;
     if(!table.NumberOfFunctions||!map(table.AddressOfNames,table.NumberOfNames*4ULL,names)||
        !map(table.AddressOfNameOrdinals,table.NumberOfNames*2ULL,ordinals)||
        !map(table.AddressOfFunctions,table.NumberOfFunctions*4ULL,functions))return r;
@@ -73,7 +69,9 @@ inline Image Inspect(const std::vector<unsigned char>& b) {
         const char expected[]="GameInputCreate";bool match=true;
         for(unsigned j=0;j<sizeof(expected);++j){
             if(address>MAXDWORD-j||!map(address+j,1,p))return r;
-            if(b[p]!=static_cast<unsigned char>(expected[j])){match=false;break;}
+            unsigned char actual=0;
+            if(!read(p,&actual,1))return r;
+            if(actual!=static_cast<unsigned char>(expected[j])){match=false;break;}
         }
         if(match){
             DWORD target=0;
@@ -86,17 +84,28 @@ inline Image Inspect(const std::vector<unsigned char>& b) {
     }
     r.exportReadable=true;return r;
 }
+inline Image Inspect(const std::vector<unsigned char>& b) {
+    return InspectReader(b.size(),[&](unsigned long long p,void* out,size_t n){
+        if(p>b.size()||n>b.size()-p)return false;
+        std::memcpy(out,b.data()+static_cast<size_t>(p),n);return true;
+    });
+}
 inline Image Read(const std::wstring& path) {
-    HANDLE h=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE|FILE_SHARE_DELETE,
+    HANDLE h=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ,
         nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
     if(h==INVALID_HANDLE_VALUE)return {};
     struct Close{HANDLE h;~Close(){CloseHandle(h);}} close{h};
     LARGE_INTEGER size{};
-    // Bound memory use; large game EXEs may need a future streaming parser.
-    if(!GetFileSizeEx(h,&size)||size.QuadPart<=0||size.QuadPart>64LL*1024*1024)return {};
-    std::vector<unsigned char> bytes(static_cast<size_t>(size.QuadPart));
-    DWORD n=0;if(!ReadFile(h,bytes.data(),static_cast<DWORD>(bytes.size()),&n,nullptr)||n!=bytes.size())return {};
-    return Inspect(bytes);
+    if(!GetFileSizeEx(h,&size)||size.QuadPart<=0)return {};
+    const auto length=static_cast<unsigned long long>(size.QuadPart);
+    // Random-access bounded reads: even large EXEs need no whole-file allocation.
+    return InspectReader(length,[&](unsigned long long p,void* out,size_t n){
+        if(p>length||n>length-p||n>MAXDWORD)return false;
+        LARGE_INTEGER offset{};offset.QuadPart=static_cast<LONGLONG>(p);
+        DWORD got=0;
+        return SetFilePointerEx(h,offset,nullptr,FILE_BEGIN)&&
+            ReadFile(h,out,static_cast<DWORD>(n),&got,nullptr)&&got==n;
+    });
 }
 inline const wchar_t* Architecture(WORD m){
     switch(m){case IMAGE_FILE_MACHINE_I386:return L"x86";case IMAGE_FILE_MACHINE_AMD64:return L"x64";case IMAGE_FILE_MACHINE_ARM64:return L"ARM64";default:return L"unknown";}
@@ -104,13 +113,13 @@ inline const wchar_t* Architecture(WORD m){
 inline std::wstring Report(const Image& dll,const Image* game){
     std::wostringstream s;
     s<<L"STATIC PE COMPATIBILITY CHECK (no DLL execution)\r\n";
-    if(!dll.valid)s<<L"DLL: unreadable, unsupported, invalid PE, or over 64 MiB.\r\n";
+    if(!dll.valid)s<<L"DLL: unreadable, unsupported, invalid PE.\r\n";
     else {
         s<<L"DLL architecture: "<<Architecture(dll.machine)<<L"\r\nDLL flag: "<<(dll.dll?L"yes":L"NO")<<L"\r\n";
         s<<L"GameInputCreate: "<<(!dll.exportReadable?L"unverified":dll.create?L"present (direct)":L"NOT FOUND")<<L"\r\n";
     }
     if(game){
-        if(!game->valid)s<<L"Game executable: unreadable, unsupported, invalid PE, or over 64 MiB.\r\n";
+        if(!game->valid)s<<L"Game executable: unreadable, unsupported, invalid PE.\r\n";
         else {
             s<<L"Game architecture: "<<Architecture(game->machine)<<L"\r\n";
             if(game->dll)s<<L"Selected game file is a DLL, not an EXE.\r\n";
