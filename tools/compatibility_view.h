@@ -37,6 +37,12 @@ inline Image Inspect(const std::vector<unsigned char>& b) {
     const size_t sections=optional+file.SizeOfOptionalHeader;
     if(file.NumberOfSections>96||sections>b.size()||
        file.NumberOfSections>(b.size()-sections)/sizeof(IMAGE_SECTION_HEADER))return r;
+    for(unsigned i=0;i<file.NumberOfSections;++i){
+        IMAGE_SECTION_HEADER section{};
+        if(!read(sections+i*sizeof(section),&section,sizeof(section)))return r;
+        if(section.SizeOfRawData && (section.PointerToRawData>b.size() ||
+            section.SizeOfRawData>b.size()-section.PointerToRawData))return r;
+    }
     r.valid=true;r.machine=file.Machine;r.dll=(file.Characteristics&IMAGE_FILE_DLL)!=0;
     auto map=[&](DWORD address,size_t bytes,size_t& pos){
         if(address<headers){pos=address;return bytes<=headers-address&&pos<=b.size()&&bytes<=b.size()-pos;}
