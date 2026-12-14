@@ -11,10 +11,11 @@
 #include "topology_view.h"
 #include "config_dialog.h"
 #include "performance_view.h"
+#include "log_dialog.h"
 
 namespace {
 constexpr int W=1000, H=900;
-enum { Browse=101, Load, Multi, Source, Refresh, Low, High, Left, Right, Stop, Latency, Report, Hotplug, ClearEvents, OlderEvents, NewerEvents, EditConfig, Performance };
+enum { Browse=101, Load, Multi, Source, Refresh, Low, High, Left, Right, Stop, Latency, Report, Hotplug, ClearEvents, OlderEvents, NewerEvents, EditConfig, Performance, Logs };
 HWND window, pathBox, multiBox, hotplugBox, sourceBox, statusBox, latencyBox, loadButton, browseButton, refreshButton, clearButton;
 HFONT font, headingFont;
 HBRUSH panelBrush;
@@ -570,7 +571,8 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
         Control(L"BUTTON",L"API latency",BS_PUSHBUTTON,590,692,150,28,Latency);
         Control(L"BUTTON",L"Performance",BS_PUSHBUTTON,750,692,110,28,Performance);
         Control(L"BUTTON",L"CI report",BS_PUSHBUTTON,866,692,108,28,Report);
-        latencyBox=Control(L"STATIC",L"Select a device and click API latency.",SS_LEFT,24,726,950,24);
+        Control(L"BUTTON",L"Logs",BS_PUSHBUTTON,866,726,108,24,Logs);
+        latencyBox=Control(L"STATIC",L"Select a device and click API latency.",SS_LEFT,24,726,830,24);
         {auto p=exeDir+L"\\..\\gameinput.dll";if(!Exists(p))p=exeDir+L"\\gameinput.dll";if(Exists(p))Label(pathBox,p.c_str());}
         if(!font || !pathBox || !browseButton || !loadButton || !multiBox || !hotplugBox || !sourceBox || !refreshButton || !statusBox || !latencyBox || !clearButton)
             return -1;
@@ -580,6 +582,7 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
         UpdateTopology(true);
         if(!SetTimer(h,1,16,nullptr))return -1;
         if(smoke && !config_editor::Show(h,exeDir+L"\\gameinput-smoke-unused.ini",true))return -1;
+        if(smoke && !log_view::Show(h,exeDir+L"\\",true))return -1;
         if(smoke && !SetTimer(h,2,400,nullptr))return -1;
         return 0;
     case WM_COMMAND:
@@ -610,6 +613,17 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
             case Stop:StopRumble();break;
             case Latency:MeasureSelected();break;
             case Performance:ShowPerformance();break;
+            case Logs:{
+                StopRumble();
+                wchar_t raw[32768]{};
+                GetWindowTextW(pathBox,raw,_countof(raw));
+                if(!*raw){BrowseDll();GetWindowTextW(pathBox,raw,_countof(raw));}
+                auto ini=config_editor::IniPath(raw);
+                if(ini.empty()){Label(statusBox,L"Select an existing DLL to view its logs.");break;}
+                auto directory=ini.substr(0,ini.find_last_of(L"\\/")+1);
+                if(!log_view::Show(h,directory))Label(statusBox,L"Unable to open log viewer.");
+                break;
+            }
             case Report:{auto p=exeDir+L"\\input-latency.txt";if(!Exists(p))p=exeDir+L"\\..\\input-latency.txt";
                 if(Exists(p))ShellExecuteW(h,L"open",p.c_str(),nullptr,nullptr,SW_SHOWNORMAL);
                 else Label(statusBox,L"No packaged CI benchmark report found.");break;}
