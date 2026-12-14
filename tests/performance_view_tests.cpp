@@ -12,9 +12,18 @@ int main(){
     assert(text.find(L"P50 3.000")!=std::wstring::npos);
     assert(text.find(L"P99 5.000")!=std::wstring::npos);
     assert(text.find(L"3.500")!=std::wstring::npos);
+    const auto chart=performance_view::Percentiles(r);
+    assert(chart.available && chart.values[0]==3 && chart.values[1]==5 && chart.values[2]==5 && chart.scale==5);
+    assert(performance_view::BarWidth(3,5,100)==60);
+    assert(performance_view::BarWidth(10,5,100)==100);
+    assert(performance_view::BarWidth(1,0,100)==0);
+    const auto failed=performance_view::Percentiles(r,false);
+    assert(failed.available && failed.values[0]==10 && failed.values[2]==20);
     r.samples.success.clear();
+    assert(!performance_view::Percentiles(r).available);
     assert(performance_view::Format(r).find(L"Successful: No samples")!=std::wstring::npos);
     r.complete=false;
+    assert(!performance_view::Percentiles(r,false).available);
     assert(performance_view::Format(r).find(L"failed")!=std::wstring::npos);
     auto measured=performance_view::Run(L"Mock",100,[]{return true;});
     assert(measured.complete && measured.samples.success.size()==100);
