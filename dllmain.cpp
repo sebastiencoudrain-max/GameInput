@@ -13,6 +13,7 @@
 #include "input_math.h"
 #include "gamepad_conversion.h"
 #include "xinput_slots.h"
+#include "device_callbacks.h"
 
 // Initialize logging on first API use, not under the Windows loader lock.
 // The setting is read once per process; 0 disables all logging.
@@ -752,7 +753,8 @@ private:
 	DeviceBinding _slot2{ _backend, 2 };
 	DeviceBinding _slot3{ _backend, 3 };
 	std::array<DeviceBinding*, XUSER_MAX_COUNT> _fixed{{ &_slot0, &_slot1, &_slot2, &_slot3 }};
-	std::atomic<GameInputCallbackToken> _nextCallbackToken{1};
+	std::atomic<GameInputCallbackToken> _nextCallbackToken{1}; // legacy only
+	hotplug::DeviceCallbacks _deviceCallbacks;
 	// Bounded observed-sample journal, not the native asynchronous 500 ms stream.
 	static constexpr unsigned HistoryCapacity = 64;
 	std::array<GameInputReading*, HistoryCapacity> _history{};
@@ -1033,17 +1035,27 @@ public:
 		{
 			if (_multi && device != nullptr && !FindBinding(device))
 				return GAMEINPUT_E_DEVICE_NOT_FOUND;
-			const auto token = _nextCallbackToken.fetch_add(1);
-			if (callbackToken != nullptr)
-				*callbackToken = token;
 			if (!_multi)
 			{
+				const auto token = _nextCallbackToken.fetch_add(1);
+				if (callbackToken != nullptr)
+					*callbackToken = token;
 				// Preserve the original single virtual device, even without hardware.
 				callbackFunc(token, context, &_legacy.device, TimestampMicroseconds(), GameInputDeviceConnected, GameInputDeviceConnected);
 				return S_OK;
 			}
+			if (enumerationKind != GameInputNoEnumeration &&
+				enumerationKind != GameInputBlockingEnumeration &&
+				enumerationKind != GameInputAsyncEnumeration)
+				return E_INVALIDARG;
+			GameInputCallbackToken token = 0;
+			const HRESULT registered = _deviceCallbacks.Register(device, context, callbackFunc, token);
+			if (FAILED(registered))
+				return registered;
+			if (callbackToken != nullptr)
+				*callbackToken = token;
 			if (enumerationKind == GameInputNoEnumeration)
-				return S_OK; // no persistent callback implementation yet
+				return S_OK; // subscription retained; dynamic delivery in next milestone
 
 			// Enumerate a connection snapshot. Do not invoke application code
 			// under the shared I/O lock. No async hotplug notifications yet.
@@ -1059,7 +1071,7 @@ public:
 			}
 			for (unsigned i = 0; i < _fixed.size(); ++i)
 				if (connected[i])
-					callbackFunc(token, context, &_fixed[i]->device, TimestampMicroseconds(),
+					_deviceCallbacks.Invoke(token, &_fixed[i]->device, TimestampMicroseconds(),
 						GameInputDeviceConnected, GameInputDeviceNoStatus);
 			return S_OK;
 		}
@@ -1088,12 +1100,13 @@ public:
 	void STDMETHODCALLTYPE StopCallback(GameInputCallbackToken callbackToken) noexcept override
 	{
 		LOG_FUNCTION_CALL;
+		if (_multi) _deviceCallbacks.Stop(callbackToken);
 	}
 
 	bool STDMETHODCALLTYPE UnregisterCallback(GameInputCallbackToken callbackToken, uint64_t timeoutInMicroseconds) noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		return false;
+		return _multi && _deviceCallbacks.Unregister(callbackToken, timeoutInMicroseconds);
 	}
 
 	HRESULT STDMETHODCALLTYPE CreateDispatcher(IGameInputDispatcher** dispatcher) noexcept override

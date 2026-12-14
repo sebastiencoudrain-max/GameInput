@@ -4,8 +4,10 @@
 - [x] Separate release/1.2.0 maintenance and open 1.3.0-dev metadata and CI publication.
 - [x] 1.3.0-dev baseline build and pre-release publication passed at 44bf4f9 (run 49305323345).
 - [x] Define proposed callback contract and implement confirmed connection model integrated in the slot bank.
-- [ ] Validate transition regression and performance in x86/x64 CI.
-- [ ] Implement subscription lifecycle and notifications.
+- [x] Transition regression and existing benchmark/ABI gates passed x86/x64 at 5a81bbc (run 49308805937).
+- [x] Implement bounded subscription registry, gated enumeration, stop/unregister and timeout semantics in opt-in multi mode.
+- [ ] Validate lifecycle tests and existing x86/x64 regression gates.
+- [ ] Integrate dynamic transition delivery; no polling worker yet.
 - [ ] Test concurrency, reconnect, shutdown and legacy non-regression.
 - [ ] Validate real controllers and Wine separately.
 

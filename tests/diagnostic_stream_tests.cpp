@@ -32,6 +32,8 @@ int main()
     assert(SUCCEEDED(input.RegisterDeviceCallback(nullptr, GameInputKindGamepad,
         GameInputDeviceConnected, GameInputBlockingEnumeration, &inventory, OnDevice, &token)));
     assert(inventory.count == 4);
+    input.StopCallback(token);
+    assert(input.UnregisterCallback(token, 1000000));
     StreamCursor cursor;
     assert(cursor.Advance(&input) == S_OK);
     assert(DeviceIndex(inventory, cursor.Current()) == 4);

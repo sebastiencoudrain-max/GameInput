@@ -44,6 +44,8 @@ namespace {
         GameInputCallbackToken token=0;
         assert(SUCCEEDED(input.RegisterDeviceCallback(nullptr,GameInputKindGamepad,
             GameInputDeviceConnected,GameInputBlockingEnumeration,&inv,Enumerated,&token)));
+        input.StopCallback(token);
+        input.UnregisterCallback(token, 1000000);
         return inv;
     }
     void Read(GameInput& input, IGameInputDevice* d, unsigned slot) {

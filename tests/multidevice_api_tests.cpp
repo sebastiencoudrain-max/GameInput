@@ -58,6 +58,8 @@ namespace
         assert(SUCCEEDED(input.RegisterDeviceCallback(filter, GameInputKindGamepad,
             GameInputDeviceConnected, kind, &inv, Enumerated, &token)));
         assert(token != 0 && (!inv.count || inv.token == token));
+        input.StopCallback(token);
+        input.UnregisterCallback(token, 1000000); // legacy still returns false
         return inv;
     }
 }
