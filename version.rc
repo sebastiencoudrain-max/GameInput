@@ -18,11 +18,11 @@ BEGIN
         BLOCK "040904B0"
         BEGIN
             VALUE "FileDescription", "GameInput to XInput compatibility library\0"
-            VALUE "FileVersion", "1.3.0-dev\0"
+            VALUE "FileVersion", "1.3.0-rc1\0"
             VALUE "InternalName", "gameinput2xinput\0"
             VALUE "OriginalFilename", "gameinput2xinput.dll\0"
             VALUE "ProductName", "GameInput2XInput\0"
-            VALUE "ProductVersion", "1.3.0-dev\0"
+            VALUE "ProductVersion", "1.3.0-rc1\0"
         END
     END
     BLOCK "VarFileInfo"
