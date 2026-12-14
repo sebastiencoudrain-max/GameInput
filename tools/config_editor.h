@@ -1,15 +1,17 @@
 #pragma once
 #include "../configuration.h"
 #include <string>
+#include <vector>
 
 namespace config_editor {
 inline std::wstring IniPath(const wchar_t* dll) {
-    wchar_t path[32768]{};
-    DWORD n=GetFullPathNameW(dll,32768,path,nullptr);
-    if(!n || n>=32768) return {};
-    DWORD a=GetFileAttributesW(path);
+    if(!dll||!*dll)return {};
+    std::vector<wchar_t> path(32768);
+    DWORD n=GetFullPathNameW(dll,static_cast<DWORD>(path.size()),path.data(),nullptr);
+    if(!n || n>=path.size()) return {};
+    DWORD a=GetFileAttributesW(path.data());
     if(a==INVALID_FILE_ATTRIBUTES || (a&FILE_ATTRIBUTE_DIRECTORY)) return {};
-    std::wstring p(path,n);
+    std::wstring p(path.data(),n);
     auto pos=p.find_last_of(L"\\/");
     if(pos==std::wstring::npos || p.size()<4 ||
        _wcsicmp(p.c_str()+p.size()-4,L".dll")) return {};
