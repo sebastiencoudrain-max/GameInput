@@ -9,7 +9,8 @@ GameInput2XInput is a partial Windows GameInput compatibility library backed by 
 ## Downloads / Téléchargements
 
 - [Stable 1.1.0](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.1.0) — recommended stable DLL.
-- [Development and experimental pre-releases](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases) — look for tags starting with `v1.2.0-dev-` (DLL and standalone diagnostic/latency tools), `steaminput-exp-` (experimental DLL) and `hid-research-` (standalone read-only HID probe).
+- [1.2.0-RC1](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.2.0-rc1) — validated CI, physical acceptance pending.
+- [Development and experimental pre-releases](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases) — look for tags starting with `v1.3.0-dev-`, `v1.2.0-dev-` (DLL and standalone diagnostic/latency tools), `steaminput-exp-` (experimental DLL) and `hid-research-` (standalone read-only HID probe).
 - Each pre-release is generated from its exact tested commit after successful x86 and x64 jobs. Pre-releases do not replace the stable Latest release. Verify the SHA-256 checksums and read the matching documentation.
 
 Les binaires de développement et les outils sont publiés dans Releases en tant que préversions, indépendamment de la version stable. Les tests physiques restent à valider. Aucun binaire SDL3 n'est disponible à ce stade.
@@ -20,7 +21,8 @@ Les binaires de développement et les outils sont publiés dans Releases en tant
 |---|---|---|
 | [master](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/master) | Stable 1.1.0, classic XInput / Version stable 1.1.0 | [Releases](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases) · [Verified 1.1.0 build](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49282925923) |
 | [original](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/original) | Archived previous master (upstream 1.0.4 code) / Référence historique | [Upstream 1.0.4](https://github.com/andrew-ld/gameinput2xinput/releases/tag/1.0.4) |
-| [dev](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/dev) | Next development version: 1.2.0 / Prochaine version de développement | [Actions](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions) |
+| [release/1.2.0](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/release/1.2.0) | 1.2.0-RC1 maintenance / Stabilisation | [RC1](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.2.0-rc1) |
+| [dev](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/dev) | 1.3.0-dev / Connexion à chaud | [Pre-releases](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases) |
 | [gameinput2steaminput](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/gameinput2steaminput) | Opt-in four-channel rumble via an initialized Steam Input interface; experimental / Vibrations avancées facultatives | [Experimental x86 and x64](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49281629388) |
 | [gameinput2hid](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/gameinput2hid) | Metadata-only standalone HID probe, not a vibration driver / Diagnostic HID sans écriture | [HID probe x86 and x64](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49281564151) |
 | [gameinput2sdl3](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/gameinput2sdl3) | Reserved research branch; SDL3 backend not implemented / Backend SDL3 non implémenté | None / Aucun binaire SDL3 |
@@ -38,3 +40,5 @@ Choisir l'architecture de l'exécutable du jeu, sauvegarder la DLL existante, ex
 ## License / Licence
 
 [GPL-3.0](LICENSE). Upstream: [andrew-ld/gameinput2xinput](https://github.com/andrew-ld/gameinput2xinput). Branch-specific third-party notices and source references are included where available.
+
+[Branch and release policy / Organisation des branches](docs/BRANCHING.md)
