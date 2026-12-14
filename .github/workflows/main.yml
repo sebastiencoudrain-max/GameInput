@@ -48,6 +48,16 @@ jobs:
           input_math_tests.exe
           if errorlevel 1 exit /b 1
 
+      - name: Load DLL and exercise GameInput ABI
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++14 tests\dll_smoke_tests.cpp /Fe:dll_smoke_tests.exe
+          if errorlevel 1 exit /b 1
+          dll_smoke_tests.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll"
+          if errorlevel 1 exit /b 1
+
       - name: Check DLL and prepare artifact
         shell: pwsh
         run: |

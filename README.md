@@ -35,3 +35,12 @@ From a Visual Studio Developer Command Prompt at the repository root:
 cl /nologo /EHsc /std:c++14 tests\input_math_tests.cpp /Fe:input_math_tests.exe
 input_math_tests.exe
 ```
+
+CI also runs a DLL smoke test on x86 and x64 (no physical controller required). From a matching-architecture Visual Studio Developer Command Prompt, after building the DLL:
+
+```bat
+cl /nologo /EHsc /std:c++14 tests\dll_smoke_tests.cpp /Fe:dll_smoke_tests.exe
+dll_smoke_tests.exe "%CD%\x64\Release\gameinput2xinput.dll"
+```
+
+Adjust the DLL path for x86. This verifies loading, the named export, basic API calls and the legacy one-shot virtual-device callback; it does not validate game compatibility or physical controller behavior. Full COM lifetime and real hotplug notifications remain future work.

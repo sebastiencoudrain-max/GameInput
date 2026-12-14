@@ -115,6 +115,7 @@ public:
 class GameInputDevice : public IGameInputDevice {
 private:
 	GameInputDeviceState* _deviceState;
+	std::atomic<DWORD> _lastRumbleResult{ERROR_SUCCESS};
 
 public:
 	explicit GameInputDevice(GameInputDeviceState* deviceState) : _deviceState(deviceState)
@@ -125,7 +126,10 @@ public:
 	HRESULT STDMETHODCALLTYPE QueryInterface(const IID& riid, void** ppvObj) noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		return E_NOTIMPL;
+		if (ppvObj == nullptr)
+			return E_POINTER;
+		*ppvObj = nullptr;
+		return E_NOINTERFACE;
 	}
 
 	ULONG STDMETHODCALLTYPE AddRef() noexcept override
@@ -220,11 +224,18 @@ public:
 	void STDMETHODCALLTYPE GetBatteryState(GameInputBatteryState* state) noexcept override
 	{
 		LOG_FUNCTION_CALL;
+		if (state != nullptr)
+		{
+			*state = {};
+			state->status = GameInputBatteryUnknown;
+		}
 	}
 
 	HRESULT STDMETHODCALLTYPE CreateForceFeedbackEffect(uint32_t motorIndex, const GameInputForceFeedbackParams* params, IGameInputForceFeedbackEffect** effect) noexcept override
 	{
 		LOG_FUNCTION_CALL;
+		if (effect != nullptr)
+			*effect = nullptr;
 		return E_NOTIMPL;
 	}
 
@@ -262,9 +273,10 @@ public:
 
 		if (xinputSlot != -1)
 		{
-			auto result = XInputSetState(xinputSlot, &vibration);
+			const DWORD result = XInputSetState(xinputSlot, &vibration);
+			const DWORD previous = _lastRumbleResult.exchange(result);
 
-			if (result != ERROR_SUCCESS)
+			if (result != ERROR_SUCCESS && result != previous)
 			{
 				LOG_SAFE(AixLog::Severity::error, "xinput set state error: " << result << " slot: " << xinputSlot);
 			}
@@ -289,12 +301,16 @@ public:
 	HRESULT STDMETHODCALLTYPE CreateRawDeviceReport(uint32_t reportId, GameInputRawDeviceReportKind reportKind, IGameInputRawDeviceReport** report) noexcept override
 	{
 		LOG_FUNCTION_CALL;
+		if (report != nullptr)
+			*report = nullptr;
 		return E_NOTIMPL;
 	}
 
 	HRESULT STDMETHODCALLTYPE GetRawDeviceFeature(uint32_t reportId, IGameInputRawDeviceReport** report) noexcept override
 	{
 		LOG_FUNCTION_CALL;
+		if (report != nullptr)
+			*report = nullptr;
 		return E_NOTIMPL;
 	}
 
@@ -313,6 +329,8 @@ public:
 	HRESULT STDMETHODCALLTYPE SendRawDeviceOutputWithResponse(IGameInputRawDeviceReport* requestReport, IGameInputRawDeviceReport** responseReport) noexcept override
 	{
 		LOG_FUNCTION_CALL;
+		if (responseReport != nullptr)
+			*responseReport = nullptr;
 		return E_NOTIMPL;
 	}
 
@@ -342,10 +360,13 @@ private:
 	DWORD _lastPacketNumber = 0;
 	bool _hasPacket = false;
 	GameInputDeviceState* _deviceState;
-	bool _logAllXinputErrorsOnce = true;
+	IGameInputDevice* _device;
+	ULONGLONG _nextProbeTime = 0;
+	bool _reportedNoController = false;
 
 public:
-	explicit GameInputReading(GameInputDeviceState* deviceState) : _deviceState(deviceState)
+	explicit GameInputReading(GameInputDeviceState* deviceState, IGameInputDevice* device)
+		: _deviceState(deviceState), _device(device)
 	{
 		LOG_FUNCTION_CALL;
 	}
@@ -353,7 +374,10 @@ public:
 	HRESULT STDMETHODCALLTYPE QueryInterface(const IID& riid, void** ppvObj) noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		return E_NOTIMPL;
+		if (ppvObj == nullptr)
+			return E_POINTER;
+		*ppvObj = nullptr;
+		return E_NOINTERFACE;
 	}
 
 	ULONG STDMETHODCALLTYPE AddRef() noexcept override
@@ -388,6 +412,11 @@ public:
 	void STDMETHODCALLTYPE GetDevice(IGameInputDevice** device) noexcept override
 	{
 		LOG_FUNCTION_CALL;
+		if (device != nullptr)
+		{
+			*device = _device;
+			_device->AddRef();
+		}
 	}
 
 	bool STDMETHODCALLTYPE GetRawReport(IGameInputRawDeviceReport** report) noexcept override
@@ -498,40 +527,42 @@ public:
 
 		if (xinputSlot == -1)
 		{
-			for (DWORD i = 0; i < XUSER_MAX_COUNT; i++)
-			{
-				int result = XInputGetState(i, &xinputState);
+			const ULONGLONG now = GetTickCount64();
+			// Avoid polling all four empty slots on every game input request.
+			if (now < _nextProbeTime)
+				return false;
 
+			for (DWORD i = 0; i < XUSER_MAX_COUNT; ++i)
+			{
+				const DWORD result = XInputGetState(i, &xinputState);
 				if (result == ERROR_SUCCESS)
 				{
 					LOG_SAFE(AixLog::Severity::info, "using xinput slot: " << i);
 					xinputSuccess = true;
-					_deviceState->xinputSlot = i;
+					_deviceState->xinputSlot = static_cast<int>(i);
+					_reportedNoController = false;
+					_nextProbeTime = 0;
 					break;
 				}
-				else
-				{
-					if (_logAllXinputErrorsOnce)
-					{
-						LOG_SAFE(AixLog::Severity::error, "xinput error: " << result << " slot: " << i);
-					}
-				}
+				if (result != ERROR_DEVICE_NOT_CONNECTED && !_reportedNoController)
+					LOG_SAFE(AixLog::Severity::warning, "xinput probe error: " << result << " slot: " << i);
 			}
-
-			_logAllXinputErrorsOnce = false;
+			if (!xinputSuccess)
+			{
+				_nextProbeTime = now + 100;
+				if (!_reportedNoController)
+					LOG_SAFE(AixLog::Severity::info, "no XInput controller connected");
+				_reportedNoController = true;
+			}
 		}
 		else
 		{
-			int result = XInputGetState(xinputSlot, &xinputState);
-
-			if (result == ERROR_SUCCESS)
+			const DWORD result = XInputGetState(static_cast<DWORD>(xinputSlot), &xinputState);
+			xinputSuccess = result == ERROR_SUCCESS;
+			if (!xinputSuccess)
 			{
-				xinputSuccess = true;
-			}
-			else
-			{
-				LOG_SAFE(AixLog::Severity::error, "xinput error: " << result << " slot: " << xinputSlot);
-				_logAllXinputErrorsOnce = true;
+				LOG_SAFE(AixLog::Severity::info, "lost XInput slot: " << xinputSlot << " result: " << result);
+				_nextProbeTime = 0; // Try to acquire an available slot on the next request.
 			}
 		}
 
@@ -573,15 +604,19 @@ class GameInput : public IGameInput {
 private:
 	GameInputDeviceState _deviceState{};
 	GameInputDevice _device{ &_deviceState };
-	GameInputReading _reading{ &_deviceState };
+	GameInputReading _reading{ &_deviceState, &_device };
 	UINT64 _lastGamepadReading = 0;
 	std::mutex _nextReadingMutex;
+	std::atomic<GameInputCallbackToken> _nextCallbackToken{1};
 
 public:
 	HRESULT STDMETHODCALLTYPE QueryInterface(const IID& riid, void** ppvObj) noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		return E_NOTIMPL;
+		if (ppvObj == nullptr)
+			return E_POINTER;
+		*ppvObj = nullptr;
+		return E_NOINTERFACE;
 	}
 
 	ULONG STDMETHODCALLTYPE AddRef() noexcept override
@@ -605,6 +640,9 @@ public:
 	HRESULT STDMETHODCALLTYPE GetCurrentReading(GameInputKind inputKind, IGameInputDevice* device, IGameInputReading** reading) noexcept override
 	{
 		LOG_FUNCTION_CALL;
+		if (reading == nullptr)
+			return E_POINTER;
+		*reading = nullptr;
 
 		if (device == &_device)
 		{
@@ -618,6 +656,9 @@ public:
 	HRESULT STDMETHODCALLTYPE GetNextReading(IGameInputReading* referenceReading, GameInputKind inputKind, IGameInputDevice* device, IGameInputReading** reading) noexcept override
 	{
 		LOG_FUNCTION_CALL;
+		if (reading == nullptr)
+			return E_POINTER;
+		*reading = nullptr;
 
 		if (device == &_device)
 		{
@@ -642,12 +683,18 @@ public:
 	HRESULT STDMETHODCALLTYPE GetPreviousReading(IGameInputReading* referenceReading, GameInputKind inputKind, IGameInputDevice* device, IGameInputReading** reading) noexcept override
 	{
 		LOG_FUNCTION_CALL;
+		if (reading == nullptr)
+			return E_POINTER;
+		*reading = nullptr;
 		return E_NOTIMPL;
 	}
 
 	HRESULT STDMETHODCALLTYPE GetTemporalReading(uint64_t timestamp, IGameInputDevice* device, IGameInputReading** reading) noexcept override
 	{
 		LOG_FUNCTION_CALL;
+		if (reading == nullptr)
+			return E_POINTER;
+		*reading = nullptr;
 		return E_NOTIMPL;
 	}
 
@@ -661,10 +708,19 @@ public:
 	{
 		LOG_FUNCTION_CALL;
 
+		if (callbackToken != nullptr)
+			*callbackToken = 0;
+		if (callbackFunc == nullptr)
+			return E_POINTER;
+
 		if ((inputKind & GameInputKindGamepad) != 0 && (statusFilter & GameInputDeviceConnected) != 0)
 		{
 			LOG_SAFE(AixLog::Severity::info, "calling device callback with our fake device");
-			callbackFunc(callbackToken != nullptr ? *callbackToken : 0, context, &_device, TimestampMicroseconds(), GameInputDeviceConnected, GameInputDeviceConnected);
+			// Preserve the upstream one-shot virtual-device enumeration behavior.
+			const auto token = _nextCallbackToken.fetch_add(1);
+			if (callbackToken != nullptr)
+				*callbackToken = token;
+			callbackFunc(token, context, &_device, TimestampMicroseconds(), GameInputDeviceConnected, GameInputDeviceConnected);
 			return S_OK;
 		}
 
@@ -699,36 +755,48 @@ public:
 	HRESULT STDMETHODCALLTYPE CreateDispatcher(IGameInputDispatcher** dispatcher) noexcept override
 	{
 		LOG_FUNCTION_CALL;
+		if (dispatcher != nullptr)
+			*dispatcher = nullptr;
 		return E_NOTIMPL;
 	}
 
 	HRESULT STDMETHODCALLTYPE CreateAggregateDevice(GameInputKind inputKind, IGameInputDevice** device) noexcept override
 	{
 		LOG_FUNCTION_CALL;
+		if (device != nullptr)
+			*device = nullptr;
 		return E_NOTIMPL;
 	}
 
 	HRESULT STDMETHODCALLTYPE FindDeviceFromId(const APP_LOCAL_DEVICE_ID* value, IGameInputDevice** device) noexcept override
 	{
 		LOG_FUNCTION_CALL;
+		if (device != nullptr)
+			*device = nullptr;
 		return E_NOTIMPL;
 	}
 
 	HRESULT STDMETHODCALLTYPE FindDeviceFromObject(IUnknown* value, IGameInputDevice** device) noexcept override
 	{
 		LOG_FUNCTION_CALL;
+		if (device != nullptr)
+			*device = nullptr;
 		return E_NOTIMPL;
 	}
 
 	HRESULT STDMETHODCALLTYPE FindDeviceFromPlatformHandle(HANDLE value, IGameInputDevice** device) noexcept override
 	{
 		LOG_FUNCTION_CALL;
+		if (device != nullptr)
+			*device = nullptr;
 		return E_NOTIMPL;
 	}
 
 	HRESULT STDMETHODCALLTYPE FindDeviceFromPlatformString(LPCWSTR value, IGameInputDevice** device) noexcept override
 	{
 		LOG_FUNCTION_CALL;
+		if (device != nullptr)
+			*device = nullptr;
 		return E_NOTIMPL;
 	}
 

@@ -12,4 +12,11 @@
 - Embed file and product version metadata and add input math tests.
 - Document Batocera usage and the reported RENNSPORT result with upstream 1.0.3.
 
-Runtime validation on Batocera and Windows is pending. No new GameInput ABI or multiplayer support is claimed.
+- Correct x86 COM calling conventions and export the undecorated GameInputCreate symbol.
+- Limit scans of empty XInput slots to one every 100 ms while disconnected; keep immediate polling for an active controller.
+- Reduce repeated rumble errors and report controller loss/reacquisition.
+- Initialize unsupported output pointers, return unknown battery status rather than uninitialized data, and validate reading/callback pointers.
+- Return the virtual device from GetDevice and initialize one-shot enumeration callback tokens.
+- Add a hardware-independent DLL load and GameInput ABI smoke test to both CI architectures.
+
+Game-level runtime validation on Batocera and Windows is pending. No new GameInput ABI or multiplayer support is claimed.
