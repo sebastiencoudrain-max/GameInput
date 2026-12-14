@@ -48,6 +48,16 @@ jobs:
           input_math_tests.exe
           if errorlevel 1 exit /b 1
 
+      - name: Test all gamepad button masks and triggers
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++14 tests\gamepad_conversion_tests.cpp /Fe:gamepad_conversion_tests.exe
+          if errorlevel 1 exit /b 1
+          gamepad_conversion_tests.exe
+          if errorlevel 1 exit /b 1
+
       - name: Load DLL and exercise GameInput ABI
         shell: cmd
         run: |
@@ -55,7 +65,11 @@ jobs:
           if errorlevel 1 exit /b 1
           cl /nologo /EHsc /std:c++14 tests\dll_smoke_tests.cpp /Fe:dll_smoke_tests.exe
           if errorlevel 1 exit /b 1
+          if exist gameinput.log del gameinput.log
           dll_smoke_tests.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll"
+          if errorlevel 1 exit /b 1
+          if exist gameinput.log exit /b 1
+          dll_smoke_tests.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --logging
           if errorlevel 1 exit /b 1
 
       - name: Audit direct and delay-loaded DLL imports
@@ -82,7 +96,7 @@ jobs:
           if ($dll.VersionInfo.FileMajorPart -ne 1 -or $dll.VersionInfo.FileMinorPart -ne 1 -or $dll.VersionInfo.FileBuildPart -ne 0 -or $dll.VersionInfo.FilePrivatePart -ne 0) { throw "Expected file version 1.1.0.0" }
           New-Item -ItemType Directory -Path package -Force | Out-Null
           Copy-Item $dll.FullName package/gameinput.dll
-          Copy-Item LICENSE,README.md,CHANGELOG.md,THIRD_PARTY_NOTICES.md package/
+          Copy-Item LICENSE,README.md,CHANGELOG.md,THIRD_PARTY_NOTICES.md,VALIDATION.md package/
           Copy-Item dependency-audit/DEPENDENCIES.txt,dependency-audit/IMPORTS.txt package/
           @("Source commit: $env:GITHUB_SHA", "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/tree/$env:GITHUB_SHA", "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/archive/$env:GITHUB_SHA.zip") | Set-Content -Encoding ascii package/SOURCE.txt
           $hash = (Get-FileHash package/gameinput.dll -Algorithm SHA256).Hash.ToLowerInvariant()

@@ -59,7 +59,7 @@ Download the architecture-specific CI artifact and, on Linux, run `sha256sum -c 
 
 Release x86 and x64 are configured for **static MSVC runtime linking (/MT)**. Debug configurations are unchanged and are not intended for distribution. The Release DLL is still a Windows DLL and requires the system XInput implementation (XINPUT1_4.dll) and Windows system APIs, including the corresponding implementations in Wine/Proton. The game itself can still require Visual C++ Redistributables.
 
-CI checks direct and delay-loaded imports using DUMPBIN, rejects unexpected DLLs and dynamic CRT imports, and attaches DEPENDENCIES.txt and IMPORTS.txt to the output package. The initial strict allowlist (KERNEL32.dll and XINPUT1_4.dll) is a target that must be confirmed by the first successful static build. This audit does not enumerate transitive dependencies or libraries resolved dynamically at runtime.
+CI checks direct and delay-loaded imports using DUMPBIN, rejects unexpected DLLs and dynamic CRT imports, and attaches DEPENDENCIES.txt and IMPORTS.txt to the output package. The initial static build (commit 26161d1) passed this strict allowlist on x86 and x64: KERNEL32.dll and XINPUT1_4.dll only. This audit does not enumerate transitive dependencies or libraries resolved dynamically at runtime.
 
 To audit a local Release x64 build, run from a Visual Studio Developer Command Prompt at the repository root:
 
@@ -69,6 +69,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\audit-dependencies.p
 
 The earlier dynamic-runtime (/MD) reference is the tested CI build of commit da51e9e; it remains available in Git history. Check both architectures and test the static DLL under Wine/Proton before promoting it to master.
 
-Le runtime C++ est lié statiquement dans les versions Release. L'audit automatique vérifie les imports directs et différés, et refuse toute nouvelle dépendance non approuvée. Le jeu peut néanmoins nécessiter ses propres bibliothèques Visual C++. Voir [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) pour les licences tierces et les points de redistribution Microsoft encore à vérifier. Les notices et la référence exacte du code source sont incluses dans les archives CI.
+Le runtime C++ est lié statiquement dans les versions Release. L'audit automatique vérifie les imports directs et différés, et refuse toute nouvelle dépendance non approuvée. Le jeu peut néanmoins nécessiter ses propres bibliothèques Visual C++. Voir [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) pour les licences tierces et la confirmation de redistribution du mainteneur et les informations de provenance. Les notices et la référence exacte du code source sont incluses dans les archives CI.
 
-Project license: [GPL-3.0](LICENSE). Third-party licenses and outstanding provenance checks: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Project license: [GPL-3.0](LICENSE). Third-party licenses and provenance: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+
+### Release candidate validation
+
+See [VALIDATION.md](VALIDATION.md) for the automated and manual acceptance tests. The 1.1.0 feature scope is frozen; only confirmed defects and validation improvements belong on dev until the physical game tests pass. The conversion code is now shared with tests without changing the existing mapping. CI tests all 65,536 XInput button masks and 256 values for each trigger and runs the DLL smoke test with logging enabled and disabled.

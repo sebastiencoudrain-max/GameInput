@@ -28,4 +28,9 @@
 - Audit direct and delay-loaded PE imports with DUMPBIN and reject unexpected dependencies; attach reports to CI artifacts.
 - Include third-party notices, the complete AixLog MIT license, and the matching source revision in build packages; document outstanding Microsoft redistribution checks.
 
+- Move the existing button/axis conversion unchanged into a shared header and test all 65,536 button masks and all trigger values.
+- Exercise DLL loading and unloading with logging enabled and disabled.
+- Record the static build's successful two-import audit and the maintainer's redistribution confirmation.
+- Freeze the 1.1.0 feature scope and add a release-candidate validation checklist.
+
 Game-level runtime validation on Batocera and Windows is pending. No new GameInput ABI or multiplayer support is claimed.

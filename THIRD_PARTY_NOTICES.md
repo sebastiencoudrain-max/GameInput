@@ -44,7 +44,7 @@ SOFTWARE.
 
 ## Special K
 
-The XInput-to-GameInput conversion in `dllmain.cpp` acknowledges code from Special K. The referenced source revision carries GNU GPL version 3; see the project [LICENSE](LICENSE) and original sources:
+The XInput-to-GameInput conversion in `gamepad_conversion.h` (previously `dllmain.cpp`) acknowledges code from Special K. The referenced source revision carries GNU GPL version 3; see the project [LICENSE](LICENSE) and original sources:
 
 - https://github.com/SpecialKO/SpecialK/blob/245e0c06b4cc2785972a35adbe0b4d1552a83b5b/src/input/game_input.cpp#L1859
 - https://github.com/SpecialKO/SpecialK/blob/245e0c06b4cc2785972a35adbe0b4d1552a83b5b/LICENSE
@@ -64,7 +64,7 @@ This compatibility DLL does not bundle Microsoft's official GameInput runtime.
 
 Release builds use Microsoft Visual Studio 2022 (MSVC v143) with the C/C++ runtime statically linked (/MT). Windows SDK declarations and the XInput import library are used at build time. XInput and other Windows system DLLs remain external runtime components supplied by Windows or Wine/Proton; they are not shipped in our packages.
 
-Microsoft components remain subject to their own terms, including applicable Visual Studio redistribution terms. Before publishing a stable binary, confirm the applicable terms for the statically linked runtime and the inherited GameInput header, including compatibility with the project's GPL-3.0 obligations. CI success does not resolve licensing questions.
+Microsoft components remain subject to their own terms, including applicable Visual Studio redistribution terms. The project maintainer has confirmed that the applicable redistribution conditions are considered satisfied for this project (14 December 2026). This is a maintainer assertion, not an independent legal determination; the original copyright notices and applicable license terms remain in effect.
 
 - https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution
 - https://learn.microsoft.com/en-us/cpp/windows/redistributing-visual-cpp-files

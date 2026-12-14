@@ -4,6 +4,7 @@
 #include "../gameinput.h"
 #include <windows.h>
 #include <cstdio>
+#include <cwchar>
 
 using CreateFn = HRESULT (WINAPI*)(IGameInput**);
 
@@ -33,8 +34,9 @@ static void CALLBACK OnDevice(GameInputCallbackToken token, void* context,
 
 int wmain(int argc, wchar_t** argv)
 {
-    CHECK(argc == 2);
-    SetEnvironmentVariableW(L"GAMEINPUT2XINPUT_LOG", L"0");
+    CHECK(argc == 2 || (argc == 3 && std::wcscmp(argv[2], L"--logging") == 0));
+    const bool logging = argc == 3;
+    CHECK(SetEnvironmentVariableW(L"GAMEINPUT2XINPUT_LOG", logging ? L"1" : L"0") != FALSE);
     HMODULE dll = LoadLibraryW(argv[1]);
     if (dll == nullptr)
         std::fprintf(stderr, "LoadLibraryW error: %lu\n", GetLastError());
@@ -107,6 +109,12 @@ int wmain(int argc, wchar_t** argv)
     reading->Release();
     input->Release();
     CHECK(FreeLibrary(dll) != FALSE);
-    std::puts("DLL smoke test passed");
+    if (logging)
+    {
+        WIN32_FILE_ATTRIBUTE_DATA logInfo = {};
+        CHECK(GetFileAttributesExW(L"gameinput.log", GetFileExInfoStandard, &logInfo));
+        CHECK(logInfo.nFileSizeHigh != 0 || logInfo.nFileSizeLow != 0);
+    }
+    std::puts(logging ? "DLL smoke test passed (logging enabled)" : "DLL smoke test passed (logging disabled)");
     return 0;
 }
