@@ -78,6 +78,28 @@ jobs:
           multidevice_api_tests.exe
           if errorlevel 1 exit /b 1
 
+      - name: Benchmark synthetic input API latency (optimized)
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++14 /MT /O2 tests\input_latency_benchmark.cpp /Fe:input_latency_benchmark.exe /link xinput.lib
+          if errorlevel 1 exit /b 1
+          input_latency_benchmark.exe > input-latency.txt 2>&1
+          if errorlevel 1 (
+            type input-latency.txt
+            exit /b 1
+          )
+          type input-latency.txt
+
+      - name: Upload input latency benchmark
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: input-latency-${{ matrix.arch }}
+          path: input-latency.txt
+          if-no-files-found: ignore
+
       - name: Load DLL and exercise GameInput ABI
         shell: cmd
         run: |
@@ -117,7 +139,13 @@ jobs:
           if errorlevel 1 exit /b 1
           gameinput_test.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --watch 1
           if errorlevel 1 exit /b 1
+          gameinput_test.exe --xinput-latency 0 100
+          if errorlevel 1 exit /b 1
+          gameinput_test.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --latency 1 100
+          if errorlevel 1 exit /b 1
           set GAMEINPUT2XINPUT_MULTIPAD=1
+          gameinput_test.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --latency 0 100
+          if errorlevel 1 exit /b 1
           gameinput_test.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --list
           if errorlevel 1 exit /b 1
           gameinput_test.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --watch 1
@@ -141,6 +169,7 @@ jobs:
           path: |
             gameinput_test.exe
             docs/GAMEINPUT_TEST.md
+            docs/INPUT_LATENCY.md
             LICENSE
           if-no-files-found: error
 
@@ -172,6 +201,7 @@ jobs:
           Copy-Item docs -Recurse -Destination package/docs
           New-Item -ItemType Directory -Path package/tools -Force | Out-Null
           Copy-Item gameinput_test.exe package/tools/
+          Copy-Item input-latency.txt package/
           Copy-Item dependency-audit/DEPENDENCIES.txt,dependency-audit/IMPORTS.txt package/
           @("Source commit: $env:GITHUB_SHA", "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/tree/$env:GITHUB_SHA", "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/archive/$env:GITHUB_SHA.zip") | Set-Content -Encoding ascii package/SOURCE.txt
           $hash = (Get-FileHash package/gameinput.dll -Algorithm SHA256).Hash.ToLowerInvariant()

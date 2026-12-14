@@ -14,6 +14,8 @@
 - Add mock tests for snapshot stability, repeated acquisition, cross-device traversal, same-timestamp ordering, concurrency and eviction.
 - Extend standalone diagnostic with unfiltered current/next traversal, source attribution, observed sample and request rates, expiration recovery and optional non-overwriting CSV export.
 - Add simulated diagnostic tests and real-DLL CLI checks without hardware or vibration.
+- Document static audit findings and stabilization priorities.
+- Add optimized synthetic input API benchmark and standalone real XInput/GameInput service-time measurements (mean, p50, p95, p99, max); publish reports in CI. No physical input lag claim or hard timing threshold.
 - No asynchronous hotplug, native full input stream, aggregate-device creation or full device/GameInput COM ownership yet.
 
 

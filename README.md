@@ -34,3 +34,7 @@ Choisir l'architecture de l'exécutable du jeu, sauvegarder la DLL existante, ex
 ## License / Licence
 
 [GPL-3.0](LICENSE). Upstream: [andrew-ld/gameinput2xinput](https://github.com/andrew-ld/gameinput2xinput). Branch-specific third-party notices and source references are included where available.
+
+### Stabilization and input latency
+
+See [AUDIT_1.2.0.md](docs/AUDIT_1.2.0.md) for static review findings and [INPUT_LATENCY.md](docs/INPUT_LATENCY.md) for synthetic CI timing and real API measurements. Physical input-to-display lag requires controlled hardware testing.

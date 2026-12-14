@@ -83,3 +83,7 @@ A summary reports elapsed time, API calls per second, delivered samples per seco
 Le mode `--stream` permet de suivre les entrées de toutes les manettes sans sélectionner un périphérique au préalable. L'export CSV est facultatif et n'écrase aucun fichier existant. Les statistiques mesurent les lectures observées par l'outil, pas la fréquence physique des manettes. Les vibrations restent exclusivement accessibles par la commande explicite `--rumble`, avec arrêt temporisé. Aucun mode de surveillance n'émet de vibration. L'interface graphique est reportée pour privilégier un outil portable et scriptable sous Wine.
 
 CI exercises cursor traversal, device attribution, CSV rows and expired references against the real implementation with simulated controllers, plus a bounded hardware-free stream and CSV collision rejection using the actual DLL. Physical tests remain pending.
+
+## API latency / Latence des appels
+
+Use `gameinput_test.exe --xinput-latency 0 20000` for direct XInput and `gameinput_test.exe gameinput.dll --latency 1 20000` for filtered GameInput (device 0 for unfiltered multi mode). Results separate successful and unavailable calls and report QPC timing in microseconds. See [INPUT_LATENCY.md](INPUT_LATENCY.md) for controlled comparisons with 1.1.0 and camera-based physical input-lag testing. No controller-to-display latency is inferred from API service times.

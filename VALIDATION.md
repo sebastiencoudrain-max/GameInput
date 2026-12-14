@@ -7,7 +7,7 @@ This version starts from the 1.1.0 stable baseline. The historical 1.1.0 validat
 - [x] Previous milestone 7293a06 passed x86/x64 CI and two-import audit.
 - [x] Multidevice candidate 423a70a passed x86/x64 CI.
 - [x] Reading-semantics candidate 17cbfb9 passed x86/x64 CI.
-- [ ] Validate extended diagnostic CI.
+- [x] Extended diagnostic CI passed at 2972f1e on x86/x64.
 - [x] Implement standalone GameInput test utility (source and documentation).
 - [x] Diagnostic build/list/watch passed CI at 7293a06.
 - [ ] Physical diagnostic testing.
@@ -19,7 +19,11 @@ This version starts from the 1.1.0 stable baseline. The historical 1.1.0 validat
 - [x] Implement immutable reference-counted readings in opt-in mode; current/next can omit device filter.
 - [x] Ordered observed history, retained snapshots, expiration and concurrent consumers passed CI at 17cbfb9.
 - [x] Implement unfiltered diagnostic stream, rate metrics and CSV export.
-- [ ] Audit runtime and diagnostic code before stabilization.
+- [x] Static runtime/diagnostic audit documented in docs/AUDIT_1.2.0.md.
+- [x] Implement optimized synthetic service-time benchmark and real API timing modes.
+- [ ] Confirm latest benchmark/CLI CI; review measured distributions.
+- [ ] Resolve high-priority in-scope audit findings.
+- [ ] Measure real API latency with USB/Bluetooth hardware and controlled physical input-to-display lag.
 - [ ] Verify device enumeration, simultaneous inputs and independent vibration with real controllers.
 - [ ] Compare against stable 1.1.0 in controlled games and record regressions.
 

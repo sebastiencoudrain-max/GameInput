@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <io.h>
 #include <fcntl.h>
+#include "latency_metrics.h"
 
 namespace
 {
@@ -352,6 +353,47 @@ namespace
         return result;
     }
 
+
+    int RunApiLatency(IGameInput* input, IGameInputDevice* device, unsigned count)
+    {
+        latency::Measurements measurements;
+        auto operation = [&]() {
+            GameInputGamepadState state{};
+            uint64_t sequence = 0, timestamp = 0;
+            return ReadGamepad(input, device, state, sequence, timestamp);
+        };
+        std::puts("API service time: GetCurrentReading + GetGamepadState + sequence/timestamp + Release.");
+        std::puts("Not physical input lag; no display, USB or Bluetooth event time is measured.");
+        if (!latency::Measure(count, operation, Interrupted, measurements))
+        {
+            std::fprintf(stderr, "Performance counter failed.\n");
+            return 1;
+        }
+        latency::Print(device ? "GameInput filtered API latency" : "GameInput unfiltered API latency", measurements);
+        if (measurements.success.empty())
+            std::puts("No successful gamepad samples; do not interpret this as connected-controller latency.");
+        return 0;
+    }
+
+    int RunRawLatency(unsigned slot, unsigned count)
+    {
+        latency::Measurements measurements;
+        auto operation = [&]() {
+            XINPUT_STATE state{};
+            return XInputGetState(slot, &state) == ERROR_SUCCESS;
+        };
+        std::printf("Direct XInputGetState API service time, logical slot %u.\n", slot);
+        std::puts("Not physical input lag; compare only with the same hardware/runner and connection state.");
+        SetConsoleCtrlHandler(OnConsoleControl, TRUE);
+        const bool ok = latency::Measure(count, operation, Interrupted, measurements);
+        SetConsoleCtrlHandler(OnConsoleControl, FALSE);
+        if (!ok) return 1;
+        latency::Print("Direct XInput API latency", measurements);
+        if (measurements.success.empty())
+            std::puts("No successful XInput samples; the selected slot is unavailable.");
+        return 0;
+    }
+
     bool UInt(const wchar_t* text, unsigned min, unsigned max, unsigned& result)
     {
         if (!text || !*text) return false;
@@ -383,6 +425,8 @@ namespace
             "GameInput controller diagnostic (project ABI, x86/x64)\n"
             "Usage:\n"
             "  gameinput_test.exe --help\n"
+            "  gameinput_test.exe --xinput-latency <slot:0..3> <samples:100..100000>\n"
+            "  gameinput_test.exe <dll-path> --latency <device:0..16> <samples:100..100000>\n"
             "  gameinput_test.exe <dll-path> --list\n"
             "  gameinput_test.exe <dll-path> --watch <seconds:1..300>\n"
             "  gameinput_test.exe <dll-path> --stream <seconds:1..300> <interval-ms:10..1000> [--csv <new-file>]\n"
@@ -401,16 +445,25 @@ int wmain(int argc, wchar_t** argv)
         Usage();
         return 0;
     }
-    unsigned seconds = 0, index = 0, duration = 0, interval = 0;
+    unsigned seconds = 0, index = 0, duration = 0, interval = 0, samples = 0;
+    if (argc == 4 && std::wcscmp(argv[1], L"--xinput-latency") == 0)
+    {
+        if (!UInt(argv[2], 0, 3, index) || !UInt(argv[3], 100, 100000, samples))
+        { Usage(); return 2; }
+        return RunRawLatency(index, samples);
+    }
     const wchar_t* csvPath = nullptr;
     float intensity = 0;
     GameInputRumbleParams rumble = {};
-    enum class Mode { List, Watch, Stream, Rumble } mode;
+    enum class Mode { List, Watch, Stream, Latency, Rumble } mode;
     if (argc == 3 && std::wcscmp(argv[2], L"--list") == 0)
         mode = Mode::List;
     else if (argc == 4 && std::wcscmp(argv[2], L"--watch") == 0 &&
         UInt(argv[3], 1, 300, seconds))
         mode = Mode::Watch;
+    else if (argc == 5 && std::wcscmp(argv[2], L"--latency") == 0 &&
+        UInt(argv[3], 0, MaxDevices, index) && UInt(argv[4], 100, 100000, samples))
+        mode = Mode::Latency;
     else if ((argc == 5 || argc == 7) && std::wcscmp(argv[2], L"--stream") == 0 &&
         UInt(argv[3], 1, 300, seconds) && UInt(argv[4], 10, 1000, interval) &&
         (argc == 5 || (std::wcscmp(argv[5], L"--csv") == 0 && *argv[6])))
@@ -504,6 +557,16 @@ int wmain(int argc, wchar_t** argv)
             std::fflush(stdout);
             Sleep(200);
         }
+    }
+    else if (mode == Mode::Latency)
+    {
+        if (index > count)
+        {
+            std::fprintf(stderr, "Selected enumeration index does not exist. Use --list.\n");
+            result = 1;
+        }
+        else
+            result = RunApiLatency(input, index ? entries[index - 1].device : nullptr, samples);
     }
     else if (mode == Mode::Stream)
     {
