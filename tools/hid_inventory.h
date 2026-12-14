@@ -14,6 +14,7 @@
 #include <vector>
 #include <array>
 #include <cstddef>
+#include <utility>
 #include "hid_correlation.h"
 
 namespace research {
@@ -33,8 +34,10 @@ struct Slot {
     XINPUT_STATE state{};
     CapsEx caps{};
     bool baseline=false,pressed=false;
+    WORD mask=0; uint64_t maskSince=0;
+    std::vector<std::pair<uint64_t,WORD>> changes;
     correlation::Trace trace;
-    correlation::Model Model()const{return {caps.vid,caps.pid};}
+    correlation::Model Model()const{return {caps.vid,caps.pid,caps.version};}
     bool Connected()const{return result==ERROR_SUCCESS;}
 };
 inline void Metadata(Slot& s,DWORD i){
@@ -55,6 +58,8 @@ struct Hid {
     ULONG usageCapacity=0;
     correlation::Trace trace;
     unsigned reports=0;
+    std::vector<USAGE> usages;
+    std::vector<std::pair<uint64_t,std::vector<USAGE>>> changes;
     PHIDP_PREPARSED_DATA Data(){return reinterpret_cast<PHIDP_PREPARSED_DATA>(preparsed.data());}
 };
 inline bool GameUsage(USHORT page,USHORT usage){return page==1&&(usage==4||usage==5||usage==8);}
@@ -132,17 +137,18 @@ inline bool Inventory(std::vector<Hid>& out){
         if(out.size()>=128)return false;
         Hid d;d.handle=list[i].hDevice;
         d.model={static_cast<uint16_t>(info.hid.dwVendorId),static_cast<uint16_t>(info.hid.dwProductId)};
-        d.version=info.hid.dwVersionNumber;d.path=DeviceName(d.handle);
+        d.version=info.hid.dwVersionNumber;d.model.revision=d.version;d.path=DeviceName(d.handle);
         Prepare(d);out.push_back(std::move(d));
     }
     Enrich(out);return true;
 }
-inline bool Decode(Hid& d,const BYTE* report,DWORD length,bool& pressed){
+inline bool Decode(Hid& d,const BYTE* report,DWORD length,std::vector<USAGE>& active){
     if(!d.supported||length!=d.reportLength||!length||report[0]!=d.reportId)return false;
     std::vector<USAGE> usages(d.usageCapacity);
     ULONG n=d.usageCapacity;
     if(HidP_GetUsages(HidP_Input,9,0,usages.data(),&n,d.Data(),
         reinterpret_cast<PCHAR>(const_cast<BYTE*>(report)),length)!=HIDP_STATUS_SUCCESS)return false;
-    pressed=n!=0;return true;
+    usages.resize(n);std::sort(usages.begin(),usages.end());
+    active=std::move(usages);return true;
 }
 }

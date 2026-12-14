@@ -54,7 +54,7 @@ jobs:
           $log = @(Get-ChildItem -File hid-correlation-smoke-*.log)
           if ($log.Count -ne 1) { throw "Expected one unique smoke session log" }
           $text = Get-Content -Raw -Encoding utf8 $log[0].FullName
-          foreach ($marker in @("INITIAL INVENTORY","SMOKE TEST","SESSION CLOSED","Ordinal 108","XInput 0:","RAW INPUT HID COLLECTIONS")) {
+          foreach ($marker in @("INITIAL INVENTORY","SMOKE TEST","SESSION CLOSED","Ordinal 108","XInput 0:","RAW INPUT HID COLLECTIONS","Research 0.2.0","all XInput slots")) {
             if (-not $text.Contains($marker)) { throw "Missing log marker: $marker" }
           }
           Remove-Item -LiteralPath $log[0].FullName
@@ -120,8 +120,8 @@ jobs:
           assets+=("$tag-source.zip")
           sha256sum "${assets[@]}" > "$tag-SHA256.txt"
           assets+=("$tag-SHA256.txt")
-          printf '%s\n\nSource commit: %s\n\nCI run: %s/%s/actions/runs/%s\n\nBoth x86 and x64 jobs passed. Check the packaged documentation and SHA-256 checksums. This is a pre-release, not the stable Latest release.\n' "Research-only metadata probe and graphical guided XInput-HID correlation tester with automatic local UTF-8 session logging. No HID output, no vibration and no GameInput DLL included. Association is provisional; real hardware and Wine testing pending." "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > release-notes.txt
-          gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "XInput-HID correlation research 0.1.1 (${GITHUB_SHA:0:12})" --notes-file release-notes.txt --prerelease --latest=false
+          printf '%s\n\nSource commit: %s\n\nCI run: %s/%s/actions/runs/%s\n\nBoth x86 and x64 jobs passed. Check the packaged documentation and SHA-256 checksums. This is a pre-release, not the stable Latest release.\n' "Research-only metadata probe and graphical guided XInput-HID correlation tester with automatic all-slot capture, topology debounce and local UTF-8 session logging. No HID output, no vibration and no GameInput DLL included. Association is provisional; real hardware and Wine testing pending." "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > release-notes.txt
+          gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "XInput-HID correlation research 0.2.0 (${GITHUB_SHA:0:12})" --notes-file release-notes.txt --prerelease --latest=false
 
       - name: Retain verified packages if publication fails
         if: failure()

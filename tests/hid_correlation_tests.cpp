@@ -24,5 +24,22 @@ int main(){
     assert(SameModel({0x45e,0x28e},{0x45e,0x28e}));
     assert(!SameModel({0,0},{0,0}));
     assert(!SameModel({0x45e,0x28e},{0x45e,0xb13}));
+    auto pairs=AllPairs({a,c,{},{}},{b,Sequence(250)});
+    assert(pairs.size()==2&&pairs[0].unique&&pairs[1].unique);
+    pairs=AllPairs({a,a},{b});
+    assert(pairs.size()==2&&!pairs[0].unique&&!pairs[1].unique);
+    pairs=AllPairs({a},{b,b});
+    assert(pairs.size()==2&&!pairs[0].unique&&!pairs[1].unique);
+    assert(AllPairs({{},{}},{{},{}}).empty());
+    // Unrelated continuously held button produces no edges and cannot veto another slot.
+    pairs=AllPairs({{},a},{b,{}});
+    assert(pairs.size()==1&&pairs[0].slot==1&&pairs[0].unique);
+    assert(SameRevision({0x45e,0x28e,0x114},{0x45e,0x28e,0x114}));
+    assert(!SameRevision({0x45e,0x28e,0x114},{0x45e,0x28e,0x1130}));
+    assert(!SameRevision({0x45e,0x28e,0},{0x45e,0x28e,0}));
+    QuietGate gate; assert(!gate.Due(10000));
+    gate.Change(100);assert(!gate.Due(849));gate.Change(500);
+    assert(!gate.Due(1249)&&gate.Due(1250));gate.Clear();assert(!gate.Due(2000));
+    std::puts("All-slot mutual uniqueness, held idle source, revision and topology debounce passed.");
     std::puts("Correlation: timing, polarity, missing baseline, ambiguity, idle, bounds and model hints passed.");
 }

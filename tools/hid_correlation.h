@@ -45,6 +45,26 @@ inline Decision Select(const Trace& slot,const std::vector<Trace>& hid){
     if(d.candidates!=1)d.index=-1;
     return d;
 }
-struct Model { uint16_t vid=0,pid=0; };
+// A candidate must be unique in both directions. Never break ties by index.
+struct PairResult { size_t slot=0,hid=0; Match evidence{}; bool unique=false; };
+inline std::vector<PairResult> AllPairs(const std::vector<Trace>& slots,const std::vector<Trace>& hid){
+    std::vector<PairResult> pairs;
+    std::vector<unsigned> rows(slots.size()),cols(hid.size());
+    for(size_t i=0;i<slots.size();++i)for(size_t j=0;j<hid.size();++j){
+        auto m=Compare(slots[i],hid[j]);
+        if(m.qualifies){pairs.push_back({i,j,m,false});++rows[i];++cols[j];}
+    }
+    for(auto& p:pairs)p.unique=rows[p.slot]==1&&cols[p.hid]==1;
+    return pairs;
+}
+struct QuietGate {
+    bool pending=false;
+    uint64_t until=0;
+    void Change(uint64_t now){pending=true;until=now+750;}
+    bool Due(uint64_t now)const{return pending&&now>=until;}
+    void Clear(){pending=false;}
+};
+struct Model { uint16_t vid=0,pid=0; uint32_t revision=0; };
 inline bool SameModel(Model a,Model b){return a.vid&&a.pid&&a.vid==b.vid&&a.pid==b.pid;}
+inline bool SameRevision(Model a,Model b){return SameModel(a,b)&&a.revision&&a.revision==b.revision;}
 }
