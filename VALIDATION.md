@@ -4,14 +4,17 @@ This version starts from the 1.1.0 stable baseline. The historical 1.1.0 validat
 
 ## Planned gates
 
-- [ ] Build/test x86 and x64 and retain the two-import audit.
+- [x] Previous milestone 7293a06 passed x86/x64 CI and two-import audit.
+- [ ] Validate latest multidevice candidate CI.
 - [x] Implement standalone GameInput test utility (source and documentation).
-- [ ] Confirm latest diagnostic build/list/watch CI and physical testing.
+- [x] Diagnostic build/list/watch passed CI at 7293a06.
+- [ ] Physical diagnostic testing.
 - [x] Implement separate logical XInput slot state, timestamps, sequences and output routing.
-- [ ] Confirm mocked four-slot regression tests in CI.
-- [ ] Expose separate GameInput device identities and reading objects.
-- [ ] Implement up to four XInput controllers while retaining single-device game compatibility.
+- [x] Mocked four-slot regression tests passed CI at 7293a06.
+- [x] Implement separate GameInput device identities and reading objects in opt-in mode.
+- [x] Implement opt-in enumeration and explicit-device routing for up to four connected XInput slots, preserving legacy default.
+- [ ] Validate new simulated GameInput API tests in CI.
 - [ ] Verify device enumeration, simultaneous inputs and independent vibration with real controllers.
 - [ ] Compare against stable 1.1.0 in controlled games and record regressions.
 
-The DLL now uses a four-slot state bank internally, but still exposes the same single virtual GameInput device. Slot indices are not physical identities. Tests must verify the legacy selection behavior and subsequent multidevice API changes. See [GAMEINPUT_TEST.md](docs/GAMEINPUT_TEST.md).
+The DLL exposes one legacy virtual device by default, or up to four connected fixed-slot devices when GAMEINPUT2XINPUT_MULTIPAD=1. The previous milestone passed CI: https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49287856532 . Slot indices are not physical identities. Tests must verify the legacy selection behavior and subsequent multidevice API changes. See [GAMEINPUT_TEST.md](docs/GAMEINPUT_TEST.md).

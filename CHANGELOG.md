@@ -7,7 +7,9 @@
 - Introduce a four-slot XInput state bank with isolated samples, connection flags, timestamps, packet sequences and output routing; preserve the legacy single virtual device externally.
 - Add mock tests for all four slots, wraparound, reconnect and independent rumble/stop routing.
 - Fix diagnostic CI exit status after expected invalid-argument rejection.
-- Planned: expose up to four simultaneous GameInput devices.
+- Add opt-in fixed-slot GameInput devices, separate device IDs, reading objects and per-device next-reading cursors; enumerate connected slots and route classic rumble independently.
+- Retain the legacy single-device default; add simulated GameInput API regression tests.
+- No asynchronous hotplug, full COM ownership, unfiltered aggregate readings or immutable reading history yet.
 
 
 ## 1.1.0 — 2026-12-14 (stable release)

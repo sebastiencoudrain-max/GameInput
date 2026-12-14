@@ -68,6 +68,16 @@ jobs:
           xinput_slots_tests.exe
           if errorlevel 1 exit /b 1
 
+      - name: Test four-device GameInput API with simulated XInput
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++14 /MT tests\multidevice_api_tests.cpp /Fe:multidevice_api_tests.exe /link xinput.lib
+          if errorlevel 1 exit /b 1
+          multidevice_api_tests.exe
+          if errorlevel 1 exit /b 1
+
       - name: Load DLL and exercise GameInput ABI
         shell: cmd
         run: |
@@ -75,6 +85,7 @@ jobs:
           if errorlevel 1 exit /b 1
           cl /nologo /EHsc /std:c++14 tests\dll_smoke_tests.cpp /Fe:dll_smoke_tests.exe
           if errorlevel 1 exit /b 1
+          set GAMEINPUT2XINPUT_MULTIPAD=0
           if exist gameinput.log del gameinput.log
           dll_smoke_tests.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll"
           if errorlevel 1 exit /b 1
@@ -92,6 +103,11 @@ jobs:
           gameinput_test.exe --help
           if errorlevel 1 exit /b 1
           set GAMEINPUT2XINPUT_LOG=0
+          gameinput_test.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --list
+          if errorlevel 1 exit /b 1
+          gameinput_test.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --watch 1
+          if errorlevel 1 exit /b 1
+          set GAMEINPUT2XINPUT_MULTIPAD=1
           gameinput_test.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --list
           if errorlevel 1 exit /b 1
           gameinput_test.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --watch 1

@@ -8,6 +8,7 @@
 #include <atomic>
 #include <mutex>
 #include <utility>
+#include <cstring>
 #include "input_math.h"
 #include "gamepad_conversion.h"
 #include "xinput_slots.h"
@@ -66,11 +67,28 @@ static uint64_t TimestampMicroseconds() noexcept
     return input_math::CounterToMicroseconds(static_cast<uint64_t>(counter.QuadPart), frequency);
 }
 
+// All devices in one GameInput instance share the logical slot bank.
+// Function injection is internal, used by deterministic tests, not exported.
+struct XInputBackend
+{
+	using PollFn = decltype(&XInputGetState);
+	using OutputFn = decltype(&XInputSetState);
+	PollFn poll;
+	OutputFn output;
+	std::mutex ioMutex;
+	xinput_slots::Bank slots;
+
+	XInputBackend(PollFn get, OutputFn set) : poll(get), output(set) {}
+};
+
 class GameInputDeviceState {
 public:
-	std::atomic<int> xinputSlot{-1};
-	std::mutex ioMutex; // Serialize slot selection and vibration output.
-	xinput_slots::Bank slots;
+	XInputBackend& backend;
+	const int fixedSlot;
+	std::atomic<int> xinputSlot;
+
+	GameInputDeviceState(XInputBackend& owner, int slot = -1)
+		: backend(owner), fixedSlot(slot), xinputSlot(slot) {}
 };
 
 class GameInputDevice : public IGameInputDevice {
@@ -110,7 +128,7 @@ public:
 	{
 		LOG_FUNCTION_CALL;
 
-		static const GameInputDeviceInfo dev_info = [] {
+		static const auto dev_info = [] {
 			GameInputDeviceInfo info = {};
 
 			info.infoSize = sizeof(GameInputDeviceInfo);
@@ -171,16 +189,30 @@ public:
 			info.gamepadInfo = &gamepadInfo;
 			info.uiNavigationInfo = &uiNavigationInfo;
 
-			return info;
+			std::array<GameInputDeviceInfo, XUSER_MAX_COUNT + 1> entries{};
+			for (unsigned i = 0; i < entries.size(); ++i)
+			{
+				entries[i] = info;
+				// ID 1 is reserved for the legacy virtual device.
+				// IDs 2..5 identify fixed logical slots, not hardware serials.
+				entries[i].deviceId = { static_cast<uint8_t>(i + 1) };
+				entries[i].deviceRootId = entries[i].deviceId;
+			}
+			return entries;
 		}();
 
-		return &dev_info;
+		return &dev_info[static_cast<unsigned>(_deviceState->fixedSlot + 1)];
 	}
 
 	GameInputDeviceStatus STDMETHODCALLTYPE GetDeviceStatus() noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		return GameInputDeviceConnected;
+		if (_deviceState->fixedSlot < 0)
+			return GameInputDeviceConnected; // retain legacy virtual enumeration
+		std::lock_guard<std::mutex> lock(_deviceState->backend.ioMutex);
+		const DWORD result = _deviceState->backend.slots.Poll(_deviceState->fixedSlot,
+			_deviceState->backend.poll, TimestampMicroseconds);
+		return result == ERROR_SUCCESS ? GameInputDeviceConnected : GameInputDeviceNoStatus;
 	}
 
 	void STDMETHODCALLTYPE GetBatteryState(GameInputBatteryState* state) noexcept override
@@ -229,7 +261,7 @@ public:
 			: input_math::ClassicRumble(0.0f, 0.0f, 0.0f, 0.0f);
 		XINPUT_VIBRATION vibration = { speeds.low, speeds.high };
 
-		std::lock_guard<std::mutex> lock(_deviceState->ioMutex);
+		std::lock_guard<std::mutex> lock(_deviceState->backend.ioMutex);
 		const int slot = _deviceState->xinputSlot.load();
 		if (slot < 0 || slot >= static_cast<int>(XUSER_MAX_COUNT))
 		{
@@ -238,8 +270,13 @@ public:
 			return;
 		}
 
+		// Fixed devices can receive output before their first reading. Refresh
+		// the known connection state without ever selecting a different slot.
+		if (_deviceState->fixedSlot >= 0)
+			_deviceState->backend.slots.Poll(slot, _deviceState->backend.poll, TimestampMicroseconds);
+
 		// Always forward requests (including zero); do not suppress a stop or refresh.
-		const DWORD result = _deviceState->slots.Rumble(slot, vibration, XInputSetState);
+		const DWORD result = _deviceState->backend.slots.Rumble(slot, vibration, _deviceState->backend.output);
 		if (result != ERROR_SUCCESS && (result != _lastRumbleResult || slot != _lastRumbleSlot))
 			LOG_SAFE(AixLog::Severity::error, "xinput set state error: " << result << " slot: " << slot);
 		_lastRumbleSlot = slot;
@@ -482,9 +519,22 @@ public:
 		if (state == nullptr)
 			return false;
 
-		std::lock_guard<std::mutex> lock(_deviceState->ioMutex);
+		std::lock_guard<std::mutex> lock(_deviceState->backend.ioMutex);
 		bool xinputSuccess = false;
 		ZeroMemory(state, sizeof(GameInputGamepadState));
+
+		// A fixed device never falls through to another controller on loss.
+		if (_deviceState->fixedSlot >= 0)
+		{
+			const int slot = _deviceState->fixedSlot;
+			if (_deviceState->backend.slots.Poll(slot, _deviceState->backend.poll, TimestampMicroseconds) != ERROR_SUCCESS)
+				return false;
+			const auto* sample = _deviceState->backend.slots.Get(slot);
+			_timestamp.store(sample->timestamp);
+			_sequence.store(sample->sequence);
+			ConvertXInputToGameInput(sample->sample, state);
+			return true;
+		}
 
 		const auto xinputSlot = _deviceState->xinputSlot.load();
 
@@ -497,7 +547,7 @@ public:
 
 			for (DWORD i = 0; i < XUSER_MAX_COUNT; ++i)
 			{
-				const DWORD result = _deviceState->slots.Poll(static_cast<int>(i), XInputGetState, TimestampMicroseconds);
+				const DWORD result = _deviceState->backend.slots.Poll(static_cast<int>(i), _deviceState->backend.poll, TimestampMicroseconds);
 				if (result == ERROR_SUCCESS)
 				{
 					LOG_SAFE(AixLog::Severity::info, "using xinput slot: " << i);
@@ -520,7 +570,7 @@ public:
 		}
 		else
 		{
-			const DWORD result = _deviceState->slots.Poll(xinputSlot, XInputGetState, TimestampMicroseconds);
+			const DWORD result = _deviceState->backend.slots.Poll(xinputSlot, _deviceState->backend.poll, TimestampMicroseconds);
 			xinputSuccess = result == ERROR_SUCCESS;
 			if (!xinputSuccess)
 			{
@@ -532,7 +582,7 @@ public:
 		if (xinputSuccess)
 		{
 			const int selected = _deviceState->xinputSlot.load();
-			const auto* slot = _deviceState->slots.Get(selected);
+			const auto* slot = _deviceState->backend.slots.Get(selected);
 			// Retain the legacy virtual device's monotonic sequence even if it
 			// moves to another logical XInput slot.
 			if (_lastObservedSlot != selected || _lastSlotSequence != slot->sequence)
@@ -567,16 +617,45 @@ public:
 	}
 };
 
+struct DeviceBinding
+{
+	GameInputDeviceState state;
+	GameInputDevice device;
+	GameInputReading reading;
+	uint64_t lastSequence = 0;
+	std::mutex nextMutex;
+
+	DeviceBinding(XInputBackend& backend, int slot)
+		: state(backend, slot), device(&state), reading(&state, &device) {}
+};
+
 class GameInput : public IGameInput {
 private:
-	GameInputDeviceState _deviceState{};
-	GameInputDevice _device{ &_deviceState };
-	GameInputReading _reading{ &_deviceState, &_device };
-	UINT64 _lastGamepadReading = 0;
-	std::mutex _nextReadingMutex;
+	XInputBackend _backend;
+	const bool _multi;
+	DeviceBinding _legacy{ _backend, -1 };
+	DeviceBinding _slot0{ _backend, 0 };
+	DeviceBinding _slot1{ _backend, 1 };
+	DeviceBinding _slot2{ _backend, 2 };
+	DeviceBinding _slot3{ _backend, 3 };
+	std::array<DeviceBinding*, XUSER_MAX_COUNT> _fixed{{ &_slot0, &_slot1, &_slot2, &_slot3 }};
 	std::atomic<GameInputCallbackToken> _nextCallbackToken{1};
 
+	DeviceBinding* FindBinding(IGameInputDevice* device) noexcept
+	{
+		if (!_multi)
+			return device == &_legacy.device ? &_legacy : nullptr;
+		for (auto* binding : _fixed)
+			if (device == &binding->device)
+				return binding;
+		return nullptr;
+	}
+
 public:
+	explicit GameInput(bool multi = false, XInputBackend::PollFn poll = XInputGetState,
+		XInputBackend::OutputFn output = XInputSetState)
+		: _backend(poll, output), _multi(multi) {}
+
 	HRESULT STDMETHODCALLTYPE QueryInterface(const IID& riid, void** ppvObj) noexcept override
 	{
 		LOG_FUNCTION_CALL;
@@ -611,9 +690,9 @@ public:
 			return E_POINTER;
 		*reading = nullptr;
 
-		if (device == &_device)
+		if (auto* binding = FindBinding(device))
 		{
-			*reading = &_reading;
+			*reading = &binding->reading;
 			return S_OK;
 		}
 
@@ -627,16 +706,18 @@ public:
 			return E_POINTER;
 		*reading = nullptr;
 
-		if (device == &_device)
+		if (auto* binding = FindBinding(device))
 		{
-			std::lock_guard<std::mutex> lock(_nextReadingMutex);
+			// Preserve the legacy latest-reading behavior, with an independent
+			// cursor per device. This is not a historical snapshot API.
+			std::lock_guard<std::mutex> lock(binding->nextMutex);
 			GameInputGamepadState gamepad_state = {};
-			if (_reading.GetGamepadState(&gamepad_state))
+			if (binding->reading.GetGamepadState(&gamepad_state))
 			{
-				const auto sequence = _reading.GetSequenceNumber(GameInputKindGamepad);
-				if (std::exchange(_lastGamepadReading, sequence) != sequence)
+				const auto sequence = binding->reading.GetSequenceNumber(GameInputKindGamepad);
+				if (std::exchange(binding->lastSequence, sequence) != sequence)
 				{
-					*reading = &_reading;
+					*reading = &binding->reading;
 					return S_OK;
 				}
 			}
@@ -684,12 +765,36 @@ public:
 
 		if ((inputKind & GameInputKindGamepad) != 0 && (statusFilter & GameInputDeviceConnected) != 0)
 		{
-			LOG_SAFE(AixLog::Severity::info, "calling device callback with our fake device");
-			// Preserve the upstream one-shot virtual-device enumeration behavior.
+			if (_multi && device != nullptr && !FindBinding(device))
+				return GAMEINPUT_E_DEVICE_NOT_FOUND;
 			const auto token = _nextCallbackToken.fetch_add(1);
 			if (callbackToken != nullptr)
 				*callbackToken = token;
-			callbackFunc(token, context, &_device, TimestampMicroseconds(), GameInputDeviceConnected, GameInputDeviceConnected);
+			if (!_multi)
+			{
+				// Preserve the original single virtual device, even without hardware.
+				callbackFunc(token, context, &_legacy.device, TimestampMicroseconds(), GameInputDeviceConnected, GameInputDeviceConnected);
+				return S_OK;
+			}
+			if (enumerationKind == GameInputNoEnumeration)
+				return S_OK; // no persistent callback implementation yet
+
+			// Enumerate a connection snapshot. Do not invoke application code
+			// under the shared I/O lock. No async hotplug notifications yet.
+			std::array<bool, XUSER_MAX_COUNT> connected{};
+			{
+				std::lock_guard<std::mutex> lock(_backend.ioMutex);
+				for (unsigned i = 0; i < _fixed.size(); ++i)
+				{
+					if (!device || device == &_fixed[i]->device)
+						connected[i] = _backend.slots.Poll(static_cast<int>(i),
+							_backend.poll, TimestampMicroseconds) == ERROR_SUCCESS;
+				}
+			}
+			for (unsigned i = 0; i < _fixed.size(); ++i)
+				if (connected[i])
+					callbackFunc(token, context, &_fixed[i]->device, TimestampMicroseconds(),
+						GameInputDeviceConnected, GameInputDeviceNoStatus);
 			return S_OK;
 		}
 
@@ -744,9 +849,24 @@ public:
 	HRESULT STDMETHODCALLTYPE FindDeviceFromId(const APP_LOCAL_DEVICE_ID* value, IGameInputDevice** device) noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		if (device != nullptr)
-			*device = nullptr;
-		return E_NOTIMPL;
+		if (!device)
+			return E_POINTER;
+		*device = nullptr;
+		if (!value)
+			return E_POINTER;
+		if (!_multi)
+			return E_NOTIMPL;
+		for (auto* binding : _fixed)
+		{
+			const auto* info = binding->device.GetDeviceInfo();
+			if (std::memcmp(value, &info->deviceId, sizeof(*value)) == 0)
+			{
+				*device = &binding->device;
+				(*device)->AddRef();
+				return S_OK;
+			}
+		}
+		return GAMEINPUT_E_DEVICE_NOT_FOUND;
 	}
 
 	HRESULT STDMETHODCALLTYPE FindDeviceFromObject(IUnknown* value, IGameInputDevice** device) noexcept override
@@ -797,7 +917,13 @@ extern "C" __declspec(dllexport) HRESULT __stdcall GameInputCreate(_COM_Outptr_ 
 	if (gameInput == nullptr)
 		return E_POINTER;
 
-	static GameInput gameInputSingleton{};
+	// Keep the default compatible with games expecting one virtual controller.
+	// Opt in before the first GameInputCreate call; restart to change modes.
+	static GameInput gameInputSingleton{ [] {
+		wchar_t value[2] = {};
+		return GetEnvironmentVariableW(L"GAMEINPUT2XINPUT_MULTIPAD", value, 2) == 1
+			&& value[0] == L'1';
+	}() };
 
 	*gameInput = &gameInputSingleton;
 
