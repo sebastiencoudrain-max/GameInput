@@ -16,7 +16,7 @@
 #include "device_callbacks.h"
 #include "idle_monitor.h"
 #include "configuration.h"
-#include "rotating_log.h"
+#include "game_logger.h"
 
 // Initialize logging on first API use, not under the Windows loader lock.
 // The setting is read once per process; 0 disables all logging.
@@ -31,11 +31,11 @@ static AixLog::Severity MinimumLogSeverity() noexcept
     default: return AixLog::Severity::info;
     }
 }
-static bool LoggingEnabled() noexcept
+static game_logging::Logger* ActiveLogger() noexcept
 {
-    static const bool enabled = []() noexcept {
+    static const auto logger = []() noexcept -> std::unique_ptr<game_logging::Logger> {
         if (!configuration::Effective().logging || configuration::Effective().level == configuration::LogLevel::Off)
-            return false;
+            return nullptr;
         try
         {
             const auto& settings = configuration::Effective();
@@ -48,21 +48,21 @@ static bool LoggingEnabled() noexcept
                 sinks.push_back(std::make_shared<game_logging::RotatingSink>(level,
                     directory + L"gameinput.log", settings.maxFileSizeMB * 1024ULL * 1024ULL,
                     settings.maxFiles));
-            if (sinks.empty()) return false;
-            AixLog::Log::init(sinks);
-            return true;
+            if (sinks.empty()) return nullptr;
+            return std::unique_ptr<game_logging::Logger>(new game_logging::Logger(level,std::move(sinks)));
         }
         catch (...)
         {
-            return false;
+            return nullptr;
         }
     }();
-    return enabled;
+    return logger.get();
 }
 
 #define LOG_SAFE(severity, message) do { \
-    if (LoggingEnabled()) { \
-        try { LOG(severity) << message << std::endl; } catch (...) {} \
+    if (auto* logger = ActiveLogger()) { \
+        logger->Write(severity,__FUNCTION__,__FILE__,__LINE__, \
+            [&](std::ostream& out) { out << message; }); \
     } \
 } while (0)
 
