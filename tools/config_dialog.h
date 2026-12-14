@@ -1,11 +1,11 @@
 #pragma once
-#include "config_editor.h"
+#include "config_report.h"
 #include <commdlg.h>
 
 namespace config_editor {
 struct Dialog {
     std::wstring path;
-    HWND multi{},hotplug{},interval{},logging{},level{},size{},archives{},console{};
+    HWND multi{},hotplug{},interval{},logging{},level{},size{},archives{},console{},report{};
     HFONT font{};
     HWND Add(HWND parent,const wchar_t* cls,const wchar_t* title,DWORD style,
              int x,int y,int w,int h,int id=0) {
@@ -63,17 +63,19 @@ struct Dialog {
             d->Add(h,L"STATIC",L"Archived files (0-9)",SS_LEFT,20,321,280,24);
             d->archives=d->Add(h,L"EDIT",L"",WS_BORDER|ES_NUMBER|WS_TABSTOP,340,318,100,24);
             d->Add(h,L"STATIC",L"Environment variables override this file. Restart the game to apply changes.",SS_LEFT,20,360,540,40);
-            d->Add(h,L"BUTTON",L"Defaults",BS_PUSHBUTTON|WS_TABSTOP,20,410,110,30,101);
-            d->Add(h,L"BUTTON",L"Reload",BS_PUSHBUTTON|WS_TABSTOP,140,410,110,30,102);
-            d->Add(h,L"BUTTON",L"Cancel",BS_PUSHBUTTON|WS_TABSTOP,330,410,110,30,IDCANCEL);
-            d->Add(h,L"BUTTON",L"Save INI",BS_DEFPUSHBUTTON|WS_TABSTOP,450,410,110,30,IDOK);
-            if(!d->multi||!d->hotplug||!d->interval||!d->logging||!d->level||!d->size||!d->archives||!d->console)return -1;
+            d->Add(h,L"STATIC",L"Resolved settings preview (saved file + current environment)",SS_LEFT,20,404,540,24);
+            d->report=d->Add(h,L"EDIT",Report(d->path).c_str(),WS_BORDER|ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL|WS_VSCROLL,20,430,540,160);
+            d->Add(h,L"BUTTON",L"Defaults",BS_PUSHBUTTON|WS_TABSTOP,20,605,110,30,101);
+            d->Add(h,L"BUTTON",L"Reload",BS_PUSHBUTTON|WS_TABSTOP,140,605,110,30,102);
+            d->Add(h,L"BUTTON",L"Cancel",BS_PUSHBUTTON|WS_TABSTOP,330,605,110,30,IDCANCEL);
+            d->Add(h,L"BUTTON",L"Save INI",BS_DEFPUSHBUTTON|WS_TABSTOP,450,605,110,30,IDOK);
+            if(!d->multi||!d->hotplug||!d->interval||!d->logging||!d->level||!d->size||!d->archives||!d->console||!d->report)return -1;
             d->Fill(configuration::Load(d->path.c_str(),false));
             return 0;
         case WM_COMMAND:
             switch(LOWORD(w)){
             case 101:d->Fill(configuration::Settings{});return 0;
-            case 102:d->Fill(configuration::Load(d->path.c_str(),false));return 0;
+            case 102:d->Fill(configuration::Load(d->path.c_str(),false));SetWindowTextW(d->report,Report(d->path).c_str());return 0;
             case IDCANCEL:DestroyWindow(h);return 0;
             case IDOK:{
                 configuration::Settings s;
@@ -94,7 +96,7 @@ inline bool Show(HWND owner,const std::wstring& path,bool smoke=false){
     cls.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_WINDOW+1);
     if(!RegisterClassW(&cls)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return false;
     HWND h=CreateWindowExW(WS_EX_DLGMODALFRAME,cls.lpszClassName,L"GameInput Test Center - Configuration",
-        WS_CAPTION|WS_SYSMENU, CW_USEDEFAULT,CW_USEDEFAULT,610,500,owner,nullptr,cls.hInstance,&d);
+        WS_CAPTION|WS_SYSMENU, CW_USEDEFAULT,CW_USEDEFAULT,610,690,owner,nullptr,cls.hInstance,&d);
     if(!h)return false;
     if(smoke){DestroyWindow(h);return true;}
     EnableWindow(owner,FALSE);ShowWindow(h,SW_SHOW);
