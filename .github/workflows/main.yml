@@ -93,7 +93,7 @@ jobs:
         run: |
           $dll = Get-Item artifacts/gameinput2xinput.dll -ErrorAction Stop
           Write-Host "File version: $($dll.VersionInfo.FileVersion)"
-          if ($dll.VersionInfo.FileMajorPart -ne 1 -or $dll.VersionInfo.FileMinorPart -ne 1 -or $dll.VersionInfo.FileBuildPart -ne 0 -or $dll.VersionInfo.FilePrivatePart -ne 0) { throw "Expected file version 1.1.0.0" }
+          if ($dll.VersionInfo.FileMajorPart -ne 1 -or $dll.VersionInfo.FileMinorPart -ne 2 -or $dll.VersionInfo.FileBuildPart -ne 0 -or $dll.VersionInfo.FilePrivatePart -ne 0) { throw "Expected file version 1.2.0.0" }
           New-Item -ItemType Directory -Path package -Force | Out-Null
           Copy-Item $dll.FullName package/gameinput.dll
           Copy-Item LICENSE,README.md,CHANGELOG.md,THIRD_PARTY_NOTICES.md,VALIDATION.md package/
@@ -106,48 +106,7 @@ jobs:
       - name: Upload DLL
         uses: actions/upload-artifact@v4
         with:
-          name: gameinput-${{ matrix.arch }}
+          name: gameinput-1.2.0-dev-${{ matrix.arch }}
           path: package/
           if-no-files-found: error
 
-  publish-110:
-    name: Publish stable 1.1.0 once
-    needs: build
-    if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    concurrency:
-      group: release-1.1.0
-      cancel-in-progress: false
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/download-artifact@v4
-        with:
-          name: gameinput-x64
-          path: release-x64
-      - uses: actions/download-artifact@v4
-        with:
-          name: gameinput-x86
-          path: release-x86
-      - name: Publish the tested commit and complete packages
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if gh release view v1.1.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            echo "v1.1.0 already exists; leaving the release unchanged."
-            exit 0
-          fi
-          # Never attach binaries to an existing tag that points at another commit.
-          if git ls-remote --exit-code origin refs/tags/v1.1.0 >/dev/null 2>&1; then
-            echo "Existing tag v1.1.0 requires manual review."
-            exit 1
-          fi
-          (cd release-x64 && sha256sum -c SHA256.txt && zip -qr ../gameinput-1.1.0-x64.zip .)
-          (cd release-x86 && sha256sum -c SHA256.txt && zip -qr ../gameinput-1.1.0-x86.zip .)
-          git archive --format=zip --prefix=gameinput2xinput-1.1.0/ -o gameinput-1.1.0-source.zip "$GITHUB_SHA"
-          gh release create v1.1.0 gameinput-1.1.0-x64.zip gameinput-1.1.0-x86.zip gameinput-1.1.0-source.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "GameInput2XInput 1.1.0" --notes-file RELEASE_NOTES.md --latest

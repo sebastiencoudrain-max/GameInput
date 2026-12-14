@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.0 (unreleased)
+
+- Open the next development cycle from the 1.1.0 stable baseline.
+- Planned: standalone GameInput validation tool and up to four simultaneous XInput controllers. Not implemented yet.
+
+
 ## 1.1.0 — 2026-12-14 (stable release)
 
 - Fix NOMINMAX placement with precompiled headers.
