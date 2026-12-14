@@ -273,23 +273,24 @@ int wmain(int argc, wchar_t** argv)
     // The test intentionally uses the legacy ABI bundled with the project.
     // Keep callback context valid until process exit, including if unregister is
     // unsupported by a legacy implementation. Do not unload a live callback.
-    static Inventory inventory;
+    // Heap-owned context intentionally survives process teardown when unregister is unavailable.
+    auto* inventory = new Inventory{};
     GameInputCallbackToken token = 0;
     const HRESULT registered = input->RegisterDeviceCallback(nullptr, GameInputKindGamepad,
         GameInputDeviceConnected, GameInputBlockingEnumeration,
-        &inventory, OnDevice, &token);
+        inventory, OnDevice, &token);
     if (FAILED(registered))
     {
         std::fprintf(stderr, "Device enumeration failed: 0x%08lX\n", static_cast<unsigned long>(registered));
-        input->Release();
-        FreeLibrary(dll);
+        // Do not assume a partially failed registration left no callbacks.
+        // The process will reclaim the module and context.
         return 1;
     }
 
     SetConsoleCtrlHandler(OnConsoleControl, TRUE);
     PrintXInput();
     Entry entries[MaxDevices] = {};
-    unsigned count = Snapshot(inventory, entries);
+    unsigned count = Snapshot(*inventory, entries);
     std::printf("GameInput devices announced: %u (virtual devices may exist without hardware)\n", count);
     for (unsigned i = 0; i < count; ++i)
         PrintDevice(i, entries[i]);
@@ -305,7 +306,7 @@ int wmain(int argc, wchar_t** argv)
         const ULONGLONG start = GetTickCount64();
         while (!Interrupted() && GetTickCount64() - start < seconds * 1000ULL)
         {
-            count = Snapshot(inventory, entries);
+            count = Snapshot(*inventory, entries);
             std::printf("t=%llu ms, GameInput devices=%u\n",
                 static_cast<unsigned long long>(GetTickCount64() - start), count);
             for (unsigned i = 0; i < count; ++i)
@@ -342,14 +343,18 @@ int wmain(int argc, wchar_t** argv)
         }
     }
 
-    if (inventory.overflow)
-        std::puts("WARNING: inventory capacity exceeded.");
+    {
+        std::lock_guard<std::mutex> lock(inventory->mutex);
+        if (inventory->overflow)
+            std::puts("WARNING: inventory capacity exceeded.");
+    }
     input->StopCallback(token);
     const bool removed = input->UnregisterCallback(token, 1000000);
     if (removed)
     {
-        for (unsigned i = 0; i < inventory.count; ++i)
-            inventory.entries[i].device->Release();
+        for (unsigned i = 0; i < inventory->count; ++i)
+            inventory->entries[i].device->Release();
+        delete inventory;
         input->Release();
         FreeLibrary(dll);
     }
