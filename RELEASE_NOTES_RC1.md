@@ -1,6 +1,6 @@
 # GameInput2XInput 1.3.0-RC1
 
-Release candidate, not stable. The runtime baseline at 2c760d2 passed both Windows builds, all tests and development publication (CI 49327650685); the named candidate must pass its own CI after metadata and documentation changes. Stable v1.1.0 remains unchanged.
+Release candidate, not stable. The corrected development baseline 03a036af1de8 passed both Windows builds, all tests and publication (CI 49330618127); the matching maintenance runtime 99cc74d3fe97 passed both builds (49330628473). The named candidate must pass its own final CI. Stable v1.1.0 remains unchanged.
 
 ## Changes since 1.2.0-RC1
 
@@ -9,6 +9,7 @@ Release candidate, not stable. The runtime baseline at 2c760d2 passed both Windo
 - Per-game DLL-local INI, environment precedence, logging levels and rotation, independent logs. Isolated concurrent log records.
 - Seven-module native Test Center with Xbox Series-inspired controller visualization, hotplug history, graphical INI editor and resolved settings preview, API percentile charts, severity-filtered logs, PE/architecture/export/import/version/SHA-256 diagnostics and exportable report.
 - Resizable scrollable main workspace, dark palette, optional Rich Edit log colors with plain fallback.
+- Fix reported Windows 11 flicker and click-related crash: reusable GDI back buffer, guarded layout, reduced stack use and isolated window command handling. Extended native click/focus smoke tests; maintainer reported the corrected development build apparently resolves the issue.
 - Expanded lifecycle, snapshot, concurrent logger, actual per-game DLL load/unload, GDI resource and ABI/import tests. See docs/AUDIT_1.3.0.md.
 
 ## Installation and testing
