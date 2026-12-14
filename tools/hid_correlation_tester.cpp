@@ -1,15 +1,18 @@
 // Standalone read-only research tool. No GameInput DLL loaded, no output reports.
 #include "hid_inventory.h"
+#include "hid_session_log.h"
 #include <sstream>
 #include <iomanip>
 #include <cwchar>
 #include <utility>
 namespace {
-constexpr int Start=101,Refresh=102,Source=103,Finish=104;
+constexpr int Start=101,Refresh=102,Source=103,Finish=104,Save=107;
 constexpr UINT_PTR Timer=1;
 constexpr WORD Buttons=0xF3FF; // standard XInput buttons, no guide/reserved bits
 struct App {
-    HWND h{},report{},status{},source{},start{},finish{};
+    HWND h{},report{},status{},source{},start{},finish{},logStatus{};
+    research_log::Session log;
+    bool initialized=false,rescanning=false;
     std::array<research::Slot,4> slots{};
     std::vector<research::Hid> hid;
     bool available=false,capturing=false,inventoryOk=false,smoke=false,failed=false;
@@ -29,24 +32,36 @@ struct App {
         MoveWindow(start,172,12,155,28,TRUE);
         MoveWindow(finish,337,12,100,28,TRUE);
         MoveWindow(GetDlgItem(h,Refresh),447,12,145,28,TRUE);
+        MoveWindow(GetDlgItem(h,Save),602,12,130,28,TRUE);
         MoveWindow(status,12,48,(std::max)(1,w-24),44,TRUE);
-        MoveWindow(report,12,96,(std::max)(1,w-24),(std::max)(1,ht-108),TRUE);
+        MoveWindow(logStatus,12,94,(std::max)(1,w-24),40,TRUE);
+        MoveWindow(report,12,138,(std::max)(1,w-24),(std::max)(1,ht-150),TRUE);
     }
     void ButtonsState(){
         EnableWindow(start,available&&inventoryOk&&!capturing);
         EnableWindow(finish,capturing);EnableWindow(source,!capturing);
     }
+    void LogStatus(){
+        const auto text=log.Ready()?L"Auto log: "+log.Path():L"Log unavailable / stopped (Windows error "+std::to_wstring(log.Error())+L"). Check folder write access.";
+        if(logStatus)SetWindowTextW(logStatus,text.c_str());
+    }
+    void Record(const std::wstring& event){
+        if(log.Ready())log.Record(event,L"Result: "+outcome+L"\r\n"+Snapshot());
+        LogStatus();
+    }
     void Cancel(const wchar_t* reason){
-        capturing=false;outcome=reason;ButtonsState();
+        capturing=false;outcome=reason;ButtonsState();Record(L"CAPTURE CANCELLED");
     }
     void Poll(bool record){
         auto now=GetTickCount64();
+        bool changed=false;
         for(DWORD i=0;i<4;++i){
             auto& s=slots[i];
             XINPUT_STATE state{};
             const DWORD old=s.result;
             s.result=XInputGetState(i,&state);s.state=state;
             if(old!=s.result){
+                changed=true;
                 if(capturing)Cancel(L"Topology or XInput status changed. Repeat capture.");
                 else if(old==ERROR_SUCCESS||s.Connected())outcome=L"XInput topology changed. Repeat capture.";
                 for(auto& slot:slots)slot.trace.clear();
@@ -59,14 +74,20 @@ struct App {
                 !correlation::Append(s.trace,now,down))Cancel(L"Too many XInput events; capture rejected.");
             s.pressed=down;s.baseline=true;
         }
+        if(changed&&!rescanning&&initialized)Record(L"XINPUT TOPOLOGY CHANGED");
     }
     void Rescan(){
+        if(rescanning)return;
+        rescanning=true;
         if(capturing)Cancel(L"Inventory changed. Repeat capture.");
         else outcome=L"Inventory refreshed. Previous associations cleared.";
         inventoryOk=research::Inventory(hid);
         for(DWORD i=0;i<4;++i){slots[i]={};research::Metadata(slots[i],i);}
         Poll(false);
+        rescanning=false;
         ButtonsState();Render();
+        Record(initialized?L"INVENTORY REFRESHED":L"INITIAL INVENTORY");
+        initialized=true;
     }
     void Begin(){
         if(!available||!inventoryOk)return;
@@ -74,12 +95,12 @@ struct App {
         const LRESULT selection=SendMessageW(source,CB_GETCURSEL,0,0);
         if(selection<0||selection>=4)return;
         target=static_cast<int>(selection);
-        if(!slots[target].Connected()){outcome=L"Choose a connected XInput slot.";Render();return;}
-        for(auto& s:slots){s.trace.clear();if(s.Connected()&&s.pressed){outcome=L"Release all buttons first.";Render();return;}}
+        if(!slots[target].Connected()){outcome=L"Choose a connected XInput slot.";Render();Record(L"CAPTURE REJECTED");return;}
+        for(auto& s:slots){s.trace.clear();if(s.Connected()&&s.pressed){outcome=L"Release all buttons first.";Render();Record(L"CAPTURE REJECTED");return;}}
         for(auto& d:hid){d.trace.clear();d.baseline=false;d.reports=0;}
         capturing=true;deadline=GetTickCount64()+15000;
         outcome=L"Capture started. Tap one face button slowly 5-6 times on ONLY the selected controller.";
-        ButtonsState();Render();
+        ButtonsState();Render();Record(L"CAPTURE STARTED");
     }
     void End(){
         if(!capturing)return;
@@ -100,7 +121,7 @@ struct App {
                 <<m.coverage<<L"% evidence coverage. Repeat after reconnect to check identity."
                 <<(correlation::SameModel(slots[target].Model(),d.model)?L" VID/PID agrees.":L" VID/PID absent or different.");
         }
-        outcome=o.str();Render();
+        outcome=o.str();Render();Record(L"CAPTURE RESULT");
     }
     void Raw(HRAWINPUT input){
         if(!capturing)return;
@@ -132,11 +153,14 @@ struct App {
             it->pressed=down;it->baseline=true;
         }
     }
-    void Render(){
-        std::wstring title=outcome;
-        if(capturing)title+=L"  ["+std::to_wstring((deadline>GetTickCount64()?deadline-GetTickCount64():0)/1000)+L"s]";
-        SetWindowTextW(status,title.c_str());
+    std::wstring Snapshot() const {
         std::wostringstream o;
+        o<<L"Research 0.1.1 | architecture "<<sizeof(void*)*8<<L"-bit | selected XInput slot "<<target<<L" | capture "<<(capturing?L"active":L"inactive")<<L"\r\n";
+        using WineVersion=const char* (__cdecl*)();
+        auto ntdll=GetModuleHandleW(L"ntdll.dll");
+        auto wine=ntdll?reinterpret_cast<WineVersion>(GetProcAddress(ntdll,"wine_get_version")):nullptr;
+        if(wine){const char* version=wine();if(version)o<<L"Wine runtime: "<<version<<L"\r\n";}
+        else o<<L"Wine runtime: not detected\r\n";
         o<<L"XINPUT / HID CORRELATION - read-only experimental diagnostic\r\n"
          <<L"Ordinal 108: "<<(research::Extended()?L"available (undocumented)":L"unavailable")
          <<L" | Raw Input registration: "<<(available?L"OK":L"FAILED")
@@ -173,9 +197,15 @@ struct App {
             }
         }
         o<<L"\r\nPress-and-release slowly, only one controller. A match is provisional, not a physical ID guarantee.\r\n"
-          <<L"Select/copy this report locally. Serial numbers and paths may be identifying; redact before sharing.";
-        // Avoid resetting selection while the user is copying an idle report.
-        const auto text=o.str();
+          <<L"Session log is saved beside this executable. Serial numbers and paths may be identifying; redact before sharing.";
+        return o.str();
+    }
+    void Render(){
+        const auto now=GetTickCount64();
+        std::wstring title=outcome;
+        if(capturing)title+=L"  ["+std::to_wstring((deadline>now?deadline-now:0)/1000)+L"s]";
+        SetWindowTextW(status,title.c_str());
+        const auto text=Snapshot();
         if(capturing||GetFocus()!=report)SetWindowTextW(report,text.c_str());
     }
     static LRESULT CALLBACK Proc(HWND h,UINT m,WPARAM w,LPARAM l){
@@ -191,13 +221,16 @@ struct App {
             a->finish=a->Add(L"BUTTON",L"Finish",BS_PUSHBUTTON|WS_TABSTOP,Finish);
             auto refresh=a->Add(L"BUTTON",L"Refresh inventory",BS_PUSHBUTTON|WS_TABSTOP,Refresh);
             a->status=a->Add(L"STATIC",L"",SS_LEFT,105);
+            a->logStatus=a->Add(L"STATIC",L"",SS_LEFT,108);
+            auto save=a->Add(L"BUTTON",L"Save snapshot",BS_PUSHBUTTON|WS_TABSTOP,Save);
             a->report=a->Add(L"EDIT",L"",WS_BORDER|WS_VSCROLL|WS_HSCROLL|ES_AUTOHSCROLL|ES_MULTILINE|ES_READONLY|WS_TABSTOP,106);
-            if(!a->source||!a->start||!a->finish||!refresh||!a->status||!a->report)return -1;
+            if(!a->source||!a->start||!a->finish||!refresh||!a->status||!a->report||!a->logStatus||!save)return -1;
             SendMessageW(a->report,EM_SETLIMITTEXT,1000000,0);
             for(unsigned i=0;i<4;++i){auto s=L"XInput "+std::to_wstring(i);SendMessageW(a->source,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(s.c_str()));}
             SendMessageW(a->source,CB_SETCURSEL,0,0);
             RAWINPUTDEVICE devices[]={{1,4,RIDEV_DEVNOTIFY,h},{1,5,RIDEV_DEVNOTIFY,h},{1,8,RIDEV_DEVNOTIFY,h}};
             a->available=RegisterRawInputDevices(devices,3,sizeof(RAWINPUTDEVICE))!=FALSE;
+            a->log.Open(research_log::ModuleDirectory(),a->smoke);
             a->Layout();a->Rescan();a->smokeEnd=GetTickCount64()+1500;
             return SetTimer(h,Timer,20,nullptr)?0:-1;
         }
@@ -209,15 +242,16 @@ struct App {
                 if(LOWORD(w)==Refresh)a->Rescan();
                 if(LOWORD(w)==Start)a->Begin();
                 if(LOWORD(w)==Finish)a->End();
+                if(LOWORD(w)==Save){a->Record(L"MANUAL SNAPSHOT");}
             }return 0;
         case WM_TIMER:
             if(w==Timer){
                 a->Poll(true);const auto now=GetTickCount64();
                 if(a->capturing&&now>=a->deadline)a->End();
                 if(now>=a->nextDisplay){a->nextDisplay=now+500;a->Render();}
-                if(a->smoke&&now>=a->smokeEnd){a->failed=!a->inventoryOk||!a->available;DestroyWindow(h);}
+                if(a->smoke&&now>=a->smokeEnd){a->Record(L"SMOKE TEST");a->failed=!a->inventoryOk||!a->available||!a->log.Ready();DestroyWindow(h);}
             }return 0;
-        case WM_DESTROY:KillTimer(h,Timer);PostQuitMessage(a->failed?1:0);return 0;
+        case WM_DESTROY:KillTimer(h,Timer);if(a->capturing)a->Cancel(L"Window closed before capture completion.");a->Record(L"SESSION CLOSED");if(a->smoke&&!a->log.Ready())a->failed=true;a->log.Close();PostQuitMessage(a->failed?1:0);return 0;
         }
         return DefWindowProcW(h,m,w,l);
     }
@@ -228,7 +262,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR cmd,int show){
     WNDCLASSW cls{};cls.hInstance=instance;cls.lpfnWndProc=App::Proc;cls.lpszClassName=L"HidCorrelationResearch";
     cls.hCursor=LoadCursorW(nullptr,IDC_ARROW);cls.hbrBackground=GetSysColorBrush(COLOR_BTNFACE);
     if(!RegisterClassW(&cls))return 1;
-    auto h=CreateWindowW(cls.lpszClassName,L"XInput - HID Correlation Tester | Research 0.1",
+    auto h=CreateWindowW(cls.lpszClassName,L"XInput - HID Correlation Tester | Research 0.1.1",
         WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,CW_USEDEFAULT,CW_USEDEFAULT,1050,720,nullptr,nullptr,instance,&app);
     if(!h)return 1;
     ShowWindow(h,app.smoke?SW_SHOWNOACTIVATE:show);UpdateWindow(h);
