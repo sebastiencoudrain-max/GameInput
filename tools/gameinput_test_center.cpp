@@ -13,6 +13,7 @@
 #include "performance_view.h"
 #include "log_dialog.h"
 #include "compatibility_view.h"
+#include "compatibility_details.h"
 
 namespace {
 constexpr int W=1000, H=900;
@@ -633,8 +634,29 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
                 const bool hasGame=GetOpenFileNameW(&of)!=FALSE;
                 if(hasGame)game=compatibility_view::Read(exe);
                 auto report=compatibility_view::Report(dll,hasGame?&game:nullptr);
+                report+=compatibility_view::Details(raw);
                 report+=L"\r\n\r\n"+config_editor::Report(ini);
-                MessageBoxW(h,report.c_str(),L"Static compatibility diagnostics",MB_OK|MB_ICONINFORMATION);
+                if(MessageBoxW(h,(report+L"\r\n\r\nSave diagnostic report?").c_str(),
+                    L"Static compatibility diagnostics",MB_YESNO|MB_ICONINFORMATION)==IDYES){
+                    wchar_t output[32768]=L"gameinput-diagnostic.txt";
+                    OPENFILENAMEW save{};save.lStructSize=sizeof(save);save.hwndOwner=h;
+                    save.lpstrFile=output;save.nMaxFile=_countof(output);
+                    save.lpstrFilter=L"Text report (*.txt)\0*.txt\0";save.lpstrDefExt=L"txt";
+                    save.Flags=OFN_OVERWRITEPROMPT|OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST;
+                    if(GetSaveFileNameW(&save)){
+                        HANDLE file=CreateFileW(output,GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+                        bool ok=false;
+                        if(file!=INVALID_HANDLE_VALUE){
+                            const wchar_t bom=0xfeff;DWORD written=0;
+                            const DWORD bytes=static_cast<DWORD>(report.size()*sizeof(wchar_t));
+                            ok=WriteFile(file,&bom,sizeof(bom),&written,nullptr)&&written==sizeof(bom)
+                                &&WriteFile(file,report.data(),bytes,&written,nullptr)&&written==bytes;
+                            CloseHandle(file);
+                            if(!ok)DeleteFileW(output);
+                        }
+                        Label(statusBox,ok?L"Diagnostic report saved.":L"Unable to save report (choose a new filename).");
+                    }
+                }
                 break;
             }
             case Logs:{
