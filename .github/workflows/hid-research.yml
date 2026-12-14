@@ -1,4 +1,4 @@
-name: Direct HID research probe
+name: HID and XInput correlation research
 
 on:
   push:
@@ -29,11 +29,31 @@ jobs:
           hid_probe.exe > hid-probe.txt 2>&1
           if errorlevel 1 exit /b 1
           type hid-probe.txt
+      - name: Build and test correlation evidence model
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++14 /MT /W4 tests\hid_correlation_tests.cpp /Fe:hid_correlation_tests.exe
+          if errorlevel 1 exit /b 1
+          hid_correlation_tests.exe
+          if errorlevel 1 exit /b 1
+      - name: Build and smoke-test graphical correlation tester
+        timeout-minutes: 5
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++14 /MT /W4 /O2 /DUNICODE /D_UNICODE tools\hid_correlation_tester.cpp /Fe:hid_correlation_tester.exe /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib setupapi.lib hid.lib xinput.lib ole32.lib
+          if errorlevel 1 exit /b 1
+          start "" /wait hid_correlation_tester.exe --smoke
+          if errorlevel 1 exit /b 1
       - uses: actions/upload-artifact@v4
         with:
           name: research-hid-probe-${{ matrix.arch }}
           path: |
             hid_probe.exe
+            hid_correlation_tester.exe
             hid-probe.txt
             HID_RESEARCH.md
             README.md
@@ -81,7 +101,7 @@ jobs:
           assets=()
           for arch in x64 x86; do
             dir="release-$arch"
-            (cd "$dir" && sha256sum hid_probe.exe > SHA256.txt)
+            (cd "$dir" && sha256sum hid_probe.exe hid_correlation_tester.exe > SHA256.txt)
             printf 'Source commit: %s\n%s/%s/tree/%s\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA" > "$dir/SOURCE.txt"
             (cd "$dir" && zip -qr "../$tag-$arch.zip" .)
             assets+=("$tag-$arch.zip")
@@ -90,5 +110,15 @@ jobs:
           assets+=("$tag-source.zip")
           sha256sum "${assets[@]}" > "$tag-SHA256.txt"
           assets+=("$tag-SHA256.txt")
-          printf '%s\n\nSource commit: %s\n\nCI run: %s/%s/actions/runs/%s\n\nBoth x86 and x64 jobs passed. Check the packaged documentation and SHA-256 checksums. This is a pre-release, not the stable Latest release.\n' "Research-only metadata probe. No HID output, no direct rumble implementation and no GameInput DLL included." "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > release-notes.txt
-          gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Direct HID research probe (${GITHUB_SHA:0:12})" --notes-file release-notes.txt --prerelease --latest=false
+          printf '%s\n\nSource commit: %s\n\nCI run: %s/%s/actions/runs/%s\n\nBoth x86 and x64 jobs passed. Check the packaged documentation and SHA-256 checksums. This is a pre-release, not the stable Latest release.\n' "Research-only metadata probe and graphical guided XInput-HID correlation tester. No HID output, no vibration and no GameInput DLL included. Association is provisional; real hardware and Wine testing pending." "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > release-notes.txt
+          gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "XInput-HID correlation research 0.1 (${GITHUB_SHA:0:12})" --notes-file release-notes.txt --prerelease --latest=false
+
+      - name: Retain verified packages if publication fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-hid-research-packages
+          path: |
+            hid-research-*.zip
+            hid-research-*-SHA256.txt
+          if-no-files-found: warn
