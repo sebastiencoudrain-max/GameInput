@@ -24,6 +24,31 @@ using center_navigation::Page;
 Page page=Page::Controllers;
 constexpr int NavFirst=200;
 int viewX=0,viewY=0;
+bool updatingViewport=false;
+bool liveSmoke=false;
+unsigned liveTicks=0,livePaints=0;
+int exitStatus=0;
+HDC frameDC=nullptr;
+HBITMAP frameBitmap=nullptr;
+HGDIOBJ framePrevious=nullptr;
+
+void ReleaseFrame(){
+    if(frameDC&&framePrevious)SelectObject(frameDC,framePrevious);
+    if(frameBitmap)DeleteObject(frameBitmap);
+    if(frameDC)DeleteDC(frameDC);
+    frameDC=nullptr;frameBitmap=nullptr;framePrevious=nullptr;
+}
+bool EnsureFrame(HDC target){
+    if(frameDC&&frameBitmap&&framePrevious)return true;
+    ReleaseFrame();
+    frameDC=CreateCompatibleDC(target);
+    if(!frameDC)return false;
+    frameBitmap=CreateCompatibleBitmap(target,W,H);
+    if(!frameBitmap){ReleaseFrame();return false;}
+    auto old=SelectObject(frameDC,frameBitmap);
+    if(!old||old==HGDI_ERROR){ReleaseFrame();return false;}
+    framePrevious=old;return true;
+}
 HWND nav[center_navigation::Count]{};
 enum { Browse=101, Load, Multi, Source, Refresh, Low, High, Left, Right, Stop, Latency, Report, Hotplug, ClearEvents, OlderEvents, NewerEvents, EditConfig, Performance, Logs, Compatibility };
 HWND window, pathBox, multiBox, hotplugBox, sourceBox, statusBox, latencyBox, loadButton, browseButton, refreshButton, clearButton;
@@ -100,6 +125,11 @@ BOOL CALLBACK MoveViewportChild(HWND child,LPARAM data){
     return TRUE;
 }
 void SetViewport(HWND h,int x,int y){
+    // SetScrollInfo may synchronously trigger non-client size messages.
+    // Avoid re-entering the layout routine and moving controls twice.
+    if(updatingViewport||window!=h||!inventory)return;
+    updatingViewport=true;
+    struct Reset { ~Reset(){updatingViewport=false;} } reset;
     RECT r{};GetClientRect(h,&r);
     const int width=r.right-r.left,height=r.bottom-r.top;
     x=center_layout::Clamp(x,W,width);y=center_layout::Clamp(y,H,height);
@@ -111,7 +141,7 @@ void SetViewport(HWND h,int x,int y){
     SetScrollInfo(h,SB_HORZ,&info,TRUE);
     info.nMax=H-1;info.nPage=static_cast<UINT>(height>0?height:0);info.nPos=viewY;
     SetScrollInfo(h,SB_VERT,&info,TRUE);
-    InvalidateRect(h,nullptr,TRUE);
+    InvalidateRect(h,nullptr,FALSE);
 }
 void ScrollViewport(HWND h,bool vertical,int command){
     RECT r{};GetClientRect(h,&r);
@@ -156,7 +186,7 @@ void SelectPage(Page next)
         ShowWindow(latencyBox,(controllers||page==Page::Performance)?SW_SHOW:SW_HIDE);
     }
     for(auto button:nav)if(button)InvalidateRect(button,nullptr,TRUE);
-    InvalidateRect(window,nullptr,TRUE);
+    InvalidateRect(window,nullptr,FALSE);
 }
 IGameInputDevice* SelectedDevice()
 {
@@ -699,6 +729,7 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
             if(!center_report::Show(h,L"Synthetic report",L"Smoke preview",center_theme::Green,true))return -1;
         }
         if(smoke && !SetTimer(h,2,400,nullptr))return -1;
+        if(liveSmoke && !SetTimer(h,2,5000,nullptr))return -1;
         return 0;
     case WM_DRAWITEM:{
         auto* item=reinterpret_cast<DRAWITEMSTRUCT*>(lp);
@@ -831,26 +862,54 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
         else SetViewport(h,viewX,viewY-steps*72);
         return 0;
     }
+    case WM_ERASEBKGND:
+        // WM_PAINT owns the entire client background; avoid an intermediate erase.
+        return 1;
     case WM_TIMER:
-        if(wp==2){DestroyWindow(h);return 0;}
+        if(wp==2){
+            if(liveSmoke && (liveTicks<10||livePaints<2))exitStatus=1;
+            DestroyWindow(h);return 0;
+        }
+        if(wp!=1||!inventory)return 0;
+        if(liveSmoke){
+            ++liveTicks;
+            if(liveTicks==5)SetWindowPos(h,nullptr,0,0,900,650,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
+            if(liveTicks==10)SetViewport(h,100,100);
+            if(liveTicks==15)SetViewport(h,0,0);
+        }
         if(stopAt && GetTickCount64()>=stopAt)StopRumble();
         UpdateTopology();PollSelected();
         if(!valid && (rumbleSlot>=0 || rumbleDevice))StopRumble();
-        InvalidateRect(h,nullptr,FALSE);return 0;
+        if(!IsIconic(h)&&(page==Page::Controllers||page==Page::Hotplug))InvalidateRect(h,nullptr,FALSE);
+        return 0;
     case WM_PAINT:{
-        PAINTSTRUCT ps;HDC dc=BeginPaint(h,&ps);HDC mem=CreateCompatibleDC(dc);
-        HBITMAP bmp=CreateCompatibleBitmap(dc,W,H);
+        PAINTSTRUCT ps{};HDC dc=BeginPaint(h,&ps);
         RECT client{};GetClientRect(h,&client);
-        if(panelBrush)FillRect(dc,&client,panelBrush);
-        if(mem && bmp){
-            auto old=SelectObject(mem,bmp);Draw(mem);
+        bool drawn=false;
+        if(dc&&EnsureFrame(dc)){
+            Draw(frameDC);
             const int width=(std::min)(W-viewX,static_cast<int>(client.right));
             const int height=(std::min)(H-viewY,static_cast<int>(client.bottom));
-            if(width>0&&height>0)BitBlt(dc,0,0,width,height,mem,viewX,viewY,SRCCOPY);
-            SelectObject(mem,old);
-        }else if(!viewX&&!viewY)Draw(dc);
-        if(bmp)DeleteObject(bmp);if(mem)DeleteDC(mem);EndPaint(h,&ps);return 0;}
-    case WM_DESTROY:KillTimer(h,1);KillTimer(h,2);StopRumble();StopSubscription();if(font)DeleteObject(font);if(headingFont)DeleteObject(headingFont);if(panelBrush)DeleteObject(panelBrush);PostQuitMessage(0);return 0;
+            if(width>0&&height>0){
+                drawn=BitBlt(dc,0,0,width,height,frameDC,viewX,viewY,SRCCOPY)!=FALSE;
+                if(drawn&&panelBrush){
+                    // Only fill the strips not covered by the frame, never flash
+                    // a solid color across the already double-buffered canvas.
+                    RECT right{width,0,client.right,client.bottom};
+                    RECT bottom{0,height,width,client.bottom};
+                    if(right.right>right.left)FillRect(dc,&right,panelBrush);
+                    if(bottom.bottom>bottom.top)FillRect(dc,&bottom,panelBrush);
+                }
+            }
+        }
+        if(!drawn&&dc){
+            if(panelBrush)FillRect(dc,&client,panelBrush);
+            else FillRect(dc,&client,GetSysColorBrush(COLOR_WINDOW));
+            if(!viewX&&!viewY)Draw(dc);
+        }
+        if(liveSmoke&&drawn)++livePaints;
+        EndPaint(h,&ps);return 0;}
+    case WM_DESTROY:KillTimer(h,1);KillTimer(h,2);StopRumble();StopSubscription();ReleaseFrame();if(font)DeleteObject(font);if(headingFont)DeleteObject(headingFont);if(panelBrush)DeleteObject(panelBrush);PostQuitMessage(exitStatus);return 0;
     }
     return DefWindowProcW(h,msg,wp,lp);
 }
@@ -862,7 +921,8 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR cmd,int show)
     if(Gdiplus::GdiplusStartup(&token,&input,nullptr)!=Gdiplus::Ok)return 1;
     struct GraphicsLifetime { ULONG_PTR token; ~GraphicsLifetime(){Gdiplus::GdiplusShutdown(token);} } lifetime{token};
     if(wcscmp(cmd,L"--render-preview")==0)return RenderPreview();
-    smoke=wcscmp(cmd,L"--smoke")==0;demo=smoke || wcscmp(cmd,L"--demo")==0;
+    smoke=wcscmp(cmd,L"--smoke")==0;liveSmoke=wcscmp(cmd,L"--live-smoke")==0;
+    demo=smoke || wcscmp(cmd,L"--demo")==0;
     exeDir=ModuleDir();
     WNDCLASSW cls{};cls.hInstance=instance;cls.lpfnWndProc=Wnd;cls.lpszClassName=L"GameInputTestCenter";
     cls.hCursor=LoadCursorW(nullptr,IDC_ARROW);
@@ -878,7 +938,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR cmd,int show)
     HWND h=CreateWindowW(cls.lpszClassName,L"GameInput Test Center - 1.3.0-RC1",style,CW_USEDEFAULT,CW_USEDEFAULT,
         width,height,nullptr,nullptr,instance,nullptr);
     if(!h)return 1;
-    ShowWindow(h,smoke?SW_SHOWNOACTIVATE:show);UpdateWindow(h);
+    ShowWindow(h,(smoke||liveSmoke)?SW_SHOWNOACTIVATE:show);UpdateWindow(h);
     MSG msg{};int result;while((result=GetMessageW(&msg,nullptr,0,0))>0){TranslateMessage(&msg);DispatchMessageW(&msg);}
     return result<0?1:static_cast<int>(msg.wParam);
 }
