@@ -21,6 +21,26 @@ template<class Op> Result Run(const std::wstring& name,unsigned count,Op op) {
     else r.seconds=double(end.QuadPart-start.QuadPart)/frequency.QuadPart;
     return r;
 }
+struct Chart {
+    bool available=false;
+    double values[3]{};
+    double scale=0;
+};
+inline Chart Percentiles(const Result& r,bool successful=true) {
+    Chart chart;
+    const auto& samples=successful?r.samples.success:r.samples.unsuccessful;
+    if(!r.complete||samples.empty())return chart;
+    const auto d=latency::Summarize(samples);
+    chart.available=true;
+    chart.values[0]=d.p50;chart.values[1]=d.p95;chart.values[2]=d.p99;
+    chart.scale=d.p99;
+    return chart;
+}
+inline int BarWidth(double value,double scale,int width) {
+    if(!(value>0)||!(scale>0)||width<=0)return 0;
+    if(value>=scale)return width;
+    return static_cast<int>(value/scale*width+0.5);
+}
 inline std::wstring Format(const Result& r) {
     std::wostringstream out;
     out<<r.name<<L"\r\n";
