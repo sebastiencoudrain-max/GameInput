@@ -50,3 +50,7 @@ See [AUDIT_1.2.0.md](docs/AUDIT_1.2.0.md) for static review findings and [INPUT_
 ### Graphical test center / Centre de test graphique
 
 Double-click `gameinput_test_center.exe` in the development tools archives. See [GAMEINPUT_TEST_CENTER.md](docs/GAMEINPUT_TEST_CENTER.md) for native live controller visualization, selection, vibration and latency. CLI remains available for automated tests and CSV.
+
+### Pre-RC review
+
+See [PRE_RC_REVIEW.md](docs/PRE_RC_REVIEW.md). The Test Center now uses an Xbox Series-inspired original vector panel; `docs/controller-preview.png` is included in compiled archives. The stable DLL remains independent of GDI+.

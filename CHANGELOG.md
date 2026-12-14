@@ -23,6 +23,8 @@
 - Add 200,000 concurrent snapshot acquisitions and teardown stress with test-only live object counts; remove internal cache reference logging and avoid repeated atomic exchange after first log.
 - Move legacy state conversion, connection/error logging and evicted snapshot destruction outside the shared I/O mutex, preserving synchronized routing and cache updates.
 - Add mixed contention regression covering 80,000 reads, 40,000 vibration requests/stops, 20,000 status checks and lifetime bounds with four simulated controllers.
+- Redesign the Test Center with an original anti-aliased Xbox Series-inspired Carbon Black controller, faceted D-pad, colored ABXY, asymmetric sticks, animated triggers and side axis cards. Guide and Share are visual only.
+- Add deterministic PNG visual preview to CI and archives; add PE/ABI/export audit and scoped pre-RC review.
 - No asynchronous hotplug, native full input stream, aggregate-device creation or full device/GameInput COM ownership yet.
 
 

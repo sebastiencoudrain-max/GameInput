@@ -189,8 +189,11 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /EHsc /std:c++14 /MT /O2 /DUNICODE /D_UNICODE tools\gameinput_test_center.cpp /Fe:gameinput_test_center.exe /link /SUBSYSTEM:WINDOWS xinput.lib user32.lib gdi32.lib comdlg32.lib shell32.lib
+          cl /nologo /EHsc /std:c++14 /MT /O2 /DUNICODE /D_UNICODE tools\gameinput_test_center.cpp /Fe:gameinput_test_center.exe /link /SUBSYSTEM:WINDOWS xinput.lib user32.lib gdi32.lib comdlg32.lib shell32.lib gdiplus.lib
           if errorlevel 1 exit /b 1
+          start "" /wait gameinput_test_center.exe --render-preview
+          if errorlevel 1 exit /b 1
+          if not exist controller-preview.png exit /b 1
           start "" /wait gameinput_test_center.exe --smoke
           if errorlevel 1 exit /b 1
 
@@ -201,6 +204,7 @@ jobs:
           path: |
             gameinput_test.exe
             gameinput_test_center.exe
+            controller-preview.png
             docs/GAMEINPUT_TEST_CENTER.md
             docs/GAMEINPUT_TEST.md
             docs/INPUT_LATENCY.md
@@ -213,6 +217,8 @@ jobs:
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
           pwsh -NoProfile -File scripts\audit-dependencies.ps1 -DllPath artifacts\gameinput2xinput.dll -ReportDirectory dependency-audit
+          if errorlevel 1 exit /b 1
+          pwsh -NoProfile -File scripts\audit-abi.ps1 -DllPath artifacts\gameinput2xinput.dll -Architecture ${{ matrix.arch }} -ReportDirectory dependency-audit
           if errorlevel 1 exit /b 1
 
       - name: Upload import audit diagnostics
@@ -236,7 +242,8 @@ jobs:
           New-Item -ItemType Directory -Path package/tools -Force | Out-Null
           Copy-Item gameinput_test.exe,input_latency_benchmark.exe,gameinput_test_center.exe package/tools/
           Copy-Item input-latency.txt package/
-          Copy-Item dependency-audit/DEPENDENCIES.txt,dependency-audit/IMPORTS.txt package/
+          Copy-Item dependency-audit/DEPENDENCIES.txt,dependency-audit/IMPORTS.txt,dependency-audit/ABI.txt,dependency-audit/EXPORTS.txt package/
+          Copy-Item controller-preview.png package/docs/
           @("Source commit: $env:GITHUB_SHA", "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/tree/$env:GITHUB_SHA", "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/archive/$env:GITHUB_SHA.zip") | Set-Content -Encoding ascii package/SOURCE.txt
           $hash = (Get-FileHash package/gameinput.dll -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  gameinput.dll" | Set-Content -Encoding ascii package/SHA256.txt
@@ -298,7 +305,7 @@ jobs:
             assets+=("$tag-$arch.zip")
             mkdir -p "tools-$arch/docs"
             cp "$dir/tools/"*.exe "tools-$arch/"
-            cp "$dir/docs/GAMEINPUT_TEST.md" "$dir/docs/INPUT_LATENCY.md" "$dir/docs/GAMEINPUT_TEST_CENTER.md" "tools-$arch/docs/"
+            cp "$dir/docs/GAMEINPUT_TEST.md" "$dir/docs/INPUT_LATENCY.md" "$dir/docs/GAMEINPUT_TEST_CENTER.md" "$dir/docs/controller-preview.png" "tools-$arch/docs/"
             cp "$dir/LICENSE" "$dir/THIRD_PARTY_NOTICES.md" "$dir/SOURCE.txt" "$dir/input-latency.txt" "tools-$arch/"
             (cd "tools-$arch" && sha256sum ./*.exe > SHA256.txt && zip -qr "../$tag-tools-$arch.zip" .)
             assets+=("$tag-tools-$arch.zip")

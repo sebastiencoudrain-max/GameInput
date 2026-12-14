@@ -7,12 +7,14 @@
 #include <shellapi.h>
 #include <string>
 #include <vector>
+#include "controller_visual.h"
 
 namespace {
 constexpr int W=1000, H=740;
 enum { Browse=101, Load, Multi, Source, Refresh, Low, High, Left, Right, Stop, Latency, Report };
 HWND window, pathBox, multiBox, sourceBox, statusBox, latencyBox, loadButton, browseButton, refreshButton;
-HFONT font;
+HFONT font, headingFont;
+HBRUSH panelBrush;
 HMODULE module=nullptr;
 IGameInput* api=nullptr;
 Inventory* inventory=nullptr; // process lifetime if callback unregister is unsupported
@@ -201,87 +203,43 @@ void Text(HDC dc,int x,int y,const wchar_t* s,COLORREF color=RGB(224,233,245))
 {
     SetTextColor(dc,color);SetBkMode(dc,TRANSPARENT);TextOutW(dc,x,y,s,static_cast<int>(wcslen(s)));
 }
-void Shape(HDC dc,int x,int y,int w,int h,COLORREF fill,bool circle=false)
-{
-    HBRUSH b=CreateSolidBrush(fill);auto old=SelectObject(dc,b);
-    auto pen=SelectObject(dc,GetStockObject(NULL_PEN));
-    if(circle)Ellipse(dc,x,y,x+w,y+h);else RoundRect(dc,x,y,x+w,y+h,16,16);
-    SelectObject(dc,pen);SelectObject(dc,old);DeleteObject(b);
-}
-void ControllerBody(HDC dc)
-{
-    // Original stylized Xbox-like silhouette, including two hand grips.
-    HBRUSH b=CreateSolidBrush(RGB(28,40,59));
-    HPEN pen=CreatePen(PS_SOLID,2,RGB(72,91,117));
-    auto ob=SelectObject(dc,b);auto op=SelectObject(dc,pen);
-    BeginPath(dc);MoveToEx(dc,230,190,nullptr);
-    POINT curves[]={
-        {300,173},{385,190},{500,190},
-        {615,190},{700,173},{770,190},
-        {845,210},{877,310},{900,410},
-        {923,510},{882,561},{830,550},
-        {780,540},{738,486},{688,480},
-        {610,465},{390,465},{312,480},
-        {262,486},{220,540},{170,550},
-        {118,561},{77,510},{100,410},
-        {123,310},{155,210},{230,190}
-    };
-    PolyBezierTo(dc,curves,_countof(curves));CloseFigure(dc);EndPath(dc);StrokeAndFillPath(dc);
-    SelectObject(dc,op);SelectObject(dc,ob);DeleteObject(pen);DeleteObject(b);
-}
-void ButtonFace(HDC dc,int x,int y,int w,int h,const wchar_t* name,GameInputGamepadButtons bit,bool circle=false)
-{
-    bool pressed=valid && (state.buttons&bit)!=0;
-    Shape(dc,x,y,w,h,pressed?RGB(35,203,139):RGB(58,72,93),circle);
-    RECT r{x,y,x+w,y+h};SetTextColor(dc,pressed?RGB(8,35,27):RGB(230,238,248));SetBkMode(dc,TRANSPARENT);
-    DrawTextW(dc,name,-1,&r,DT_CENTER|DT_VCENTER|DT_SINGLELINE);
-}
-void Stick(HDC dc,int x,int y,float a,float b,const wchar_t* name,GameInputGamepadButtons click)
-{
-    Shape(dc,x,y,126,126,RGB(14,22,35),true);
-    HPEN pen=CreatePen(PS_SOLID,1,RGB(67,83,106));auto old=SelectObject(dc,pen);
-    MoveToEx(dc,x+63,y+7,nullptr);LineTo(dc,x+63,y+119);MoveToEx(dc,x+7,y+63,nullptr);LineTo(dc,x+119,y+63);
-    SelectObject(dc,old);DeleteObject(pen);
-    const int dx=static_cast<int>((std::max)(-1.f,(std::min)(1.f,a))*44);
-    const int dy=static_cast<int>((std::max)(-1.f,(std::min)(1.f,b))*44);
-    Shape(dc,x+48+dx,y+48-dy,30,30,(state.buttons&click)?RGB(35,203,139):RGB(94,159,249),true);
-    wchar_t s[120];swprintf_s(s,L"%ls  X %+.3f  Y %+.3f",name,a,b);Text(dc,x-10,y+133,s);
-}
-void Trigger(HDC dc,int x,int y,float v,const wchar_t* name)
-{
-    Shape(dc,x,y,160,20,RGB(58,72,93));
-    if(v>0)Shape(dc,x,y,static_cast<int>(160*(std::min)(1.f,v)),20,RGB(35,203,139));
-    wchar_t s[80];swprintf_s(s,L"%ls %.3f",name,v);Text(dc,x,y-23,s);
-}
 void Draw(HDC dc)
 {
-    RECT r{0,0,W,H};HBRUSH bg=CreateSolidBrush(RGB(16,24,39));FillRect(dc,&r,bg);DeleteObject(bg);
-    auto old=SelectObject(dc,font);
-    Text(dc,24,14,L"GAMEINPUT  /  TEST CENTER",RGB(100,185,255));
-    Text(dc,24,150,demo?L"DEMO - SIMULATED INPUT":(valid?L"INPUT LIVE":L"NO ACTIVE READING"),valid?RGB(35,203,139):RGB(255,178,92));
-    ControllerBody(dc);
-    Shape(dc,170,237,660,264,RGB(40,54,75));
-    Trigger(dc,208,223,state.leftTrigger,L"LT");Trigger(dc,632,223,state.rightTrigger,L"RT");
-    ButtonFace(dc,208,255,160,36,L"LB",GameInputGamepadLeftShoulder);
-    ButtonFace(dc,632,255,160,36,L"RB",GameInputGamepadRightShoulder);
-    Stick(dc,210,310,state.leftThumbstickX,state.leftThumbstickY,L"L3",GameInputGamepadLeftThumbstick);
-    Stick(dc,530,390,state.rightThumbstickX,state.rightThumbstickY,L"R3",GameInputGamepadRightThumbstick);
-    ButtonFace(dc,429,292,55,32,L"VIEW",GameInputGamepadView);
-    ButtonFace(dc,516,292,55,32,L"MENU",GameInputGamepadMenu);
-    ButtonFace(dc,418,405,38,38,L"UP",GameInputGamepadDPadUp);
-    ButtonFace(dc,418,481,38,38,L"DN",GameInputGamepadDPadDown);
-    ButtonFace(dc,380,443,38,38,L"<",GameInputGamepadDPadLeft);
-    ButtonFace(dc,456,443,38,38,L">",GameInputGamepadDPadRight);
-    ButtonFace(dc,734,305,44,44,L"Y",GameInputGamepadY,true);
-    ButtonFace(dc,687,352,44,44,L"X",GameInputGamepadX,true);
-    ButtonFace(dc,781,352,44,44,L"B",GameInputGamepadB,true);
-    ButtonFace(dc,734,399,44,44,L"A",GameInputGamepadA,true);
+    RECT r{0,0,W,H};HBRUSH bg=CreateSolidBrush(RGB(16,24,36));FillRect(dc,&r,bg);DeleteObject(bg);
+    auto old=SelectObject(dc,headingFont?headingFont:font);
+    Text(dc,24,9,L"GameInput Test Center",RGB(235,241,247));
+    SelectObject(dc,font);
+    Text(dc,750,14,L"XINPUT / GAMEINPUT",RGB(143,166,185));
+    Text(dc,24,150,demo?L"DEMO  /  SIMULATED INPUT":(valid?L"INPUT LIVE":L"NO ACTIVE READING"),valid?RGB(87,218,132):RGB(255,178,92));
+    {
+        Gdiplus::Graphics graphics(dc);
+        controller_visual::Draw(graphics,state,valid);
+    }
     wchar_t raw[250];swprintf_s(raw,L"Mask 0x%04X   |   Sequence / packet %llu   |   Timestamp %llu us   |   Observed changes/s %u",
         static_cast<unsigned>(state.buttons),static_cast<unsigned long long>(sequence),static_cast<unsigned long long>(stamp),observed);
     Text(dc,24,575,raw);
-    Text(dc,24,600,L"Green = pressed / active. No Guide button in this ABI. Rates are observed, not hardware polling.");
-    Text(dc,24,684,L"Latency = API service time, not physical button-to-display lag.");
+    Text(dc,24,600,L"Active buttons light up. Guide and Share: visual only (not available through this ABI).",RGB(154,174,191));
+    Text(dc,24,684,L"Latency = API service time, not physical button-to-display lag.",RGB(154,174,191));
     SelectObject(dc,old);
+}
+// Render deterministic sample artwork in CI without a controller or window.
+// This is the visual panel only, not a screenshot of the native controls.
+int RenderPreview()
+{
+    Gdiplus::Bitmap bitmap(1000,400,PixelFormat32bppARGB);
+    {
+        Gdiplus::Graphics graphics(&bitmap);
+        graphics.Clear(Gdiplus::Color(255,16,24,36));
+        graphics.TranslateTransform(0,-170);
+        GameInputGamepadState example{};
+        example.buttons=GameInputGamepadA|GameInputGamepadDPadUp|GameInputGamepadDPadRight|GameInputGamepadLeftShoulder|GameInputGamepadRightThumbstick;
+        example.leftThumbstickX=-.65f;example.leftThumbstickY=.43f;
+        example.rightThumbstickX=.27f;example.rightThumbstickY=-.33f;
+        example.leftTrigger=.72f;example.rightTrigger=.23f;
+        controller_visual::Draw(graphics,example,true);
+    }
+    const CLSID png={0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0x00,0x00,0xf8,0x1e,0xf3,0x2e}};
+    return bitmap.Save(L"controller-preview.png",&png,nullptr)==Gdiplus::Ok?0:1;
 }
 LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
 {
@@ -290,6 +248,8 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
     case WM_CREATE:
         window=h;
         font=CreateFontW(-17,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
+        headingFont=CreateFontW(-24,0,0,0,FW_SEMIBOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
+        panelBrush=CreateSolidBrush(RGB(16,24,36));
         pathBox=Control(L"EDIT",L"",WS_BORDER|ES_AUTOHSCROLL,24,46,690,30);
         browseButton=Control(L"BUTTON",L"Browse...",BS_PUSHBUTTON,726,46,110,30,Browse);
         loadButton=Control(L"BUTTON",L"Load DLL",BS_PUSHBUTTON,848,46,126,30,Load);
@@ -330,6 +290,9 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
                 else Label(statusBox,L"No packaged CI benchmark report found.");break;}
             }
         }return 0;
+    case WM_CTLCOLORSTATIC:
+        if(panelBrush){HDC dc=reinterpret_cast<HDC>(wp);SetTextColor(dc,RGB(221,231,242));SetBkColor(dc,RGB(16,24,36));return reinterpret_cast<LRESULT>(panelBrush);}
+        break;
     case WM_TIMER:
         if(wp==2){DestroyWindow(h);return 0;}
         if(stopAt && GetTickCount64()>=stopAt)StopRumble();
@@ -340,13 +303,18 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
         if(mem && bmp){auto old=SelectObject(mem,bmp);Draw(mem);BitBlt(dc,0,0,W,H,mem,0,0,SRCCOPY);SelectObject(mem,old);}
         else Draw(dc);
         if(bmp)DeleteObject(bmp);if(mem)DeleteDC(mem);EndPaint(h,&ps);return 0;}
-    case WM_DESTROY:KillTimer(h,1);KillTimer(h,2);StopRumble();if(font)DeleteObject(font);PostQuitMessage(0);return 0;
+    case WM_DESTROY:KillTimer(h,1);KillTimer(h,2);StopRumble();if(font)DeleteObject(font);if(headingFont)DeleteObject(headingFont);if(panelBrush)DeleteObject(panelBrush);PostQuitMessage(0);return 0;
     }
     return DefWindowProcW(h,msg,wp,lp);
 }
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR cmd,int show)
 {
+    Gdiplus::GdiplusStartupInput input;
+    ULONG_PTR token=0;
+    if(Gdiplus::GdiplusStartup(&token,&input,nullptr)!=Gdiplus::Ok)return 1;
+    struct GraphicsLifetime { ULONG_PTR token; ~GraphicsLifetime(){Gdiplus::GdiplusShutdown(token);} } lifetime{token};
+    if(wcscmp(cmd,L"--render-preview")==0)return RenderPreview();
     smoke=wcscmp(cmd,L"--smoke")==0;demo=smoke || wcscmp(cmd,L"--demo")==0;
     exeDir=ModuleDir();
     WNDCLASSW cls{};cls.hInstance=instance;cls.lpfnWndProc=Wnd;cls.lpszClassName=L"GameInputTestCenter";

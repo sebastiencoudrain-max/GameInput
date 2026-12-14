@@ -27,8 +27,11 @@ This version starts from the 1.1.0 stable baseline. The historical 1.1.0 validat
 - [x] Implement native graphical controller test center and test-only snapshot lifetime stress suite.
 - [x] GUI build/demo smoke, memory stress, regression tests and pre-release publication passed x86/x64 at 3712825 (run 49298480606).
 - [x] Reduce shared I/O lock work; add mixed read/output/status contention tests.
-- [ ] Validate latest lock-scope changes and mixed contention in CI.
-- [ ] Final scoped non-regression audit and development release candidate.
+- [x] Latest lock-scope changes and mixed contention passed x86/x64 CI at 20aba04 (run 49300823885).
+- [x] Scoped pre-RC review and benchmark comparison documented in docs/PRE_RC_REVIEW.md.
+- [x] Add PE architecture/exports and pinned stable ABI header checks; redesign native controller panel.
+- [ ] Validate new ABI gate, PNG render, GUI smoke and publication on x86/x64.
+- [ ] Freeze development RC1 after validation.
 - [ ] Validate graphical interaction and hardware under Windows/Wine later.
 - [ ] Resolve high-priority in-scope audit findings.
 - [ ] Measure real API latency with USB/Bluetooth hardware and controlled physical input-to-display lag.
