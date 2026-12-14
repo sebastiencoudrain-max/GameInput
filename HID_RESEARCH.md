@@ -32,3 +32,31 @@ The probe reports VID/PID, HID usage and input/output/feature report lengths for
 ## Current limitations
 
 This milestone only inventories HID metadata. It does not implement direct trigger vibration, Windows-to-Linux HID transport, or device-slot association. A successful CI run proves compilation and the enumeration path on the runner, not hardware compatibility. No merge into dev is planned without explicit review and hardware validation.
+
+## Correlation tester 0.1 — independent research milestone (2026-12-14)
+
+The maintainer paused 1.4.0 development to investigate physical identity first. No GameInput DLL, profile engine, master, dev or maintenance branch changes are included. The new `hid_correlation_tester.exe` is a standalone native GUI, alongside the existing SetupAPI metadata-only `hid_probe.exe`.
+
+### Windows 11 / procédure de test
+
+1. Extract the x64 research archive (x86 also available for 32-bit test environments). Launch `hid_correlation_tester.exe` normally; no administrator access required. Do not copy it into a game or install a driver.
+2. Connect one controller at a time initially. Check XInput slots 0–3 and their extended VID/PID/version and Raw Input HID collections. Metadata from ordinal 108 is optional and undocumented; zeros or errors are not fabricated IDs. SetupAPI enriches Raw Input entries with matching interface paths, optional product, serial and ContainerID. A model candidate is not a physical match. The legacy probe separately lists accessible SetupAPI gamepad collections even if Raw Input does not expose them.
+3. Select a connected slot, release all buttons, click **Start 15s capture**, then slowly press and release one face button (A/B/X/Y) 5–6 times, with pauses of roughly half a second, on that controller only. Keep the tool in the foreground. Finish manually or let the timer finish. If the first HID report is a press, it initializes the baseline instead of being counted as an edge.
+4. Review the provisional result: paired press/release transitions within 100 ms of receipt, at least three of each, at least 80% coverage of the longer trace. Idle states never count. Multiple qualifying HID collections or multiple qualifying XInput slots are ambiguous. Coverage is not a statistical confidence probability. Do not use a provisional match to route any output or load a profile. No matching VID/PID is required for temporal evidence; differences are displayed explicitly.
+5. Repeat with all controllers connected, especially two identical models. Disconnect/reconnect or change USB port, repeat capture and compare ContainerID/path/serial and slot changes. Inventory/topology changes invalidate traces. A slot may be reassigned without an observed disconnect, so repeated observations remain necessary. HID paths and serials may identify hardware; redact them before sharing if appropriate. Copy the report from the selectable text area. There is no network upload or persistent profile assignment.
+
+### Scope and limitations
+
+Raw Input is registered only for generic desktop joystick, gamepad and multi-axis collections, foreground only, no keyboard/mouse capture. Read-only metadata opens use zero desired access. Button decoder supports standard button usage page 0x09 on one report ID; other descriptors are shown as unsupported. It compares aggregate pressed/released edges rather than button mapping, analog axes or hardware timestamps; identical simultaneous actions can be ambiguous and unrelated actions may coincidentally correlate. No claim of unique persistent physical identity. No HID output, force feedback, XInputSetState, driver installation or game injection. No registry or permission changes.
+
+Under Wine/Proton run as a separate Windows executable in a compatible runner/prefix. Compare actual visibility with Windows results. Raw Input and optional ordinal 108 may expose virtualized or incomplete identities; no assumptions about Linux path/serial persistence. Batocera acceptance requires actual tests.
+
+Build from a VS 2022 developer prompt:
+
+```bat
+cl /nologo /EHsc /std:c++14 /MT /W4 /O2 /DUNICODE /D_UNICODE tools\hid_correlation_tester.cpp /Fe:hid_correlation_tester.exe /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib setupapi.lib hid.lib xinput.lib ole32.lib
+```
+
+CI compiles both architectures, tests bounded synthetic temporal matching, ambiguity and idle rejection, then opens and closes the GUI via `--smoke`. This does not substitute for physical button events. The experimental release packages both tools, source and checksums; no stable promotion. Next milestone after results: richer metadata (including independent SetupAPI-only inventory), per-button and analog correlation with descriptor-aware normalization, reconnect tracking and repeatable hardware evidence. No 1.4 integration until identification behavior is assessed.
+
+References for the experimental APIs (no third-party implementation copied): Microsoft Raw Input overview and Device ContainerId property; SDL XInput ordinal 108 usage; Wine xinput.h extended layout and implementation.
