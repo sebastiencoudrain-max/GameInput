@@ -3,6 +3,15 @@
 #include <cstdio>
 int main(){
     const std::wstring lines=L"[tid=42] 2026-12-14 12:00:00.000 [INFO] (test) hello ERROR\r\n[tid=42] 2026-12-14 12:00:01.000 [ERROR] (test) Failure\r\n[tid=43] 2026-12-14 12:00:02.000 [FATAL] (test) failure\r\n";
+    auto styled=log_view::Style(lines);
+    assert(styled.text.find(L'\n')==std::wstring::npos);
+    assert(styled.runs.size()==2); // adjacent error/fatal share a run
+    assert(styled.runs[0].tone==log_view::Tone::Info&&styled.runs[0].begin==0);
+    assert(styled.runs[1].tone==log_view::Tone::Error);
+    assert(styled.text.substr(styled.runs[1].begin,styled.runs[1].end-styled.runs[1].begin).find(L"[FATAL]")!=std::wstring::npos);
+    assert(log_view::LineTone(L"date [WARNING] text")==log_view::Tone::Warning);
+    assert(log_view::LineTone(L"date [TRACE] text")==log_view::Tone::Detail);
+    assert(log_view::LineTone(L"unstructured error")==log_view::Tone::Normal);
     auto errors=log_view::Filter(lines,L"error",L"FAILURE");
     assert(errors.find(L"[INFO]")==std::wstring::npos);
     assert(errors.find(L"[ERROR]")!=std::wstring::npos);
