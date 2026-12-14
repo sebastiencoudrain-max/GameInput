@@ -60,3 +60,17 @@ cl /nologo /EHsc /std:c++14 /MT /W4 /O2 /DUNICODE /D_UNICODE tools\hid_correlati
 CI compiles both architectures, tests bounded synthetic temporal matching, ambiguity and idle rejection, then opens and closes the GUI via `--smoke`. This does not substitute for physical button events. The experimental release packages both tools, source and checksums; no stable promotion. Next milestone after results: richer metadata (including independent SetupAPI-only inventory), per-button and analog correlation with descriptor-aware normalization, reconnect tracking and repeatable hardware evidence. No 1.4 integration until identification behavior is assessed.
 
 References for the experimental APIs (no third-party implementation copied): Microsoft Raw Input overview and Device ContainerId property; SDL XInput ordinal 108 usage; Wine xinput.h extended layout and implementation.
+
+
+## Correlation tester 0.1.1 — automatic session log for arcade cabinets
+
+No keyboard, clipboard, developer tools or manual export is required to collect the results. Each launch creates a new UTF-8 log beside the executable (not in the current working directory or a Wine prefix), named `hid-correlation-YYYY-MM-DD_HH-MM-SS.mmm-PID-N.log`. The app shows the absolute Windows path or a write error. Startup inventory, refreshes, detected XInput topology changes, HID arrival/removal rescans, capture starts, rejections/cancellations, final capture results and orderly exit are saved automatically. **Save snapshot** adds an on-demand snapshot. Records include local time, architecture, detected Wine version when available, selected slot, complete device inventory and correlation evidence. Records are flushed after each event; the logger does not write every input poll. Maximum file size is 8 MiB per session; existing logs are never overwritten. There is no network upload. Logs may contain device paths, serials and container IDs; share them only as appropriate.
+
+### Batocera: récupérer le journal depuis un autre PC
+
+1. Replace only `hid_correlation_tester.exe` in the existing portable `.pc` folder, and launch the app normally from EmulationStation with the same Proton configuration.
+2. Launch with the cabinet controllers connected. Run the desired captures and reconnect tests. Each inventory and result is saved automatically, including unsuccessful matches.
+3. Exit the app normally. Retrieve the `hid-correlation-*.log` file(s) in the same folder as the executable via the Batocera SMB share or SSH/SFTP. For the example folder `/userdata/roms/windows/HID Correlation Tester.pc/`, use `\\BATOCERA\share\roms\windows\HID Correlation Tester.pc\` from Windows, substituting the actual host or IP if necessary.
+4. Send the log rather than copying on-screen text. If testing across a reboot, keep both session logs. No installation or changes to the game DLL are required.
+
+The executable directory must be writable. A read-only folder or a failed flush is reported visibly in the GUI; no silent fallback to a hidden directory. The GUI remains usable if logging fails. A forced kill may omit the final exit record but completed flushed records remain available. Hosted CI validates that the smoke run actually writes and closes a session log; hardware/Wine persistence must still be checked on the cabinet.
