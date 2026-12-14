@@ -21,6 +21,34 @@ Release status: 1.1.0 accepted by the maintainer on 14 December 2026. This statu
 |---|---|---|---|---|---|---|---|---|---|
 | — | 1.1.0 | — | — | — | — | — | — | — | Awaiting controlled results / En attente |
 
+## Community testing candidates / Jeux à tester par la communauté
+
+**Help us validate GameInput2XInput! / Aidez-nous à valider GameInput2XInput !**
+
+The following titles are prospective test targets, not a list of supported games. External reports concern particular Proton versions and configurations; they may already have workarounds or fixes in other runners. No successful test of this fork on these titles is recorded here yet. See the [stable compatibility report](https://github.com/sebastiencoudrain-max/gameinput2xinput/blob/master/docs/COMPATIBILITY.md) for the verified RENNSPORT reference. A GameInput DLL cannot repair an unrelated DirectInput, SDL, Steam Input, driver or HID enumeration problem by itself.
+
+| Game / Jeu | Reported issue or reason to test | Reference / Source | Status in this fork / Statut |
+|---|---|---|---|
+| DreamWorks Shrek 2 Remastered | GameInput v1 initialization/interface compatibility; an independent v1 shim is reported. Check required ABI before trying our DLL; v1 support is not established. | [Proton #10366](https://github.com/ValveSoftware/Proton/issues/10366), [independent shim](https://gist.github.com/Spalaxer/34ad80f535fceb99e963311b646b9242) | Not tested / À tester — ABI research |
+| Kingdom Come: Deliverance II | Xbox/gamepad detection and GameInput compatibility. Upstream adapter support is reported, not validation of this fork. | [Proton #8727](https://github.com/ValveSoftware/Proton/issues/8727), [upstream](https://github.com/andrew-ld/gameinput2xinput) | Not tested / À tester — high priority |
+| Gears of War: E-Day | GameInput/GDK controller support; GE-Proton release notes describe relevant Wine fixes. Reproduce against the exact runner before assessing our adapter. | [GE-Proton releases](https://github.com/GloriousEggroll/proton-ge-custom/releases) | Not tested / À tester — ABI/runner comparison |
+| Baldur's Gate 3 | Exploratory candidate from the community-testing shortlist; a GameInput dependency or relevant unresolved issue has not been independently confirmed. Verify the input API first. | No verified GameInput-specific report / Source à confirmer | Not tested / À investiguer |
+| Arzette: The Jewel of Faramore | Wireless controller input lost after reconnection; report describes Proton 9.0-4 as a workaround. GameInput use not established. | [Proton #10003](https://github.com/ValveSoftware/Proton/issues/10003) | Not tested / À tester — hotplug research |
+| TUNIC | Same reconnection report; compare native behavior first. GameInput use not established. | [Proton #10003](https://github.com/ValveSoftware/Proton/issues/10003) | Not tested / À tester — hotplug research |
+| Beacon Pines | Same reconnection report; compare native behavior first. GameInput use not established. | [Proton #10003](https://github.com/ValveSoftware/Proton/issues/10003) | Not tested / À tester — hotplug research |
+| Honkai: Star Rail | Proton 11 Sony controller rejection related to DirectInput/XInput deduplication through WMI. Relevant to HID identity research, not an established GameInput DLL fix. | [Proton #9900](https://github.com/ValveSoftware/Proton/issues/9900) | Not tested / Diagnostic only — respect game integrity controls |
+
+Cross-game research: [Proton #9654](https://github.com/ValveSoftware/Proton/issues/9654) documents controller reconnect/mapping problems with similar VID/PID and differing descriptors. It is relevant to the standalone `gameinput2hid` research branch, but does not establish a common root cause or a fix.
+
+### How to contribute / Comment participer
+
+1. Reproduce the issue without the adapter, using a recorded game build, Proton version, controller and transport. Check whether a supported runner or official fix already resolves it.
+2. Confirm that the game actually uses GameInput and that the required interface/ABI is supported before testing the adapter. Start with one controller and the stable [1.3.0 release](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.3.0) where appropriate. For non-GameInput cases use standalone diagnostics and baseline comparisons instead.
+3. Only test where DLL replacement is permitted; do not bypass anti-cheat or integrity controls. Back up the original DLL and restore it if the test fails. For protected online titles, limit testing to permitted diagnostics.
+4. Report positive, negative and partial results using the template below in [GitHub Issues](https://github.com/sebastiencoudrain-max/gameinput2xinput/issues/new). Include exact versions, connection/reconnection behavior, and sanitized logs; note whether a controller-reassignment service is running.
+
+**FR :** ces jeux sont proposés aux volontaires pour enrichir la matrice de compatibilité, et non déclarés compatibles. Les signalements externes ne prouvent ni un défaut encore présent dans tous les Proton récents, ni son origine GameInput. Les jeux sans dépendance GameInput confirmée relèvent d'abord du diagnostic. Tous les résultats sont utiles, y compris les échecs. Aucun changement de statut ne sera effectué sans résultat documenté.
+
 ## Report template / Modèle de rapport
 
 Copy into a GitHub issue; omit private paths, identifiers, credentials and unrelated logs.
