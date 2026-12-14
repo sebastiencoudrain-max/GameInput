@@ -18,7 +18,11 @@ struct App {
     bool confirming=false,completed=false,partial=false;
     std::wstring pendingSignature;
     std::vector<correlation::Observation> history;
-    uint64_t nextAudit=0;
+    uint64_t nextAudit=0,nextAnalog=0;
+    bool analogActive=false;
+    HWND live{};
+    std::wstring liveText;
+    unsigned maxBurstDelay=750;
     uint64_t epoch=0,captureStart=0,nextMeta=0,cooldown=0;
     unsigned topologyEvents=0;
     std::array<research::Slot,4> slots{};
@@ -43,7 +47,8 @@ struct App {
         MoveWindow(GetDlgItem(h,Save),602,12,130,28,TRUE);
         MoveWindow(status,12,48,(std::max)(1,w-24),44,TRUE);
         MoveWindow(logStatus,12,94,(std::max)(1,w-24),40,TRUE);
-        MoveWindow(report,12,138,(std::max)(1,w-24),(std::max)(1,ht-150),TRUE);
+        MoveWindow(live,12,138,(std::max)(1,w-24),148,TRUE);
+        MoveWindow(report,12,294,(std::max)(1,w-24),(std::max)(1,ht-306),TRUE);
     }
     void ButtonsState(){
         EnableWindow(start,available&&inventoryOk&&!capturing&&!gate.pending&&(!hid.empty()||std::any_of(slots.begin(),slots.end(),[](const research::Slot& s){return s.Connected();})));
@@ -69,7 +74,7 @@ struct App {
     void Schedule(const wchar_t* reason){
         const bool first=!gate.pending;
         ++topologyEvents;
-        gate.Change(GetTickCount64());confirming=false;pendingSignature.clear();completed=false;partial=false;
+        gate.Change(GetTickCount64());maxBurstDelay=(std::max)(maxBurstDelay,static_cast<unsigned>(gate.Delay()));confirming=false;pendingSignature.clear();completed=false;partial=false;
         if(capturing)Cancel(reason);
         results.clear();outcome=L"Topology changing; waiting for quiet inventory.";
         for(auto& s:slots){s.trace.clear();s.changes.clear();}
@@ -80,10 +85,10 @@ struct App {
     void Begin(bool autoStart=false){
         if(!CanStart())return;
         if(autoStart&&(!AutoEnabled()||GetTickCount64()<cooldown))return;
-        for(auto& s:slots){s.trace.clear();s.changes.clear();}
-        for(auto& d:hid){d.trace.clear();d.changes.clear();d.reports=0;}
-        results.clear();completed=false;partial=false;capturing=true;captureStart=GetTickCount64();deadline=captureStart+15000;
-        outcome=L"Capture all slots: tap and release one face button slowly 6 times on one controller.";
+        for(auto& s:slots){s.trace.clear();s.changes.clear();for(auto& a:s.axes)a.ResetCapture();}
+        for(auto& d:hid){d.trace.clear();d.changes.clear();d.reports=0;d.analogReports=0;for(auto& f:d.values){f.axis.ResetCapture();f.invalid=0;}}
+        results.clear();completed=false;partial=false;capturing=true;captureStart=GetTickCount64();deadline=captureStart+15000;nextAnalog=captureStart;analogActive=false;
+        outcome=L"Capture all slots: test one button or move ONE stick axis/trigger repeatedly for 15s.";
         ButtonsState();Render();Record(autoStart?L"AUTO CAPTURE STARTED":L"CAPTURE STARTED");
     }
     void Poll(bool record){
@@ -92,6 +97,7 @@ struct App {
         if(checkMeta)nextMeta=now+1000;
         bool changed=false;
         std::array<bool,4> edge{},maskChange{};
+        bool axisMotion=false;
         for(DWORD i=0;i<4;++i){
             auto& s=slots[i];
             XINPUT_STATE state{};
@@ -105,7 +111,15 @@ struct App {
                 if(old==ERROR_SUCCESS&&(prior.vid!=current.vid||prior.pid!=current.pid||
                     prior.revision!=current.revision||priorEx!=s.exResult)){changed=true;s.baseline=false;}
             }
-            if(!s.Connected()){s.baseline=false;s.mask=0;s.pressed=false;continue;}
+            if(!s.Connected()){s.baseline=false;s.mask=0;s.pressed=false;for(auto& a:s.axes)a.valid=false;continue;}
+            const auto& g=state.Gamepad;
+            const std::array<int,6> raw{g.sThumbLX,g.sThumbLY,g.sThumbRX,g.sThumbRY,g.bLeftTrigger,g.bRightTrigger};
+            for(unsigned k=0;k<6;++k){
+                double v=0;analog::Normalize(raw[k],k<4?-32768:0,k<4?32767:255,v);
+                auto& a=s.axes[k];
+                if(a.valid&&std::abs(v-a.value)>=analog::Motion)axisMotion=true;
+                a.Set(v,raw[k],now);
+            }
             if(old==ERROR_SUCCESS&&state.dwPacketNumber<oldPacket){changed=true;s.baseline=false;}
             const WORD mask=state.Gamepad.wButtons&Buttons;
             maskChange[i]=s.baseline&&mask!=s.mask;
@@ -115,7 +129,7 @@ struct App {
         }
         if(changed&&!rescanning){Schedule(L"XInput topology/metadata changed; capture discarded.");return;}
         if(!record||gate.pending||rescanning)return;
-        if(!capturing&&std::any_of(maskChange.begin(),maskChange.end(),[](bool v){return v;}))Begin(true);
+        if(!capturing&&(axisMotion||std::any_of(maskChange.begin(),maskChange.end(),[](bool v){return v;})))Begin(true);
         if(!capturing)return;
         for(size_t i=0;i<slots.size();++i){
             auto& s=slots[i];
@@ -180,6 +194,25 @@ struct App {
         if(!research::Inventory(fresh)||Signature(fresh)!=Signature(hid))
             Schedule(L"Periodic HID inventory differs; capture evidence invalidated.");
     }
+    void SampleAnalog(uint64_t now){
+        if(!capturing||gate.pending||now<nextAnalog)return;
+        const auto ms=now-captureStart;
+        nextAnalog=now+analog::GridMs;
+        for(auto& s:slots)for(auto& a:s.axes)a.Sample(ms,now,false);
+        for(auto& d:hid)for(auto& f:d.values)f.axis.Sample(ms,now,true);
+    }
+    bool XActivity()const{
+        for(const auto& s:slots){
+            if(!s.changes.empty())return true;
+            for(const auto& a:s.axes)if(a.range.Active())return true;
+        }
+        return false;
+    }
+    size_t HidActivityCount(const research::Hid& d)const{
+        size_t count=d.changes.size();
+        for(const auto& f:d.values)if(f.axis.range.Active())++count;
+        return count;
+    }
     void End(bool interrupted=false){
         if(!capturing)return;
         // Final topology check before accepting any association. This is
@@ -216,10 +249,9 @@ struct App {
         }
         if(ambiguous)o<<L"AMBIGUOUS "<<ambiguous<<L" candidate pair(s); ";
         if(!unique&&!ambiguous)o<<L"NO MATCH: insufficient or inconsistent evidence. ";
-        bool xActivity=false;
-        for(const auto& s:slots)xActivity=xActivity||!s.changes.empty();
+        const bool xActivity=XActivity();
         for(size_t i=0;i<hid.size();++i)
-            if(correlation::HidActivity(results,i,hid[i].changes.size(),xActivity)==correlation::Activity::HidOnly)
+            if(correlation::HidActivity(results,i,HidActivityCount(hid[i]),xActivity)==correlation::Activity::HidOnly)
                 o<<L"HID #"<<i+1<<L" ACTIVE WITHOUT XINPUT ACTIVITY; ";
         outcome=o.str();if(!closing)Render();Record(interrupted?L"PARTIAL CAPTURE RESULT":L"CAPTURE RESULT");
     }
@@ -244,6 +276,14 @@ struct App {
         const auto now=GetTickCount64();
         Poll(true);if(gate.pending)return;
         for(DWORD i=0;i<data.dwCount;++i){
+            std::vector<double> old;
+            for(const auto& f:it->values)old.push_back(f.axis.valid?f.axis.value:3.0);
+            const bool values=research::DecodeValues(*it,data.bRawData+size_t(i)*data.dwSizeHid,data.dwSizeHid,now);
+            bool motion=false;
+            for(size_t k=0;k<it->values.size();++k)if(it->values[k].axis.valid&&old[k]<=1.0&&
+                std::abs(old[k]-it->values[k].axis.value)>=analog::Motion)motion=true;
+            if(motion&&!capturing)Begin(true);
+            if(capturing&&values)++it->analogReports;
             std::vector<USAGE> usages;
             if(!research::Decode(*it,data.bRawData+size_t(i)*data.dwSizeHid,data.dwSizeHid,usages))continue;
             const bool down=!usages.empty();
@@ -262,7 +302,7 @@ struct App {
     }
     std::wstring Snapshot() const {
         std::wostringstream o;
-        o<<L"Research 0.3.0 | architecture "<<sizeof(void*)*8<<L"-bit | all XInput slots | capture "<<(capturing?L"active":L"inactive")<<L" | epoch "<<epoch<<L" | topology notifications "<<topologyEvents<<L" | settling "<<(gate.pending?L"yes":L"no")<<L" | quiet interval "<<gate.Delay()<<L"ms"<<L" | partial "<<(partial?L"yes":L"no")<<L"\r\n";
+        o<<L"Research 0.4.0 | architecture "<<sizeof(void*)*8<<L"-bit | all XInput slots | capture "<<(capturing?L"active":L"inactive")<<L" | epoch "<<epoch<<L" | topology notifications "<<topologyEvents<<L" | settling "<<(gate.pending?L"yes":L"no")<<L" | quiet interval "<<gate.Delay()<<L"ms"<<L" | partial "<<(partial?L"yes":L"no")<<L"\r\n";
         using WineVersion=const char* (__cdecl*)();
         auto ntdll=GetModuleHandleW(L"ntdll.dll");
         auto wine=ntdll?reinterpret_cast<WineVersion>(GetProcAddress(ntdll,"wine_get_version")):nullptr;
@@ -307,8 +347,8 @@ struct App {
             if(correlation::ObservedSyntheticPattern(d.serial))o<<L"  Serial warning: observed Wine-like synthetic pattern; do not use as persistent ID.\r\n";
             o<<L"  Interface hint: "<<(d.path.find(L"&IG_")!=std::wstring::npos?L"IG marker present":L"no IG marker")<<L" (not proof of XInput support)\r\n";
             if(completed&&!gate.pending){
-                bool xActivity=false;for(const auto& s:slots)xActivity=xActivity||!s.changes.empty();
-                auto a=correlation::HidActivity(results,i,d.changes.size(),xActivity);
+                const bool xActivity=XActivity();
+                auto a=correlation::HidActivity(results,i,HidActivityCount(d),xActivity);
                 o<<L"  Capture classification: "<<(a==correlation::Activity::Correlated?L"correlated":a==correlation::Activity::Ambiguous?L"ambiguous":a==correlation::Activity::HidOnly?L"HID activity without XInput activity":a==correlation::Activity::Unmatched?L"active, unmatched":L"no observed activity")<<L"\r\n";
             }
             o<<L"  Active HID usages:";for(auto u:d.usages)o<<L" "<<u;o<<L"\r\n";
@@ -332,6 +372,40 @@ struct App {
                 <<L" -> HID usage "<<b.h<<L" | "<<b.evidence.pairs<<L" pairs, "<<b.evidence.coverage<<L"% | "
                 <<(b.unique?L"unique within pair":L"ambiguous chord/timing")<<L"\r\n";
         }
+        o<<L"\r\nANALOG DIAGNOSTICS (normalized -1..1; descriptor range, not calibration)\r\n";
+        for(size_t i=0;i<slots.size();++i)if(slots[i].Connected()){
+            o<<L"XInput "<<i<<L":";
+            for(unsigned k=0;k<6;++k){
+                const auto& a=slots[i].axes[k];
+                o<<L" "<<analog::Name(k)<<L"="<<a.raw;
+                if(completed&&a.range.seen)o<<L" ["<<std::fixed<<std::setprecision(3)<<a.range.low<<L","<<a.range.high<<L"]";
+            }o<<L"\r\n";
+        }
+        for(size_t j=0;j<hid.size();++j){
+            const auto& d=hid[j];
+            o<<L"HID #"<<j+1<<L" value fields "<<d.values.size()<<L" | decoded value reports "<<d.analogReports
+             <<L" | descriptor "<<(d.valuesPartial?L"partial":L"supported subset")<<L"\r\n";
+            std::vector<analog::Axis> axes;
+            for(const auto& f:d.values){
+                const auto& a=f.axis;
+                o<<L"  page 0x"<<std::hex<<f.page<<L" usage 0x"<<f.usage<<std::dec
+                 <<L" link "<<f.link<<L" report "<<unsigned(f.reportId)<<L" bits "<<f.bits
+                 <<L" logical "<<f.logicalMin<<L".." <<f.logicalMax<<L" | "<<(f.hat?L"hat":L"axis")
+                 <<L" | "<<(a.valid?L"valid":L"unavailable/null")<<L" raw "<<a.raw<<L" | invalid reads "<<f.invalid;
+                if(a.range.seen)o<<L" | normalized observed "<<std::fixed<<std::setprecision(3)<<a.range.low<<L".." <<a.range.high
+                    <<L" | first "<<a.range.first<<L" | last "<<a.range.last<<L" | samples "<<a.range.samples
+                    <<L" | movement "<<(a.range.Active()?L"yes":L"no");
+                o<<L"\r\n";
+                axes.push_back(f.hat?analog::Axis{}:a);
+            }
+            if(completed&&!gate.pending)for(size_t i=0;i<slots.size();++i){
+                for(const auto& p:analog::Candidates(slots[i].axes,axes))
+                    o<<L"  Analog candidate XInput "<<i<<L" "<<analog::Name(p.x)<<L" -> HID field "<<p.h+1
+                     <<L" | correlation "<<p.evidence.correlation<<L" | motion samples "<<p.evidence.motion
+                     <<L" | "<<(p.evidence.inverted?L"inverted":L"same direction")
+                     <<L" | "<<(p.unique?L"unique within pair":L"ambiguous")<<L" (not device identity)\r\n";
+            }
+        }
         o<<L"\r\nSESSION HISTORY (historical observations, never persistent identities; max 32)\r\n";
         for(const auto& v:history)o<<L"  epoch "<<v.epoch<<L" | XInput "<<v.slot<<L" | aggregate "<<v.aggregate
             <<L"% | unique buttons "<<v.buttons<<L" | ContainerID "<<(v.container.empty()?L"unavailable":v.container)
@@ -340,11 +414,34 @@ struct App {
           <<L"Session log is saved beside this executable. Serial numbers and paths may be identifying; redact before sharing.";
         return o.str();
     }
+    void DrawLive(){
+        if(!live)return;
+        std::wostringstream o;
+        o<<L"LIVE INPUT (XInput and HID independently; no assumed mapping)\r\n";
+        auto bar=[&](double v){
+            const int pos=(std::max)(0,(std::min)(10,int((v+1)*5+0.5)));
+            std::wstring b=L"...........";b[pos]=L'|';return b;
+        };
+        for(unsigned i=0;i<slots.size();++i)if(slots[i].Connected()){
+            o<<L"X"<<i<<L" ";
+            for(unsigned k=0;k<6;++k)o<<analog::Name(k)<<L":"<<bar(slots[i].axes[k].value)<<L" ";
+            o<<L" buttons 0x"<<std::hex<<slots[i].mask<<std::dec<<L"\r\n";
+        }
+        for(size_t j=0;j<hid.size()&&j<4;++j){
+            o<<L"HID "<<j+1<<L" ";
+            unsigned count=0;for(const auto& f:hid[j].values){
+                if(count++>=6)break;
+                o<<L"0x"<<std::hex<<f.usage<<std::dec<<L":"<<(f.axis.valid?bar(f.axis.value):L"unavailable")<<L" ";
+            }o<<L"\r\n";
+        }
+        auto t=o.str();if(t!=liveText){liveText=std::move(t);SetWindowTextW(live,liveText.c_str());}
+    }
     void Render(){
         const auto now=GetTickCount64();
         std::wstring title=outcome;
         if(capturing)title+=L"  ["+std::to_wstring((deadline>now?deadline-now:0)/1000)+L"s]";
         SetWindowTextW(status,title.c_str());
+        DrawLive();
         const auto text=Snapshot();
         if(capturing||GetFocus()!=report)SetWindowTextW(report,text.c_str());
     }
@@ -364,8 +461,9 @@ struct App {
             a->status=a->Add(L"STATIC",L"",SS_LEFT,105);
             a->logStatus=a->Add(L"STATIC",L"",SS_LEFT,108);
             auto save=a->Add(L"BUTTON",L"Save snapshot",BS_PUSHBUTTON|WS_TABSTOP,Save);
+            a->live=a->Add(L"EDIT",L"",ES_MULTILINE|ES_READONLY|WS_BORDER|WS_VSCROLL,109);
             a->report=a->Add(L"EDIT",L"",WS_BORDER|WS_VSCROLL|WS_HSCROLL|ES_AUTOHSCROLL|ES_MULTILINE|ES_READONLY|WS_TABSTOP,106);
-            if(!a->automatic||!a->start||!a->finish||!refresh||!a->status||!a->report||!a->logStatus||!save)return -1;
+            if(!a->automatic||!a->start||!a->finish||!refresh||!a->status||!a->report||!a->live||!a->logStatus||!save)return -1;
             SendMessageW(a->report,EM_SETLIMITTEXT,1000000,0);
             RAWINPUTDEVICE devices[]={{1,4,RIDEV_DEVNOTIFY,h},{1,5,RIDEV_DEVNOTIFY,h},{1,8,RIDEV_DEVNOTIFY,h}};
             a->available=RegisterRawInputDevices(devices,3,sizeof(RAWINPUTDEVICE))!=FALSE;
@@ -388,8 +486,9 @@ struct App {
                 a->Poll(true);const auto now=GetTickCount64();
                 if(a->gate.Due(now))a->Rescan();
                 a->AuditInventory(now);
+                a->SampleAnalog(now);
                 if(a->capturing&&now>=a->deadline)a->End();
-                if(now>=a->nextDisplay){a->nextDisplay=now+500;a->Render();}
+                if(now>=a->nextDisplay){a->nextDisplay=now+250;a->Render();}
                 if(a->smoke&&now>=a->smokeEnd){a->Record(L"SMOKE TEST");a->failed=!a->inventoryOk||!a->available||!a->log.Ready()||a->gate.pending;DestroyWindow(h);}
             }return 0;
         case WM_DESTROY:a->closing=true;KillTimer(h,Timer);if(a->capturing)a->End(true);a->Record(L"SESSION CLOSED");if(a->smoke&&!a->log.Ready())a->failed=true;a->log.Close();PostQuitMessage(a->failed?1:0);return 0;
@@ -403,7 +502,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR cmd,int show){
     WNDCLASSW cls{};cls.hInstance=instance;cls.lpfnWndProc=App::Proc;cls.lpszClassName=L"HidCorrelationResearch";
     cls.hCursor=LoadCursorW(nullptr,IDC_ARROW);cls.hbrBackground=GetSysColorBrush(COLOR_BTNFACE);
     if(!RegisterClassW(&cls))return 1;
-    auto h=CreateWindowW(cls.lpszClassName,L"XInput - HID Correlation Tester | Research 0.3.0",
+    auto h=CreateWindowW(cls.lpszClassName,L"XInput - HID Correlation Tester | Research 0.4.0",
         WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,CW_USEDEFAULT,CW_USEDEFAULT,1050,720,nullptr,nullptr,instance,&app);
     if(!h)return 1;
     ShowWindow(h,app.smoke?SW_SHOWNOACTIVATE:show);UpdateWindow(h);

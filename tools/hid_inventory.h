@@ -16,6 +16,7 @@
 #include <cstddef>
 #include <utility>
 #include "hid_correlation.h"
+#include "hid_analog.h"
 
 namespace research {
 struct CapsEx {
@@ -37,6 +38,7 @@ struct Slot {
     WORD mask=0; uint64_t maskSince=0;
     std::vector<std::pair<uint64_t,WORD>> changes;
     correlation::Trace trace;
+    std::array<analog::Axis,6> axes{};
     correlation::Model Model()const{return {caps.vid,caps.pid,caps.version};}
     bool Connected()const{return result==ERROR_SUCCESS;}
 };
@@ -46,6 +48,15 @@ inline void Metadata(Slot& s,DWORD i){
     s.exResult=fn?fn(1,i,0,&s.caps):ERROR_NOT_SUPPORTED;
     if(s.exResult!=ERROR_SUCCESS)s.caps={};
 }
+struct ValueField {
+    USHORT page=0,usage=0,link=0;
+    UCHAR reportId=0;
+    USHORT bits=0;
+    LONG logicalMin=0,logicalMax=0;
+    bool hat=false,nullable=false;
+    analog::Axis axis;
+    unsigned invalid=0;
+};
 struct Hid {
     HANDLE handle=nullptr;
     correlation::Model model{};
@@ -57,7 +68,9 @@ struct Hid {
     USHORT reportLength=0;
     ULONG usageCapacity=0;
     correlation::Trace trace;
-    unsigned reports=0;
+    unsigned reports=0,analogReports=0;
+    std::vector<ValueField> values;
+    bool valuesPartial=false;
     std::vector<USAGE> usages;
     std::vector<std::pair<uint64_t,std::vector<USAGE>>> changes;
     PHIDP_PREPARSED_DATA Data(){return reinterpret_cast<PHIDP_PREPARSED_DATA>(preparsed.data());}
@@ -75,7 +88,30 @@ inline void Prepare(Hid& d){
     d.preparsed.resize((bytes+sizeof(std::max_align_t)-1)/sizeof(std::max_align_t));
     if(GetRawInputDeviceInfoW(d.handle,RIDI_PREPARSEDDATA,d.preparsed.data(),&bytes)==UINT(-1))return;
     HIDP_CAPS caps{};
-    if(HidP_GetCaps(d.Data(),&caps)!=HIDP_STATUS_SUCCESS||!caps.NumberInputButtonCaps||caps.NumberInputButtonCaps>256)return;
+    if(HidP_GetCaps(d.Data(),&caps)!=HIDP_STATUS_SUCCESS)return;
+    d.reportLength=caps.InputReportByteLength;
+    if(caps.NumberInputValueCaps>256)d.valuesPartial=true;
+    else if(caps.NumberInputValueCaps){
+        std::vector<HIDP_VALUE_CAPS> values(caps.NumberInputValueCaps);
+        USHORT count=caps.NumberInputValueCaps;
+        if(HidP_GetValueCaps(HidP_Input,values.data(),&count,d.Data())!=HIDP_STATUS_SUCCESS)d.valuesPartial=true;
+        else for(USHORT i=0;i<count;++i){
+            const auto& v=values[i];
+            if(v.UsagePage!=1)continue;
+            const unsigned lo=v.IsRange?v.Range.UsageMin:v.NotRange.Usage;
+            const unsigned hi=v.IsRange?v.Range.UsageMax:v.NotRange.Usage;
+            if(v.IsAbsolute==FALSE||!v.BitSize||v.BitSize>32||v.LogicalMin>=v.LogicalMax||hi<lo||hi-lo>64){d.valuesPartial=true;continue;}
+            for(unsigned u=lo;u<=hi;++u){
+                if(u<0x30||u>0x39)continue;
+                if(d.values.size()>=analog::MaxAxes){d.valuesPartial=true;break;}
+                if(std::any_of(d.values.begin(),d.values.end(),[&](const ValueField& f){return f.page==v.UsagePage&&f.usage==u&&f.link==v.LinkCollection;})){d.valuesPartial=true;continue;}
+                ValueField f;f.page=v.UsagePage;f.usage=static_cast<USHORT>(u);f.link=v.LinkCollection;f.reportId=v.ReportID;
+                f.bits=v.BitSize;f.logicalMin=v.LogicalMin;f.logicalMax=v.LogicalMax;f.hat=u==0x39;f.nullable=v.HasNull!=FALSE;
+                d.values.push_back(std::move(f));
+            }
+        }
+    }
+    if(!caps.NumberInputButtonCaps||caps.NumberInputButtonCaps>256)return;
     std::vector<HIDP_BUTTON_CAPS> buttons(caps.NumberInputButtonCaps);
     USHORT count=caps.NumberInputButtonCaps;
     if(HidP_GetButtonCaps(HidP_Input,buttons.data(),&count,d.Data())!=HIDP_STATUS_SUCCESS)return;
@@ -141,6 +177,24 @@ inline bool Inventory(std::vector<Hid>& out){
         Prepare(d);out.push_back(std::move(d));
     }
     Enrich(out);return true;
+}
+inline bool DecodeValues(Hid& d,const BYTE* report,DWORD length,uint64_t now){
+    if(!length||length!=d.reportLength)return false;
+    bool any=false;
+    for(auto& f:d.values){
+        if(report[0]!=f.reportId)continue;
+        ULONG raw=0;
+        const auto status=HidP_GetUsageValue(HidP_Input,f.page,f.link,f.usage,&raw,d.Data(),
+            reinterpret_cast<PCHAR>(const_cast<BYTE*>(report)),length);
+        if(status!=HIDP_STATUS_SUCCESS){f.axis.valid=false;++f.invalid;continue;}
+        const auto value=analog::SignedValue(raw,f.bits,f.logicalMin<0);
+        double normalized=0;
+        if(!analog::Normalize(value,f.logicalMin,f.logicalMax,normalized)){
+            f.axis.valid=false;f.axis.raw=value;++f.invalid;continue;
+        }
+        f.axis.Set(normalized,value,now);any=true;
+    }
+    return any;
 }
 inline bool Decode(Hid& d,const BYTE* report,DWORD length,std::vector<USAGE>& active){
     if(!d.supported||length!=d.reportLength||!length||report[0]!=d.reportId)return false;

@@ -1,5 +1,6 @@
 #include "../tools/hid_correlation.h"
 #include "../tools/hid_detailed_correlation.h"
+#include "../tools/hid_analog.h"
 #include <cassert>
 #include <cstdio>
 using namespace correlation;
@@ -82,6 +83,25 @@ int main(){
     Trace hidOnly;for(unsigned i=0;i<38;++i)Append(hidOnly,1000+i*250,i%2==0);
     assert(DetailedPairs({{},{},{},{}},{hidOnly},{{},{},{},{}},{{}}).empty());
     assert(HidActivity({},0,hidOnly.size(),false)==Activity::HidOnly);
+    assert(analog::SignedValue(0xff,8,true)==-1);
+    assert(analog::SignedValue(0x8000,16,true)==-32768);
+    assert(analog::SignedValue(0xffffffff,32,false)==4294967295LL);
+    double norm=0;assert(analog::Normalize(0,0,255,norm)&&norm==-1);
+    assert(analog::Normalize(255,0,255,norm)&&norm==1);
+    assert(!analog::Normalize(256,0,255,norm)&&!analog::Normalize(0,1,1,norm));
+    analog::Axis ax,ay,az,idle;
+    for(unsigned i=0;i<80;++i){
+        const double v=std::sin(double(i)*0.33);
+        ax.Set(v,0,i*50);ay.Set(-v,0,i*50);az.Set(v,0,i*50);idle.Set(0,0,i*50);
+        ax.Sample(i*50,i*50,false);ay.Sample(i*50,i*50,true);
+        az.Sample(i*50,i*50+1000,true);idle.Sample(i*50,i*50,false);
+    }
+    auto ae=analog::Compare(ax,ay);assert(ae.qualifies&&ae.inverted);
+    assert(!analog::Compare(ax,idle).qualifies&&!analog::Compare(ax,az).qualifies);
+    std::array<analog::Axis,6> xa{};xa[0]=ax;
+    auto ac=analog::Candidates(xa,{ay});assert(ac.size()==1&&ac[0].unique);
+    ac=analog::Candidates(xa,{ay,ay});assert(ac.size()==2&&!ac[0].unique&&!ac[1].unique);
+    std::puts("Analog signed decoding, normalization, stale samples, inversion and ambiguity passed.");
     std::puts("Physical report regression shapes: 15/16, 27/28, 38 HID-only passed.");
     std::puts("Individual buttons, chord ambiguity, HID-only activity, adaptive settle and bounded history passed.");
     std::puts("All-slot mutual uniqueness, held idle source, revision and topology debounce passed.");
