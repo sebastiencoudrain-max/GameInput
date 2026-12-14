@@ -1,6 +1,12 @@
 # Changelog
 
-## 1.2.0-RC1 (release candidate; CI-gated publication)
+## 1.3.0-dev (unreleased)
+
+- Open the hotplug/reconnect development cycle from published 1.2.0-RC1; no new runtime features yet.
+- Publish commit-specific x86/x64 development pre-releases independently of release/1.2.0 maintenance.
+
+
+## 1.2.0-RC1 (published; 2026-12-14)
 
 - Open the next development cycle from the 1.1.0 stable baseline.
 - Add standalone GameInput controller diagnostic for enumeration, live readings and explicit bounded rumble pulses, with x86/x64 CI and documentation.
