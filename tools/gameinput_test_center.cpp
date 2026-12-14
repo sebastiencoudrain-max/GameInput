@@ -23,10 +23,13 @@ constexpr int Sidebar=center_navigation::Sidebar, W=1000+Sidebar, H=900;
 using center_navigation::Page;
 Page page=Page::Controllers;
 constexpr int NavFirst=200;
+constexpr DWORD PathCapacity=32768;
+using PathBuffer=std::vector<wchar_t>;
+bool closing=false;
 int viewX=0,viewY=0;
 bool updatingViewport=false;
 bool liveSmoke=false;
-unsigned liveTicks=0,livePaints=0;
+unsigned liveTicks=0,livePaints=0,liveClicks=0;
 int exitStatus=0;
 HDC frameDC=nullptr;
 HBITMAP frameBitmap=nullptr;
@@ -89,10 +92,10 @@ std::wstring exeDir;
 
 std::wstring ModuleDir()
 {
-    wchar_t p[32768]{};
-    DWORD n=GetModuleFileNameW(nullptr,p,static_cast<DWORD>(_countof(p)));
-    if (!n || n>=_countof(p)) return L".";
-    std::wstring s(p,n); auto pos=s.find_last_of(L"\\/");
+    PathBuffer p(PathCapacity);
+    DWORD n=GetModuleFileNameW(nullptr,p.data(),PathCapacity);
+    if (!n || n>=PathCapacity) return L".";
+    std::wstring s(p.data(),n); auto pos=s.find_last_of(L"\\/");
     return pos==std::wstring::npos?L".":s.substr(0,pos);
 }
 bool Exists(const std::wstring& p)
@@ -127,7 +130,7 @@ BOOL CALLBACK MoveViewportChild(HWND child,LPARAM data){
 void SetViewport(HWND h,int x,int y){
     // SetScrollInfo may synchronously trigger non-client size messages.
     // Avoid re-entering the layout routine and moving controls twice.
-    if(updatingViewport||window!=h||!inventory)return;
+    if(closing||updatingViewport||window!=h||!inventory)return;
     updatingViewport=true;
     struct Reset { ~Reset(){updatingViewport=false;} } reset;
     RECT r{};GetClientRect(h,&r);
@@ -407,27 +410,27 @@ void RefreshSources()
 void BrowseDll()
 {
     StopRumble();
-    wchar_t file[32768]{};
-    OPENFILENAMEW of{};of.lStructSize=sizeof(of);of.hwndOwner=window;of.lpstrFile=file;of.nMaxFile=_countof(file);
+    PathBuffer file(PathCapacity);
+    OPENFILENAMEW of{};of.lStructSize=sizeof(of);of.hwndOwner=window;of.lpstrFile=file.data();of.nMaxFile=PathCapacity;
     of.lpstrFilter=L"GameInput DLL (*.dll)\0*.dll\0All files\0*.*\0";of.Flags=OFN_FILEMUSTEXIST|OFN_NOCHANGEDIR;
-    if(GetOpenFileNameW(&of))Label(pathBox,file);
+    if(GetOpenFileNameW(&of))Label(pathBox,file.data());
 }
 void LoadDll()
 {
     if(module || demo)return;
     StopRumble();
-    wchar_t raw[32768]{},absolute[32768]{};
-    GetWindowTextW(pathBox,raw,_countof(raw));
-    if(!*raw){BrowseDll();GetWindowTextW(pathBox,raw,_countof(raw));}
-    if(!*raw)return;
-    DWORD n=GetFullPathNameW(raw,_countof(absolute),absolute,nullptr);
-    if(!n || n>=_countof(absolute)){Label(statusBox,L"Invalid DLL path.");return;}
+    PathBuffer raw(PathCapacity),absolute(PathCapacity);
+    GetWindowTextW(pathBox,raw.data(),PathCapacity);
+    if(!raw[0]){BrowseDll();GetWindowTextW(pathBox,raw.data(),PathCapacity);}
+    if(!raw[0])return;
+    DWORD n=GetFullPathNameW(raw.data(),PathCapacity,absolute.data(),nullptr);
+    if(!n || n>=PathCapacity){Label(statusBox,L"Invalid DLL path.");return;}
     SetEnvironmentVariableW(L"GAMEINPUT2XINPUT_LOG",L"0");
     multiRequested=SendMessageW(multiBox,BM_GETCHECK,0,0)==BST_CHECKED;
     autonomousRequested=multiRequested && SendMessageW(hotplugBox,BM_GETCHECK,0,0)==BST_CHECKED;
     SetEnvironmentVariableW(L"GAMEINPUT2XINPUT_MULTIPAD",multiRequested?L"1":L"0");
     SetEnvironmentVariableW(L"GAMEINPUT2XINPUT_HOTPLUG",autonomousRequested?L"1":L"0");
-    module=LoadLibraryExW(absolute,nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
+    module=LoadLibraryExW(absolute.data(),nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
     if(!module){Label(statusBox,L"Cannot load DLL. Check architecture and file.");return;}
     auto create=reinterpret_cast<CreateFn>(GetProcAddress(module,"GameInputCreate"));
     if(!create || FAILED(create(&api)) || !api)
@@ -652,6 +655,110 @@ int RenderPreview()
     const CLSID png={0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0x00,0x00,0xf8,0x1e,0xf3,0x2e}};
     return bitmap.Save(L"controller-preview.png",&png,nullptr)==Gdiplus::Ok?0:1;
 }
+// Win32 sends messages synchronously while processing focus changes and clicks.
+ // Keep command handlers out of the Wnd stack frame, even in optimized builds.
+__declspec(noinline) LRESULT HandleCommand(HWND h,WPARAM wp)
+{
+    if(closing||h!=window||!inventory)return 0;
+        if(LOWORD(wp)>=NavFirst && LOWORD(wp)<NavFirst+center_navigation::Count && HIWORD(wp)==BN_CLICKED){
+            SelectPage(static_cast<Page>(LOWORD(wp)-NavFirst));return 0;
+        }
+        if(LOWORD(wp)==Source && HIWORD(wp)==CBN_SELCHANGE)
+        {StopRumble();selected=static_cast<int>(SendMessageW(sourceBox,CB_GETCURSEL,0,0));if(selected<0)selected=0;lastSequence=0;changes=observed=0;rateStart=GetTickCount64();}
+        else if(HIWORD(wp)==BN_CLICKED)
+        {
+            switch(LOWORD(wp)){
+            case Browse:BrowseDll();break;
+            case Load:LoadDll();break;
+            case EditConfig:{
+                StopRumble();
+                PathBuffer raw(PathCapacity);
+                GetWindowTextW(pathBox,raw.data(),PathCapacity);
+                if(!raw[0]){BrowseDll();GetWindowTextW(pathBox,raw.data(),PathCapacity);}
+                auto ini=config_editor::IniPath(raw.data());
+                if(ini.empty()){Label(statusBox,L"Select an existing DLL before editing its configuration.");break;}
+                if(!config_editor::Show(h,ini))Label(statusBox,L"Unable to open configuration editor.");
+                else Label(statusBox,L"Configuration closed. Restart the game to apply saved changes.");
+                break;
+            }
+            case Refresh:RefreshSources();break;
+            case Multi:EnableWindow(hotplugBox,SendMessageW(multiBox,BM_GETCHECK,0,0)==BST_CHECKED);break;
+            case ClearEvents:{std::lock_guard<std::mutex> lock(inventory->mutex);inventory->journal.ClearEvents();displayed=inventory->journal;logOffset=0;break;}
+            case OlderEvents:if(logOffset+4<displayed.Count())logOffset+=4;break;
+            case NewerEvents:logOffset=logOffset>=4?logOffset-4:0;break;
+            case Low:case High:case Left:case Right:Pulse(LOWORD(wp));break;
+            case Stop:StopRumble();break;
+            case Latency:MeasureSelected();break;
+            case Performance:ShowPerformance();break;
+            case Compatibility:{
+                StopRumble();
+                PathBuffer raw(PathCapacity);
+                GetWindowTextW(pathBox,raw.data(),PathCapacity);
+                if(!raw[0]){BrowseDll();GetWindowTextW(pathBox,raw.data(),PathCapacity);}
+                auto ini=config_editor::IniPath(raw.data());
+                if(ini.empty()){Label(statusBox,L"Select an existing DLL for compatibility diagnostics.");break;}
+                PathBuffer full(PathCapacity);
+                const DWORD fullLength=GetFullPathNameW(raw.data(),PathCapacity,full.data(),nullptr);
+                if(!fullLength||fullLength>=PathCapacity){Label(statusBox,L"Invalid DLL path.");break;}
+                auto dll=compatibility_view::Read(full.data());
+                PathBuffer exe(PathCapacity);
+                OPENFILENAMEW of{};of.lStructSize=sizeof(of);of.hwndOwner=h;
+                of.lpstrFile=exe.data();of.nMaxFile=PathCapacity;
+                of.lpstrFilter=L"Game executable (*.exe)\0*.exe\0All files\0*.*\0";
+                of.Flags=OFN_FILEMUSTEXIST|OFN_NOCHANGEDIR;
+                of.lpstrTitle=L"Optional: select the executable that loads GameInput (Cancel to skip)";
+                compatibility_view::Image game{};
+                const bool hasGame=GetOpenFileNameW(&of)!=FALSE;
+                if(hasGame)game=compatibility_view::Read(exe.data());
+                auto report=compatibility_view::Report(dll,hasGame?&game:nullptr);
+                report+=compatibility_view::Details(full.data());
+                report+=L"\r\n\r\n"+config_editor::Report(ini);
+                const bool bad=!dll.valid||!dll.dll||
+                    (dll.exportReadable&&!dll.create)||(hasGame&&game.valid&&(game.dll||game.machine!=dll.machine));
+                const bool incomplete=!dll.exportReadable||!dll.importsReadable||!hasGame||!game.valid;
+                const wchar_t* summary=bad?L"PE check: incompatibility or invalid file":
+                    incomplete?L"PE check: incomplete - review details":L"PE check: architecture and export match";
+                const COLORREF color=bad?center_theme::Red:incomplete?center_theme::Amber:center_theme::Green;
+                if(center_report::Show(h,report,summary,color)){
+                    PathBuffer output(PathCapacity);
+                    wcscpy_s(output.data(),output.size(),L"gameinput-diagnostic.txt");
+                    OPENFILENAMEW save{};save.lStructSize=sizeof(save);save.hwndOwner=h;
+                    save.lpstrFile=output.data();save.nMaxFile=PathCapacity;
+                    save.lpstrFilter=L"Text report (*.txt)\0*.txt\0";save.lpstrDefExt=L"txt";
+                    save.Flags=OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST;
+                    if(GetSaveFileNameW(&save)){
+                        HANDLE file=CreateFileW(output.data(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+                        bool ok=false;
+                        if(file!=INVALID_HANDLE_VALUE){
+                            const wchar_t bom=0xfeff;DWORD written=0;
+                            const DWORD bytes=static_cast<DWORD>(report.size()*sizeof(wchar_t));
+                            ok=WriteFile(file,&bom,sizeof(bom),&written,nullptr)&&written==sizeof(bom)
+                                &&WriteFile(file,report.data(),bytes,&written,nullptr)&&written==bytes;
+                            CloseHandle(file);
+                            if(!ok)DeleteFileW(output.data());
+                        }
+                        Label(statusBox,ok?L"Diagnostic report saved.":L"Unable to save report (choose a new filename).");
+                    }
+                }
+                break;
+            }
+            case Logs:{
+                StopRumble();
+                PathBuffer raw(PathCapacity);
+                GetWindowTextW(pathBox,raw.data(),PathCapacity);
+                if(!raw[0]){BrowseDll();GetWindowTextW(pathBox,raw.data(),PathCapacity);}
+                auto ini=config_editor::IniPath(raw.data());
+                if(ini.empty()){Label(statusBox,L"Select an existing DLL to view its logs.");break;}
+                auto directory=ini.substr(0,ini.find_last_of(L"\\/")+1);
+                if(!log_view::Show(h,directory))Label(statusBox,L"Unable to open log viewer.");
+                break;
+            }
+            case Report:{auto p=exeDir+L"\\input-latency.txt";if(!Exists(p))p=exeDir+L"\\..\\input-latency.txt";
+                if(Exists(p))ShellExecuteW(h,L"open",p.c_str(),nullptr,nullptr,SW_SHOWNORMAL);
+                else Label(statusBox,L"No packaged CI benchmark report found.");break;}
+            }
+        }return 0;
+}
 LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
 {
     switch(msg)
@@ -749,104 +856,7 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
         }
         break;
     }
-    case WM_COMMAND:
-        if(LOWORD(wp)>=NavFirst && LOWORD(wp)<NavFirst+center_navigation::Count && HIWORD(wp)==BN_CLICKED){
-            SelectPage(static_cast<Page>(LOWORD(wp)-NavFirst));return 0;
-        }
-        if(LOWORD(wp)==Source && HIWORD(wp)==CBN_SELCHANGE)
-        {StopRumble();selected=static_cast<int>(SendMessageW(sourceBox,CB_GETCURSEL,0,0));if(selected<0)selected=0;lastSequence=0;changes=observed=0;rateStart=GetTickCount64();}
-        else if(HIWORD(wp)==BN_CLICKED)
-        {
-            switch(LOWORD(wp)){
-            case Browse:BrowseDll();break;
-            case Load:LoadDll();break;
-            case EditConfig:{
-                StopRumble();
-                wchar_t raw[32768]{};
-                GetWindowTextW(pathBox,raw,_countof(raw));
-                if(!*raw){BrowseDll();GetWindowTextW(pathBox,raw,_countof(raw));}
-                auto ini=config_editor::IniPath(raw);
-                if(ini.empty()){Label(statusBox,L"Select an existing DLL before editing its configuration.");break;}
-                if(!config_editor::Show(h,ini))Label(statusBox,L"Unable to open configuration editor.");
-                else Label(statusBox,L"Configuration closed. Restart the game to apply saved changes.");
-                break;
-            }
-            case Refresh:RefreshSources();break;
-            case Multi:EnableWindow(hotplugBox,SendMessageW(multiBox,BM_GETCHECK,0,0)==BST_CHECKED);break;
-            case ClearEvents:{std::lock_guard<std::mutex> lock(inventory->mutex);inventory->journal.ClearEvents();displayed=inventory->journal;logOffset=0;break;}
-            case OlderEvents:if(logOffset+4<displayed.Count())logOffset+=4;break;
-            case NewerEvents:logOffset=logOffset>=4?logOffset-4:0;break;
-            case Low:case High:case Left:case Right:Pulse(LOWORD(wp));break;
-            case Stop:StopRumble();break;
-            case Latency:MeasureSelected();break;
-            case Performance:ShowPerformance();break;
-            case Compatibility:{
-                StopRumble();
-                wchar_t raw[32768]{};
-                GetWindowTextW(pathBox,raw,_countof(raw));
-                if(!*raw){BrowseDll();GetWindowTextW(pathBox,raw,_countof(raw));}
-                auto ini=config_editor::IniPath(raw);
-                if(ini.empty()){Label(statusBox,L"Select an existing DLL for compatibility diagnostics.");break;}
-                wchar_t full[32768]{};
-                const DWORD fullLength=GetFullPathNameW(raw,_countof(full),full,nullptr);
-                if(!fullLength||fullLength>=_countof(full)){Label(statusBox,L"Invalid DLL path.");break;}
-                auto dll=compatibility_view::Read(full);
-                wchar_t exe[32768]{};
-                OPENFILENAMEW of{};of.lStructSize=sizeof(of);of.hwndOwner=h;
-                of.lpstrFile=exe;of.nMaxFile=_countof(exe);
-                of.lpstrFilter=L"Game executable (*.exe)\0*.exe\0All files\0*.*\0";
-                of.Flags=OFN_FILEMUSTEXIST|OFN_NOCHANGEDIR;
-                of.lpstrTitle=L"Optional: select the executable that loads GameInput (Cancel to skip)";
-                compatibility_view::Image game{};
-                const bool hasGame=GetOpenFileNameW(&of)!=FALSE;
-                if(hasGame)game=compatibility_view::Read(exe);
-                auto report=compatibility_view::Report(dll,hasGame?&game:nullptr);
-                report+=compatibility_view::Details(full);
-                report+=L"\r\n\r\n"+config_editor::Report(ini);
-                const bool bad=!dll.valid||!dll.dll||
-                    (dll.exportReadable&&!dll.create)||(hasGame&&game.valid&&(game.dll||game.machine!=dll.machine));
-                const bool incomplete=!dll.exportReadable||!dll.importsReadable||!hasGame||!game.valid;
-                const wchar_t* summary=bad?L"PE check: incompatibility or invalid file":
-                    incomplete?L"PE check: incomplete - review details":L"PE check: architecture and export match";
-                const COLORREF color=bad?center_theme::Red:incomplete?center_theme::Amber:center_theme::Green;
-                if(center_report::Show(h,report,summary,color)){
-                    wchar_t output[32768]=L"gameinput-diagnostic.txt";
-                    OPENFILENAMEW save{};save.lStructSize=sizeof(save);save.hwndOwner=h;
-                    save.lpstrFile=output;save.nMaxFile=_countof(output);
-                    save.lpstrFilter=L"Text report (*.txt)\0*.txt\0";save.lpstrDefExt=L"txt";
-                    save.Flags=OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST;
-                    if(GetSaveFileNameW(&save)){
-                        HANDLE file=CreateFileW(output,GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
-                        bool ok=false;
-                        if(file!=INVALID_HANDLE_VALUE){
-                            const wchar_t bom=0xfeff;DWORD written=0;
-                            const DWORD bytes=static_cast<DWORD>(report.size()*sizeof(wchar_t));
-                            ok=WriteFile(file,&bom,sizeof(bom),&written,nullptr)&&written==sizeof(bom)
-                                &&WriteFile(file,report.data(),bytes,&written,nullptr)&&written==bytes;
-                            CloseHandle(file);
-                            if(!ok)DeleteFileW(output);
-                        }
-                        Label(statusBox,ok?L"Diagnostic report saved.":L"Unable to save report (choose a new filename).");
-                    }
-                }
-                break;
-            }
-            case Logs:{
-                StopRumble();
-                wchar_t raw[32768]{};
-                GetWindowTextW(pathBox,raw,_countof(raw));
-                if(!*raw){BrowseDll();GetWindowTextW(pathBox,raw,_countof(raw));}
-                auto ini=config_editor::IniPath(raw);
-                if(ini.empty()){Label(statusBox,L"Select an existing DLL to view its logs.");break;}
-                auto directory=ini.substr(0,ini.find_last_of(L"\\/")+1);
-                if(!log_view::Show(h,directory))Label(statusBox,L"Unable to open log viewer.");
-                break;
-            }
-            case Report:{auto p=exeDir+L"\\input-latency.txt";if(!Exists(p))p=exeDir+L"\\..\\input-latency.txt";
-                if(Exists(p))ShellExecuteW(h,L"open",p.c_str(),nullptr,nullptr,SW_SHOWNORMAL);
-                else Label(statusBox,L"No packaged CI benchmark report found.");break;}
-            }
-        }return 0;
+    case WM_COMMAND:return HandleCommand(h,wp);
     case WM_CTLCOLORSTATIC:
         if(panelBrush){HDC dc=reinterpret_cast<HDC>(wp);SetTextColor(dc,RGB(221,231,242));SetBkColor(dc,RGB(16,24,36));return reinterpret_cast<LRESULT>(panelBrush);}
         break;
@@ -867,15 +877,32 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
         return 1;
     case WM_TIMER:
         if(wp==2){
-            if(liveSmoke && (liveTicks<10||livePaints<2))exitStatus=1;
+            if(liveSmoke && (liveTicks<25||livePaints<2||liveClicks!=center_navigation::Count))exitStatus=1;
             DestroyWindow(h);return 0;
         }
-        if(wp!=1||!inventory)return 0;
+        if(closing||wp!=1||!inventory)return 0;
         if(liveSmoke){
             ++liveTicks;
             if(liveTicks==5)SetWindowPos(h,nullptr,0,0,900,650,SWP_NOMOVE|SWP_NOZORDER|SWP_NOACTIVATE);
             if(liveTicks==10)SetViewport(h,100,100);
             if(liveTicks==15)SetViewport(h,0,0);
+            if(liveTicks==16){
+                // Client-background mouse messages and native focus changes.
+                SendMessageW(h,WM_LBUTTONDOWN,MK_LBUTTON,MAKELPARAM(Sidebar+10,140));
+                SendMessageW(h,WM_LBUTTONUP,0,MAKELPARAM(Sidebar+10,140));
+            }
+            if(liveTicks>=18&&liveTicks<18+center_navigation::Count){
+                const unsigned i=liveTicks-18;
+                SetFocus(nav[i]);
+                SendMessageW(nav[i],BM_CLICK,0,0);
+                if(page==static_cast<Page>(i))++liveClicks;
+                else exitStatus=1;
+                UpdateWindow(h);
+            }
+            if(liveTicks==25){
+                SetFocus(nav[0]);SendMessageW(nav[0],BM_CLICK,0,0);
+                if(page!=Page::Controllers)exitStatus=1;
+            }
         }
         if(stopAt && GetTickCount64()>=stopAt)StopRumble();
         UpdateTopology();PollSelected();
@@ -909,7 +936,7 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
         }
         if(liveSmoke&&drawn)++livePaints;
         EndPaint(h,&ps);return 0;}
-    case WM_DESTROY:KillTimer(h,1);KillTimer(h,2);StopRumble();StopSubscription();ReleaseFrame();if(font)DeleteObject(font);if(headingFont)DeleteObject(headingFont);if(panelBrush)DeleteObject(panelBrush);PostQuitMessage(exitStatus);return 0;
+    case WM_DESTROY:closing=true;KillTimer(h,1);KillTimer(h,2);StopRumble();StopSubscription();ReleaseFrame();if(font)DeleteObject(font);if(headingFont)DeleteObject(headingFont);if(panelBrush)DeleteObject(panelBrush);PostQuitMessage(exitStatus);return 0;
     }
     return DefWindowProcW(h,msg,wp,lp);
 }
