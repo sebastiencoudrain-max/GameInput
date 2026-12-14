@@ -14,6 +14,7 @@
 #include "gamepad_conversion.h"
 #include "xinput_slots.h"
 #include "device_callbacks.h"
+#include "idle_monitor.h"
 
 // Initialize logging on first API use, not under the Windows loader lock.
 // The setting is read once per process; 0 disables all logging.
@@ -100,6 +101,21 @@ struct XInputBackend
 					event.previous == hotplug::Presence::Present ? GameInputDeviceConnected : GameInputDeviceNoStatus);
 		}
 		return result;
+	}
+
+	// Background discovery is opportunistic. Skip a busy backend instead of
+	// queuing a monitor behind an active read/output call. A foreground call
+	// may still briefly contend with a scan that has already acquired the lock.
+	void ScanIdle() noexcept
+	{
+		if (!callbacks.HasActive()) return;
+		{
+			std::unique_lock<std::mutex> lock(ioMutex, std::try_to_lock);
+			if (lock.owns_lock() && callbacks.HasActive())
+				for (unsigned i = 0; i < devices.size(); ++i)
+					Poll(static_cast<int>(i));
+		}
+		Dispatch();
 	}
 
 	void Dispatch() noexcept
@@ -797,6 +813,7 @@ private:
 	std::array<uint64_t, XUSER_MAX_COUNT> _evictedThrough{};
 	using TickFn = decltype(&GetTickCount64);
 	TickFn _tick;
+	hotplug::IdleMonitor _monitor;
 	static constexpr ULONGLONG EmptyProbeIntervalMs = 100;
 
 	DeviceBinding* FindBinding(IGameInputDevice* device) noexcept
@@ -948,8 +965,12 @@ private:
 
 public:
 	explicit GameInput(bool multi = false, XInputBackend::PollFn poll = XInputGetState,
-		XInputBackend::OutputFn output = XInputSetState, TickFn tick = GetTickCount64)
-		: _backend(poll, output), _multi(multi), _tick(tick)
+		XInputBackend::OutputFn output = XInputSetState, TickFn tick = GetTickCount64,
+		bool autonomous = false, unsigned monitorIntervalMs = 100)
+		: _backend(poll, output), _multi(multi), _tick(tick),
+		  _monitor(multi && autonomous, &_backend,
+			[](void* p) { return static_cast<XInputBackend*>(p)->callbacks.HasActive(); },
+			[](void* p) { static_cast<XInputBackend*>(p)->ScanIdle(); }, monitorIntervalMs)
 	{
 		if (_multi)
 			for (unsigned i = 0; i < _fixed.size(); ++i)
@@ -958,6 +979,9 @@ public:
 
 	~GameInput()
 	{
+		// Explicit/test owners join before destroying devices and the backend.
+		// The production autonomous singleton is pinned and never destructed.
+		_monitor.Shutdown();
 		for (auto* saved : _history)
 			if (saved) saved->DropSnapshot();
 	}
@@ -1124,6 +1148,8 @@ public:
 							GameInputDeviceConnected, GameInputDeviceNoStatus);
 				_backend.callbacks.FinishInitial(token);
 			}
+			if (!_monitor.Wake())
+				LOG_SAFE(AixLog::Severity::warning, "idle monitor unavailable; call-driven notifications remain active");
 			return S_OK;
 		}
 
@@ -1151,13 +1177,20 @@ public:
 	void STDMETHODCALLTYPE StopCallback(GameInputCallbackToken callbackToken) noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		if (_multi) _backend.callbacks.Stop(callbackToken);
+		if (_multi)
+		{
+			_backend.callbacks.Stop(callbackToken);
+			_monitor.Wake();
+		}
 	}
 
 	bool STDMETHODCALLTYPE UnregisterCallback(GameInputCallbackToken callbackToken, uint64_t timeoutInMicroseconds) noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		return _multi && _backend.callbacks.Unregister(callbackToken, timeoutInMicroseconds);
+		if (!_multi) return false;
+		const bool removed = _backend.callbacks.Unregister(callbackToken, timeoutInMicroseconds);
+		_monitor.Wake();
+		return removed;
 	}
 
 	HRESULT STDMETHODCALLTYPE CreateDispatcher(IGameInputDispatcher** dispatcher) noexcept override
@@ -1249,13 +1282,43 @@ extern "C" __declspec(dllexport) HRESULT __stdcall GameInputCreate(_COM_Outptr_ 
 
 	// Keep the default compatible with games expecting one virtual controller.
 	// Opt in before the first GameInputCreate call; restart to change modes.
-	static GameInput gameInputSingleton{ [] {
+	static const bool multi = [] {
 		wchar_t value[2] = {};
 		return GetEnvironmentVariableW(L"GAMEINPUT2XINPUT_MULTIPAD", value, 2) == 1
 			&& value[0] == L'1';
-	}() };
+	}();
 
-	*gameInput = &gameInputSingleton;
+	// COM ownership and explicit shutdown are not yet implemented. Therefore
+	// autonomous monitoring is opt-in and pins this DLL for the entire process.
+	// An ordinary FreeLibrary must never unmap a running worker. Allocate a
+	// process-lifetime instance so CRT DLL teardown cannot join it under the
+	// loader lock. The default call-driven singleton remains unloadable.
+	static GameInput* autonomous = []() noexcept -> GameInput* {
+		wchar_t value[2] = {};
+		if (!multi || GetEnvironmentVariableW(L"GAMEINPUT2XINPUT_HOTPLUG", value, 2) != 1
+			|| value[0] != L'1') return nullptr;
+		GameInput* instance = nullptr;
+		try { instance = new GameInput(true, XInputGetState, XInputSetState, GetTickCount64, true); }
+		catch (...) { return nullptr; }
+		static int moduleAnchor;
+		HMODULE module = nullptr;
+		if (!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN,
+			reinterpret_cast<LPCWSTR>(&moduleAnchor), &module))
+		{
+			delete instance; // no worker has been started
+			LOG_SAFE(AixLog::Severity::warning, "DLL pin failed; autonomous hotplug disabled");
+			return nullptr;
+		}
+		LOG_SAFE(AixLog::Severity::info, "autonomous hotplug enabled; DLL pinned until process exit");
+		return instance;
+	}();
+	if (autonomous)
+		*gameInput = autonomous;
+	else
+	{
+		static GameInput gameInputSingleton{ multi };
+		*gameInput = &gameInputSingleton;
+	}
 
 	return S_OK;
 }

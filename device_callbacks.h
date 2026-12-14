@@ -40,6 +40,7 @@ namespace hotplug
         std::condition_variable changed_;
         std::array<Entry, Capacity> entries_{};
         GameInputCallbackToken next_ = 1;
+        std::atomic<unsigned> active_{0};
         std::atomic<unsigned> pending_{0};
         std::atomic<unsigned> overflows_{0};
         bool draining_ = false;
@@ -47,7 +48,11 @@ namespace hotplug
 
         void Cancel(Entry& entry) noexcept
         {
-            entry.stopped = true;
+            if (!entry.stopped)
+            {
+                entry.stopped = true;
+                active_.fetch_sub(1, std::memory_order_release);
+            }
             pending_.fetch_sub(entry.count, std::memory_order_relaxed);
             entry.count = 0;
             entry.first = 0;
@@ -87,10 +92,13 @@ namespace hotplug
                 entry.callback = callback;
                 entry.initializing = initializing;
                 token = entry.token;
+                active_.fetch_add(1, std::memory_order_release);
                 return S_OK;
             }
             return E_OUTOFMEMORY;
         }
+
+        bool HasActive() const noexcept { return active_.load(std::memory_order_acquire) != 0; }
 
         void Stop(GameInputCallbackToken token) noexcept
         {

@@ -93,3 +93,7 @@ See [GAMEINPUT_TEST.md](GAMEINPUT_TEST.md) for gameinput_test.exe, which can tes
 ## 1.2.0-RC1 candidate
 
 RC1 is a prerelease, not the stable release. Legacy mode remains default. Set `GAMEINPUT2XINPUT_MULTIPAD=1` before launching a game to test multiple controllers. The graphical Test Center compares direct XInput and a selected project DLL. Physical Windows and Batocera/Wine validation remains pending. See [GAMEINPUT_TEST_CENTER.md](GAMEINPUT_TEST_CENTER.md) and [INPUT_LATENCY.md](INPUT_LATENCY.md).
+
+## Experimental autonomous discovery (1.3.0-dev)
+
+Set `GAMEINPUT2XINPUT_MULTIPAD=1` and `GAMEINPUT2XINPUT_HOTPLUG=1` before the first GameInputCreate. The monitor starts only with a device subscription, attempts scans about every 100 ms (not a hard bound), and parks when no active subscriptions remain. **This optional mode pins the DLL until process exit; it cannot be unloaded/replaced mid-process.** Default call-driven mode is unchanged. Callbacks may run on the monitor thread; unregister successfully before freeing context. Restart to change mode. Physical and Wine validation remain pending.

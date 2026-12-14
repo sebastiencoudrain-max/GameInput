@@ -130,3 +130,7 @@ Voir [GAMEINPUT_TEST.md](GAMEINPUT_TEST.md) pour télécharger et utiliser gamei
 ## Version candidate 1.2.0-RC1
 
 La RC1 est une préversion, pas la version stable. Le mode historique reste le défaut. Pour tester plusieurs manettes, activer `GAMEINPUT2XINPUT_MULTIPAD=1` avant le lancement du jeu. Le Test Center graphique permet de comparer XInput direct et la DLL choisie. Les essais physiques sous Windows et Batocera/Wine restent à effectuer. Voir [GAMEINPUT_TEST_CENTER.md](GAMEINPUT_TEST_CENTER.md) et [INPUT_LATENCY.md](INPUT_LATENCY.md).
+
+## Surveillance autonome expérimentale (1.3.0-dev)
+
+Définir `GAMEINPUT2XINPUT_MULTIPAD=1` et `GAMEINPUT2XINPUT_HOTPLUG=1` avant le premier appel GameInputCreate. Une surveillance est démarrée uniquement après un abonnement de périphérique et effectue une tentative environ toutes les 100 ms (sans garantie de délai). Elle cesse les interrogations sans abonnement actif. **Attention : ce mode facultatif épingle la DLL jusqu'à la fin du processus ; impossible de la décharger ou de la remplacer à chaud.** Le mode par défaut ne change pas. Redémarrer le jeu pour changer de mode. Les callbacks peuvent être exécutés sur le thread de surveillance : désinscrire avec succès avant de libérer leur contexte. Les essais physiques et la compatibilité Wine restent à valider.

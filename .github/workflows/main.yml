@@ -110,6 +110,23 @@ jobs:
           hotplug_delivery_tests.exe
           if errorlevel 1 exit /b 1
 
+      - name: Test autonomous hotplug, idle parking and module lifetime
+        timeout-minutes: 5
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++14 /MT /O2 tests\idle_monitor_tests.cpp /Fe:idle_monitor_tests.exe /link xinput.lib
+          if errorlevel 1 exit /b 1
+          idle_monitor_tests.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++14 /MT tests\hotplug_module_tests.cpp /Fe:hotplug_module_tests.exe
+          if errorlevel 1 exit /b 1
+          hotplug_module_tests.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --unloadable
+          if errorlevel 1 exit /b 1
+          hotplug_module_tests.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --pinned
+          if errorlevel 1 exit /b 1
+
       - name: Stress immutable snapshot lifetime and concurrency
         shell: cmd
         run: |

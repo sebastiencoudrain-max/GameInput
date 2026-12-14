@@ -6,6 +6,7 @@
 - Track confirmed logical slot presence independently of readable input; suppress duplicate connection events and preserve presence across unexpected XInput failures. Add deterministic transition order, connection generation and 10,000-cycle regression tests. No callback delivery yet.
 - Add bounded multi-mode device callback subscriptions (64), unique tokens, gated initial enumeration, StopCallback and timeout-aware UnregisterCallback. Test self-cancellation, reentrant status calls, exhaustion, timeout and 50,000 lifecycle cycles. Legacy mode unchanged; dynamic notification delivery deferred.
 - Deliver confirmed connect/disconnect/reconnect notifications during observed XInput calls in multi mode, with 32-event FIFO per subscriber, ordered initial enumeration and nonrecursive dynamic dispatch. Stop on overflow; no background worker yet.
+- Add opt-in autonomous monitoring (MULTIPAD=1 and HOTPLUG=1): lazy 100 ms scans, idle parking, busy-lock skip, explicit process-lifetime module pin. Default remains unloadable and call-driven. Add monitor lifecycle and real DLL lifetime tests.
 - Publish commit-specific x86/x64 development pre-releases independently of release/1.2.0 maintenance.
 
 

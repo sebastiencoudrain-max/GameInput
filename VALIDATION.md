@@ -8,8 +8,10 @@
 - [x] Implement bounded subscription registry, gated enumeration, stop/unregister and timeout semantics in opt-in multi mode.
 - [x] Lifecycle and regression gates passed x86/x64 at 63c4b22 (run 49309745129).
 - [x] Integrate call-driven dynamic transition delivery and bounded subscriber FIFO.
-- [ ] Validate dynamic delivery, queue overflow, ordering and existing CI gates.
-- [ ] Evaluate idle discovery and worker/module lifetime.
+- [x] Dynamic delivery, overflow and regression gates passed x86/x64 at 70ff6c3 (49311060053).
+- [x] Implement opt-in autonomous monitor and explicit process-lifetime DLL pinning; default remains unloadable.
+- [ ] Validate autonomous discovery, idle park/restart, shutdown and real module pin/unload smoke tests in CI.
+- [ ] Measure active/idle CPU and service-time overhead; review safer unloadable lifecycle for later full COM work.
 - [ ] Test concurrency, reconnect, shutdown and legacy non-regression.
 - [ ] Validate real controllers and Wine separately.
 
