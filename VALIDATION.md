@@ -7,9 +7,11 @@ This version starts from the 1.1.0 stable baseline. The historical 1.1.0 validat
 - [ ] Build/test x86 and x64 and retain the two-import audit.
 - [x] Implement standalone GameInput test utility (source and documentation).
 - [ ] Confirm latest diagnostic build/list/watch CI and physical testing.
-- [ ] Define and test slot identity and separate per-device input/rumble states.
+- [x] Implement separate logical XInput slot state, timestamps, sequences and output routing.
+- [ ] Confirm mocked four-slot regression tests in CI.
+- [ ] Expose separate GameInput device identities and reading objects.
 - [ ] Implement up to four XInput controllers while retaining single-device game compatibility.
 - [ ] Verify device enumeration, simultaneous inputs and independent vibration with real controllers.
 - [ ] Compare against stable 1.1.0 in controlled games and record regressions.
 
-Development version metadata, CI packaging and the standalone diagnostic have changed; the DLL runtime is still the 1.1.0 implementation. See [GAMEINPUT_TEST.md](docs/GAMEINPUT_TEST.md).
+The DLL now uses a four-slot state bank internally, but still exposes the same single virtual GameInput device. Slot indices are not physical identities. Tests must verify the legacy selection behavior and subsequent multidevice API changes. See [GAMEINPUT_TEST.md](docs/GAMEINPUT_TEST.md).

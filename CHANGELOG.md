@@ -4,7 +4,10 @@
 
 - Open the next development cycle from the 1.1.0 stable baseline.
 - Add standalone GameInput controller diagnostic for enumeration, live readings and explicit bounded rumble pulses, with x86/x64 CI and documentation.
-- Planned: up to four simultaneous XInput controllers. Runtime still unchanged.
+- Introduce a four-slot XInput state bank with isolated samples, connection flags, timestamps, packet sequences and output routing; preserve the legacy single virtual device externally.
+- Add mock tests for all four slots, wraparound, reconnect and independent rumble/stop routing.
+- Fix diagnostic CI exit status after expected invalid-argument rejection.
+- Planned: expose up to four simultaneous GameInput devices.
 
 
 ## 1.1.0 — 2026-12-14 (stable release)

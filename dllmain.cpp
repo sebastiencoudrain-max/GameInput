@@ -10,6 +10,7 @@
 #include <utility>
 #include "input_math.h"
 #include "gamepad_conversion.h"
+#include "xinput_slots.h"
 
 // Initialize logging on first API use, not under the Windows loader lock.
 // The setting is read once per process; 0 disables all logging.
@@ -69,6 +70,7 @@ class GameInputDeviceState {
 public:
 	std::atomic<int> xinputSlot{-1};
 	std::mutex ioMutex; // Serialize slot selection and vibration output.
+	xinput_slots::Bank slots;
 };
 
 class GameInputDevice : public IGameInputDevice {
@@ -237,7 +239,7 @@ public:
 		}
 
 		// Always forward requests (including zero); do not suppress a stop or refresh.
-		const DWORD result = XInputSetState(static_cast<DWORD>(slot), &vibration);
+		const DWORD result = _deviceState->slots.Rumble(slot, vibration, XInputSetState);
 		if (result != ERROR_SUCCESS && (result != _lastRumbleResult || slot != _lastRumbleSlot))
 			LOG_SAFE(AixLog::Severity::error, "xinput set state error: " << result << " slot: " << slot);
 		_lastRumbleSlot = slot;
@@ -319,8 +321,8 @@ class GameInputReading : public IGameInputReading {
 private:
 	std::atomic<uint64_t> _timestamp{0};
 	std::atomic<uint64_t> _sequence{0};
-	DWORD _lastPacketNumber = 0;
-	bool _hasPacket = false;
+	int _lastObservedSlot = -1;
+	uint64_t _lastSlotSequence = 0;
 	GameInputDeviceState* _deviceState;
 	IGameInputDevice* _device;
 	ULONGLONG _nextProbeTime = 0;
@@ -481,10 +483,7 @@ public:
 			return false;
 
 		std::lock_guard<std::mutex> lock(_deviceState->ioMutex);
-		XINPUT_STATE xinputState;
 		bool xinputSuccess = false;
-
-		ZeroMemory(&xinputState, sizeof(XINPUT_STATE));
 		ZeroMemory(state, sizeof(GameInputGamepadState));
 
 		const auto xinputSlot = _deviceState->xinputSlot.load();
@@ -498,7 +497,7 @@ public:
 
 			for (DWORD i = 0; i < XUSER_MAX_COUNT; ++i)
 			{
-				const DWORD result = XInputGetState(i, &xinputState);
+				const DWORD result = _deviceState->slots.Poll(static_cast<int>(i), XInputGetState, TimestampMicroseconds);
 				if (result == ERROR_SUCCESS)
 				{
 					LOG_SAFE(AixLog::Severity::info, "using xinput slot: " << i);
@@ -521,7 +520,7 @@ public:
 		}
 		else
 		{
-			const DWORD result = XInputGetState(static_cast<DWORD>(xinputSlot), &xinputState);
+			const DWORD result = _deviceState->slots.Poll(xinputSlot, XInputGetState, TimestampMicroseconds);
 			xinputSuccess = result == ERROR_SUCCESS;
 			if (!xinputSuccess)
 			{
@@ -532,20 +531,24 @@ public:
 
 		if (xinputSuccess)
 		{
-			if (!_hasPacket || _lastPacketNumber != xinputState.dwPacketNumber)
+			const int selected = _deviceState->xinputSlot.load();
+			const auto* slot = _deviceState->slots.Get(selected);
+			// Retain the legacy virtual device's monotonic sequence even if it
+			// moves to another logical XInput slot.
+			if (_lastObservedSlot != selected || _lastSlotSequence != slot->sequence)
 			{
-				_lastPacketNumber = xinputState.dwPacketNumber;
-				_hasPacket = true;
-				_timestamp.store(TimestampMicroseconds());
+				_lastObservedSlot = selected;
+				_lastSlotSequence = slot->sequence;
+				_timestamp.store(slot->timestamp);
 				++_sequence;
 			}
 
-			ConvertXInputToGameInput(xinputState, state);
+			ConvertXInputToGameInput(slot->sample, state);
 		}
 		else
 		{
 			_deviceState->xinputSlot = -1;
-			_hasPacket = false;
+			_lastObservedSlot = -1;
 		}
 
 		return xinputSuccess;

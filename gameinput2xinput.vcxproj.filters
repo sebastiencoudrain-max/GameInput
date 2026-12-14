@@ -15,6 +15,9 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="xinput_slots.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="gamepad_conversion.h">
       <Filter>Header Files</Filter>
     </ClInclude>
