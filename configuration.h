@@ -52,7 +52,14 @@ inline unsigned Interval(const wchar_t* value, unsigned fallback) noexcept {
     }
     return n>=25?n:fallback;
 }
-inline Settings Load(const wchar_t* absolutePath, bool environment = true) noexcept {
+enum class Origin { Default, Ini, Environment, InvalidEnvironment };
+struct Origins {
+    Origin multi{},hotplug{},logging{},interval{},level{},maxFileSizeMB{},maxFiles{},console{};
+};
+inline Settings Load(const wchar_t* absolutePath, bool environment = true, Origins* origins = nullptr) noexcept {
+    Origins local{};
+    auto& o=origins?*origins:local;
+    o=Origins{};
     Settings s;
     wchar_t value[32]{};
     if (absolutePath && *absolutePath) {
@@ -62,33 +69,34 @@ inline Settings Load(const wchar_t* absolutePath, bool environment = true) noexc
             if(n>=31) value[0]=0;
             return value;
         };
-        s.multi=Boolean(read(L"General",L"MultiPad"),s.multi);
-        s.hotplug=Boolean(read(L"Hotplug",L"Enabled"),s.hotplug);
-        s.interval=Interval(read(L"Hotplug",L"PollingInterval"),s.interval);
-        s.logging=Boolean(read(L"Logging",L"Enabled"),s.logging);
-        s.level=Level(read(L"Logging",L"Level"),s.level);
-        s.maxFileSizeMB=Bounded(read(L"Logging",L"MaxFileSizeMB"),s.maxFileSizeMB,1,100);
-        s.maxFiles=Bounded(read(L"Logging",L"MaxFiles"),s.maxFiles,0,9);
-        s.console=Boolean(read(L"Logging",L"Console"),s.console);
+        { const auto* v=read(L"General",L"MultiPad"); if(Boolean(v,false)==Boolean(v,true)){s.multi=Boolean(v,s.multi);o.multi=Origin::Ini;} }
+        { const auto* v=read(L"Hotplug",L"Enabled"); if(Boolean(v,false)==Boolean(v,true)){s.hotplug=Boolean(v,s.hotplug);o.hotplug=Origin::Ini;} }
+        { const auto n=Bounded(read(L"Hotplug",L"PollingInterval"),5001,25,5000); if(n<=5000){s.interval=n;o.interval=Origin::Ini;} }
+        { const auto* v=read(L"Logging",L"Enabled"); if(Boolean(v,false)==Boolean(v,true)){s.logging=Boolean(v,s.logging);o.logging=Origin::Ini;} }
+        { const auto* v=read(L"Logging",L"Level"); if(Level(v,LogLevel::Off)==Level(v,LogLevel::Trace)){s.level=Level(v,s.level);o.level=Origin::Ini;} }
+        { const auto n=Bounded(read(L"Logging",L"MaxFileSizeMB"),101,1,100); if(n<=100){s.maxFileSizeMB=n;o.maxFileSizeMB=Origin::Ini;} }
+        { const auto n=Bounded(read(L"Logging",L"MaxFiles"),10,0,9); if(n<=9){s.maxFiles=n;o.maxFiles=Origin::Ini;} }
+        { const auto* v=read(L"Logging",L"Console"); if(Boolean(v,false)==Boolean(v,true)){s.console=Boolean(v,s.console);o.console=Origin::Ini;} }
     }
     if (!environment) return s;
     // Preserve the original exact 1/0 environment conventions.
     // An explicitly present invalid value keeps the previous legacy behavior.
-    auto overrideFlag=[&](const wchar_t* key,bool fallback,bool invalid) {
+    auto overrideFlag=[&](const wchar_t* key,bool fallback,bool invalid,Origin& origin) {
         SetLastError(ERROR_SUCCESS);
         const DWORD n=GetEnvironmentVariableW(key,value,32);
         if (!n && GetLastError()==ERROR_ENVVAR_NOT_FOUND) return fallback;
-        if (n==1 && value[0]==L'1') return true;
-        if (n==1 && value[0]==L'0') return false;
+        if (n==1 && value[0]==L'1') {origin=Origin::Environment;return true;}
+        if (n==1 && value[0]==L'0') {origin=Origin::Environment;return false;}
+        origin=Origin::InvalidEnvironment;
         return invalid;
     };
-    s.multi=overrideFlag(L"GAMEINPUT2XINPUT_MULTIPAD",s.multi,false);
-    s.hotplug=overrideFlag(L"GAMEINPUT2XINPUT_HOTPLUG",s.hotplug,false);
-    s.logging=overrideFlag(L"GAMEINPUT2XINPUT_LOG",s.logging,true);
+    s.multi=overrideFlag(L"GAMEINPUT2XINPUT_MULTIPAD",s.multi,false,o.multi);
+    s.hotplug=overrideFlag(L"GAMEINPUT2XINPUT_HOTPLUG",s.hotplug,false,o.hotplug);
+    s.logging=overrideFlag(L"GAMEINPUT2XINPUT_LOG",s.logging,true,o.logging);
     const DWORD n=GetEnvironmentVariableW(L"GAMEINPUT2XINPUT_HOTPLUG_INTERVAL",value,32);
-    if(n && n<32) s.interval=Interval(value,s.interval);
+    if(n && n<32) {const auto v=Interval(value,0);if(v){s.interval=v;o.interval=Origin::Environment;}}
     const DWORD levelSize=GetEnvironmentVariableW(L"GAMEINPUT2XINPUT_LOG_LEVEL",value,32);
-    if(levelSize && levelSize<32) s.level=Level(value,s.level);
+    if(levelSize && levelSize<32 && Level(value,LogLevel::Off)==Level(value,LogLevel::Trace)) {s.level=Level(value,s.level);o.level=Origin::Environment;}
     return s;
 }
 // Empty on failure: do not redirect files to an unrelated working directory.
