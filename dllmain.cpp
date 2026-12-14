@@ -262,7 +262,7 @@ public:
 			: input_math::ClassicRumble(0.0f, 0.0f, 0.0f, 0.0f);
 		XINPUT_VIBRATION vibration = { speeds.low, speeds.high };
 
-		std::lock_guard<std::mutex> lock(_deviceState->backend.ioMutex);
+		std::unique_lock<std::mutex> lock(_deviceState->backend.ioMutex);
 		const int slot = _deviceState->xinputSlot.load();
 		if (slot < 0 || slot >= static_cast<int>(XUSER_MAX_COUNT))
 		{
@@ -278,10 +278,12 @@ public:
 
 		// Always forward requests (including zero); do not suppress a stop or refresh.
 		const DWORD result = _deviceState->backend.slots.Rumble(slot, vibration, _deviceState->backend.output);
-		if (result != ERROR_SUCCESS && (result != _lastRumbleResult || slot != _lastRumbleSlot))
-			LOG_SAFE(AixLog::Severity::error, "xinput set state error: " << result << " slot: " << slot);
+		const bool reportError = result != ERROR_SUCCESS && (result != _lastRumbleResult || slot != _lastRumbleSlot);
 		_lastRumbleSlot = slot;
 		_lastRumbleResult = result;
+		lock.unlock();
+		if (reportError)
+			LOG_SAFE(AixLog::Severity::error, "xinput set state error: " << result << " slot: " << slot);
 	}
 
 	void STDMETHODCALLTYPE SetInputSynchronizationState(bool enabled) noexcept override
@@ -582,8 +584,14 @@ public:
 			return true;
 		}
 
-		std::lock_guard<std::mutex> lock(_deviceState->backend.ioMutex);
+		std::unique_lock<std::mutex> lock(_deviceState->backend.ioMutex);
 		bool xinputSuccess = false;
+		XINPUT_STATE captured{};
+		int acquiredSlot = -1;
+		bool reportEmpty = false;
+		bool reportLost = false;
+		DWORD lostResult = ERROR_SUCCESS;
+		std::array<DWORD, XUSER_MAX_COUNT> probeErrors{};
 		ZeroMemory(state, sizeof(GameInputGamepadState));
 
 		// A fixed device never falls through to another controller on loss.
@@ -595,7 +603,9 @@ public:
 			const auto* sample = _deviceState->backend.slots.Get(slot);
 			_timestamp.store(sample->timestamp);
 			_sequence.store(sample->sequence);
-			ConvertXInputToGameInput(sample->sample, state);
+			captured = sample->sample;
+			lock.unlock();
+			ConvertXInputToGameInput(captured, state);
 			return true;
 		}
 
@@ -613,7 +623,7 @@ public:
 				const DWORD result = _deviceState->backend.slots.Poll(static_cast<int>(i), _deviceState->backend.poll, TimestampMicroseconds);
 				if (result == ERROR_SUCCESS)
 				{
-					LOG_SAFE(AixLog::Severity::info, "using xinput slot: " << i);
+					acquiredSlot = static_cast<int>(i);
 					xinputSuccess = true;
 					_deviceState->xinputSlot = static_cast<int>(i);
 					_reportedNoController = false;
@@ -621,13 +631,12 @@ public:
 					break;
 				}
 				if (result != ERROR_DEVICE_NOT_CONNECTED && !_reportedNoController)
-					LOG_SAFE(AixLog::Severity::warning, "xinput probe error: " << result << " slot: " << i);
+					probeErrors[i] = result;
 			}
 			if (!xinputSuccess)
 			{
 				_nextProbeTime = now + 100;
-				if (!_reportedNoController)
-					LOG_SAFE(AixLog::Severity::info, "no XInput controller connected");
+				reportEmpty = !_reportedNoController;
 				_reportedNoController = true;
 			}
 		}
@@ -637,7 +646,8 @@ public:
 			xinputSuccess = result == ERROR_SUCCESS;
 			if (!xinputSuccess)
 			{
-				LOG_SAFE(AixLog::Severity::info, "lost XInput slot: " << xinputSlot << " result: " << result);
+				reportLost = true;
+				lostResult = result;
 				_nextProbeTime = 0; // Try to acquire an available slot on the next request.
 			}
 		}
@@ -656,7 +666,7 @@ public:
 				++_sequence;
 			}
 
-			ConvertXInputToGameInput(slot->sample, state);
+			captured = slot->sample;
 		}
 		else
 		{
@@ -664,6 +674,20 @@ public:
 			_lastObservedSlot = -1;
 		}
 
+		// Copy the sample and update all routing/sequence state before releasing
+		// the shared I/O lock. Conversion and transition log I/O need no lock.
+		lock.unlock();
+		if (xinputSuccess)
+			ConvertXInputToGameInput(captured, state);
+		for (unsigned i = 0; i < probeErrors.size(); ++i)
+			if (probeErrors[i])
+				LOG_SAFE(AixLog::Severity::warning, "xinput probe error: " << probeErrors[i] << " slot: " << i);
+		if (acquiredSlot >= 0)
+			LOG_SAFE(AixLog::Severity::info, "using xinput slot: " << acquiredSlot);
+		if (reportEmpty)
+			LOG_SAFE(AixLog::Severity::info, "no XInput controller connected");
+		if (reportLost)
+			LOG_SAFE(AixLog::Severity::info, "lost XInput slot: " << xinputSlot << " result: " << lostResult);
 		return xinputSuccess;
 	}
 
@@ -678,6 +702,29 @@ public:
 		LOG_FUNCTION_CALL;
 		return false;
 	}
+};
+
+ // Each multi read captures at most four slots, each replacing at most two
+ // owning references (latest + journal). Declared before the I/O lock so
+ // releases/destruction occur after the lock is released, even on early return.
+struct DeferredSnapshotDrops
+{
+	std::array<GameInputReading*, 2 * XUSER_MAX_COUNT> entries{};
+	unsigned count = 0;
+	void Add(GameInputReading* sample) noexcept
+	{
+		// Defensive fallback if future callers exceed the current bound.
+		if (count < entries.size()) entries[count++] = sample;
+		else sample->DropSnapshot();
+	}
+	~DeferredSnapshotDrops()
+	{
+		for (unsigned i = 0; i < count; ++i)
+			entries[i]->DropSnapshot();
+	}
+	DeferredSnapshotDrops() = default;
+	DeferredSnapshotDrops(const DeferredSnapshotDrops&) = delete;
+	DeferredSnapshotDrops& operator=(const DeferredSnapshotDrops&) = delete;
 };
 
 struct DeviceBinding
@@ -739,7 +786,7 @@ private:
 		return nullptr;
 	}
 
-	HRESULT Capture(DeviceBinding& binding, bool automaticScan, ULONGLONG now) noexcept
+	HRESULT Capture(DeviceBinding& binding, bool automaticScan, ULONGLONG now, DeferredSnapshotDrops& retired) noexcept
 	{
 		const int slot = binding.state.fixedSlot;
 		const auto* previous = _backend.slots.Get(slot);
@@ -762,14 +809,14 @@ private:
 		if (!captured)
 			return E_OUTOFMEMORY;
 		if (binding.latest)
-			binding.latest->DropSnapshot();
+			retired.Add(binding.latest);
 		binding.latest = captured;
 		captured->RetainSnapshot(); // journal holds an independent reference
 		if (auto* evicted = _history[_historyNext])
 		{
 			auto& floor = _evictedThrough[static_cast<unsigned>(evicted->Slot())];
 			floor = (std::max)(floor, evicted->Order());
-			evicted->DropSnapshot();
+			retired.Add(evicted);
 		}
 		_history[_historyNext] = captured;
 		_historyNext = (_historyNext + 1) % HistoryCapacity;
@@ -786,6 +833,7 @@ private:
 			return GAMEINPUT_E_DEVICE_NOT_FOUND;
 		if (next && !referenceReading)
 			return E_POINTER;
+		DeferredSnapshotDrops retired;
 		std::lock_guard<std::mutex> lock(_backend.ioMutex);
 		uint64_t referenceOrder = 0;
 		if (next)
@@ -803,7 +851,7 @@ private:
 		{
 			if (filter && binding != filter)
 				continue;
-			const HRESULT hr = Capture(*binding, !filter, now);
+			const HRESULT hr = Capture(*binding, !filter, now, retired);
 			if (SUCCEEDED(hr))
 				available = true;
 			else if (filter || hr == E_OUTOFMEMORY)

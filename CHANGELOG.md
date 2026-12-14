@@ -21,6 +21,8 @@
 - Distinguish unexpected XInput errors from disconnect and preserve healthy slots in unfiltered scans. Add deterministic polling/expiry/error tests and benchmark poll counts.
 - Add native Win32 GameInput Test Center with live controller visualization, device selection, bounded rumble and API latency display; retain CLI tools.
 - Add 200,000 concurrent snapshot acquisitions and teardown stress with test-only live object counts; remove internal cache reference logging and avoid repeated atomic exchange after first log.
+- Move legacy state conversion, connection/error logging and evicted snapshot destruction outside the shared I/O mutex, preserving synchronized routing and cache updates.
+- Add mixed contention regression covering 80,000 reads, 40,000 vibration requests/stops, 20,000 status checks and lifetime bounds with four simulated controllers.
 - No asynchronous hotplug, native full input stream, aggregate-device creation or full device/GameInput COM ownership yet.
 
 

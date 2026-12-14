@@ -88,6 +88,17 @@ jobs:
           snapshot_stress_tests.exe
           if errorlevel 1 exit /b 1
 
+      - name: Stress concurrent reads, rumble and status
+        timeout-minutes: 5
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++14 /MT /O2 tests\mixed_contention_tests.cpp /Fe:mixed_contention_tests.exe /link xinput.lib
+          if errorlevel 1 exit /b 1
+          mixed_contention_tests.exe
+          if errorlevel 1 exit /b 1
+
       - name: Benchmark synthetic input API latency (optimized)
         shell: cmd
         run: |

@@ -25,7 +25,10 @@ This version starts from the 1.1.0 stable baseline. The historical 1.1.0 validat
 - [x] Implement empty-slot polling budget, no-new-sample fast path, history eviction and backend error fixes.
 - [x] Optimization/expiry/error regression tests and benchmark passed x86/x64 at 60d0168.
 - [x] Implement native graphical controller test center and test-only snapshot lifetime stress suite.
-- [ ] Validate new GUI build/demo smoke, memory stress and regression tests in CI.
+- [x] GUI build/demo smoke, memory stress, regression tests and pre-release publication passed x86/x64 at 3712825 (run 49298480606).
+- [x] Reduce shared I/O lock work; add mixed read/output/status contention tests.
+- [ ] Validate latest lock-scope changes and mixed contention in CI.
+- [ ] Final scoped non-regression audit and development release candidate.
 - [ ] Validate graphical interaction and hardware under Windows/Wine later.
 - [ ] Resolve high-priority in-scope audit findings.
 - [ ] Measure real API latency with USB/Bluetooth hardware and controlled physical input-to-display lag.
