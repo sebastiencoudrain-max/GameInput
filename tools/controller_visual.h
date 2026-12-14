@@ -108,7 +108,18 @@ inline void Small(Graphics& g,float cx,float cy,const wchar_t* label,bool presse
     Ell(g,cx-13,cy-13,26,26,C(13,16,19));
     Ell(g,cx-11,cy-12,22,22,pressed?Green():C(62,66,71));
     Ring(g,cx-11,cy-12,22,22,pressed?C(164,255,186):C(83,87,91));
-    Text(g,label,RectF(cx-12,cy-13,24,24),13,supported?(pressed?C(11,43,25):C(208,211,216)):C(117,123,131),true,true);
+    const Color glyph=supported?(pressed?C(11,43,25):C(208,211,216)):C(117,123,131);
+    Pen pen(glyph,1.35f);
+    if(label[0]==L'=') {
+        g.DrawRectangle(&pen,cx-5,cy-6,9.f,7.f);
+        g.DrawRectangle(&pen,cx-2,cy-3,9.f,7.f);
+    } else if(label[0]==L'\u2261') {
+        for(int i=-1;i<=1;++i)g.DrawLine(&pen,cx-5,cy+3.f*i,cx+5,cy+3.f*i);
+    } else {
+        g.DrawLine(&pen,cx,cy-6,cx,cy+3);
+        g.DrawLine(&pen,cx-3,cy-3,cx,cy-6);g.DrawLine(&pen,cx+3,cy-3,cx,cy-6);
+        g.DrawLine(&pen,cx-5,cy+1,cx-5,cy+5);g.DrawLine(&pen,cx+5,cy+1,cx+5,cy+5);g.DrawLine(&pen,cx-5,cy+5,cx+5,cy+5);
+    }
 }
 inline void Stick(Graphics& g,float cx,float cy,float x,float y,bool clicked)
 {
@@ -139,7 +150,11 @@ inline void Dpad(Graphics& g,float cx,float cy,const GameInputGamepadState& s)
     const Color shades[]={C(89,93,98),C(62,66,71),C(40,43,48),C(72,75,80)};
     for(int i=0;i<4;++i){
         const int a=2*i,b=a+1,prev=(a+7)%8,next=(b+1)%8;
-        PointF wedge[]={PointF(cx,cy),outer[prev],outer[a],outer[b],outer[next]};
+        // Split each bevel at its midpoint, so adjoining directions do not
+        // overwrite each other (notably visible on diagonal presses).
+        PointF first((outer[prev].X+outer[a].X)/2,(outer[prev].Y+outer[a].Y)/2);
+        PointF last((outer[b].X+outer[next].X)/2,(outer[b].Y+outer[next].Y)/2);
+        PointF wedge[]={PointF(cx,cy),first,outer[a],outer[b],last};
         SolidBrush fill(Press(s,bits[i])?Green():shades[i]);g.FillPolygon(&fill,wedge,5);
     }
     Ell(g,cx-12,cy-12,24,24,C(45,48,52));

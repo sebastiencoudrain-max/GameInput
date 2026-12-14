@@ -20,10 +20,19 @@ $raw=@(& dumpbin.exe /nologo /exports $dll.FullName 2>&1)
 if($LASTEXITCODE -ne 0){throw 'dumpbin exports failed'}
 New-Item -ItemType Directory -Force $ReportDirectory|Out-Null
 $raw|Set-Content -Encoding utf8 (Join-Path $ReportDirectory 'EXPORTS.txt')
-$names=@([regex]::Matches(($raw -join "\n"),'(?m)^\s+\d+\s+[0-9A-Fa-f]+\s+[0-9A-Fa-f]{8}\s+(\S+)')|ForEach-Object{$_.Groups[1].Value})
+$names=@([regex]::Matches(($raw -join [Environment]::NewLine),'(?m)^\s+\d+\s+[0-9A-Fa-f]+\s+[0-9A-Fa-f]{8}\s+(\S+)')|ForEach-Object{$_.Groups[1].Value})
 # The x86 build also exports its stdcall decorated name; the public undecorated
 # name is mandatory for both architectures. Reject accidental test-hook exports.
 $allowed=if($Architecture -eq 'x86'){@('GameInputCreate','_GameInputCreate@4')}else{@('GameInputCreate')}
+$rawText=$raw -join [Environment]::NewLine
+$counts=[regex]::Matches($rawText,'(?m)^\s+(\d+) number of (?:functions|names)\s*
+if($names.Count -ne $allowed.Count -or @($allowed|Where-Object{$_ -cnotin $names}).Count -ne 0 -or @($names|Where-Object{$_ -cnotin $allowed}).Count -ne 0){throw "Unexpected exports: $($names -join ', ')"}
+$header=(git hash-object gameinput.h).Trim()
+if($LASTEXITCODE -ne 0 -or $header -ne '61df6a8df861a151b71cfe77463240c98b38e155'){throw 'Legacy GameInput ABI header differs from stable 1.1.0; review required'}
+@("Architecture: $Architecture","Machine: $machine","Exports: $($names -join ', ')","ABI header SHA: $header",'Result: PASS')|Set-Content -Encoding ascii (Join-Path $ReportDirectory 'ABI.txt')
+Get-Content (Join-Path $ReportDirectory 'ABI.txt')
+)
+if($counts.Count -ne 2 -or @($counts|Where-Object{[int]$_.Groups[1].Value -ne $names.Count}).Count -ne 0){throw 'Export count mismatch (anonymous export or unreadable table)'}
 if('GameInputCreate' -cnotin $names -or @($names|Where-Object{$_ -cnotin $allowed}).Count -ne 0){throw "Unexpected exports: $($names -join ', ')"}
 $header=(git hash-object gameinput.h).Trim()
 if($LASTEXITCODE -ne 0 -or $header -ne '61df6a8df861a151b71cfe77463240c98b38e155'){throw 'Legacy GameInput ABI header differs from stable 1.1.0; review required'}

@@ -29,3 +29,5 @@ Same benchmark scenarios, separate hosted machines (not paired or physical measu
 
 The active path remains sub-microsecond in this synthetic sample; the small differences do not establish statistically significant regressions or gains. Empty-port polling remains 20,128 active calls and one per empty slot (deterministic regression checked). No claim of physical input lag. Check the actual release notes and CI results before naming an RC1; no stable promotion is part of this review. A04 physical identity, full COM, hotplug and more complete GameInput semantics remain separate milestones.
 
+
+First graphical build 765cb58 compiled and rendered the controller panel in CI; the x86 export report showed the expected two names. The new PowerShell parser initially failed because it joined dumpbin lines with a literal backslash-n; corrected to real newlines, and added a count check against the actual function/name counts (also rejects anonymous exports). This is a tooling fix; no DLL engine changes.
