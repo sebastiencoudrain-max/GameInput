@@ -1,0 +1,40 @@
+name: Direct HID research probe
+
+on:
+  push:
+    branches: [gameinput2hid]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86, x64]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and run metadata-only HID probe
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++14 /MT /W4 tools\hid_probe.cpp /Fe:hid_probe.exe /link setupapi.lib hid.lib
+          if errorlevel 1 exit /b 1
+          hid_probe.exe > hid-probe.txt 2>&1
+          if errorlevel 1 exit /b 1
+          type hid-probe.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: research-hid-probe-${{ matrix.arch }}
+          path: |
+            hid_probe.exe
+            hid-probe.txt
+            HID_RESEARCH.md
+            LICENSE
+          if-no-files-found: error

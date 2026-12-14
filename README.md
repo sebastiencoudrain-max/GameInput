@@ -1,4 +1,7 @@
-# gameinput2xinput
+# gameinput2xinput — direct HID research branch
+
+**Research only. The production DLL still uses XInput; this branch adds a standalone, non-writing diagnostic tool.**
+
 This library partially reimplements gameinput using xinput.
 
 # Installation with wine
@@ -80,3 +83,7 @@ Project license: [GPL-3.0](LICENSE). Third-party licenses and provenance: [THIRD
 See [VALIDATION.md](VALIDATION.md) for the automated and manual acceptance tests. The 1.1.0 feature scope is frozen; only confirmed defects and validation improvements belong on dev until the physical game tests pass. The conversion code is now shared with tests without changing the existing mapping. CI tests all 65,536 XInput button masks and 256 values for each trigger and runs the DLL smoke test with logging enabled and disabled.
 
 Classic rumble retains the existing two-channel mix (low + left trigger, high + right trigger). Polling and rumble dispatch share a slot-selection lock to avoid changing the XInput slot during output. Zero and null requests are forwarded as stops when a slot is available. Independent trigger motors are outside the 1.1.0 scope.
+
+## HID research
+
+See [HID_RESEARCH.md](HID_RESEARCH.md). The separate `hid_probe.exe` tool inventories gamepad HID interfaces and report lengths without sending any output reports. Its dependencies are not linked into gameinput.dll.
