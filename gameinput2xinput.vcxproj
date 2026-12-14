@@ -147,6 +147,7 @@
     <ClInclude Include="pch.h" />
     <ClInclude Include="input_math.h" />
     <ClInclude Include="gamepad_conversion.h" />
+    <ClInclude Include="steam_rumble.h" />
   </ItemGroup>
   <ItemGroup>
     <ClCompile Include="dllmain.cpp" />

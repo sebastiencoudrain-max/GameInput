@@ -72,3 +72,7 @@ Microsoft components remain subject to their own terms, including applicable Vis
 ## Scope
 
 SDL2 and SDL3 are not included in the 1.1.0 XInput build. Any future SDL3 dependency and its notices belong to the separate `gameinput2sdl3` branch.
+
+## Experimental Steam Input adapter (gameinput2steaminput branch)
+
+Inspired by Monkatraz's proposal: https://github.com/andrew-ld/gameinput2xinput/pull/6 . The adapter uses separately declared public flat API signatures, not bundled Steamworks SDK source or DLLs. Steam and Steam Input remain governed by Valve's applicable terms. Public API documentation: https://partner.steamgames.com/doc/api/ISteamInput .

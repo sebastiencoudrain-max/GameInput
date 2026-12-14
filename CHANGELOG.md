@@ -1,5 +1,12 @@
 # Changelog
 
+## Experimental Steam Input branch (unreleased)
+
+- Add opt-in four-channel rumble using already-loaded SteamInput006 flat API exports; preserve classic XInput fallback and game-owned Steam lifecycle.
+- Test routing with mock functions and missing-module fallback; label all binary artifacts experimental.
+- Physical trigger effects are not yet validated.
+
+
 ## 1.1.0 (unreleased)
 
 - Fix NOMINMAX placement with precompiled headers.

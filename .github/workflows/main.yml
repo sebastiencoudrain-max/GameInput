@@ -1,10 +1,10 @@
-name: Build and test DLL
+name: Experimental Steam Input build
 
 on:
   push:
-    branches: [master, dev]
+    branches: [gameinput2steaminput]
   pull_request:
-    branches: [master, dev]
+    branches: [gameinput2steaminput]
   workflow_dispatch:
 
 permissions:
@@ -58,6 +58,16 @@ jobs:
           gamepad_conversion_tests.exe
           if errorlevel 1 exit /b 1
 
+      - name: Test experimental Steam rumble routing
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++14 tests\steam_rumble_tests.cpp /Fe:steam_rumble_tests.exe
+          if errorlevel 1 exit /b 1
+          steam_rumble_tests.exe
+          if errorlevel 1 exit /b 1
+
       - name: Load DLL and exercise GameInput ABI
         shell: cmd
         run: |
@@ -65,6 +75,7 @@ jobs:
           if errorlevel 1 exit /b 1
           cl /nologo /EHsc /std:c++14 tests\dll_smoke_tests.cpp /Fe:dll_smoke_tests.exe
           if errorlevel 1 exit /b 1
+          set GAMEINPUT2XINPUT_STEAM_RUMBLE=1
           if exist gameinput.log del gameinput.log
           dll_smoke_tests.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll"
           if errorlevel 1 exit /b 1
@@ -105,6 +116,6 @@ jobs:
       - name: Upload DLL
         uses: actions/upload-artifact@v4
         with:
-          name: gameinput-${{ matrix.arch }}
+          name: experimental-steaminput-${{ matrix.arch }}
           path: package/
           if-no-files-found: error

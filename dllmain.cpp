@@ -10,6 +10,7 @@
 #include <utility>
 #include "input_math.h"
 #include "gamepad_conversion.h"
+#include "steam_rumble.h"
 
 // Initialize logging on first API use, not under the Windows loader lock.
 // The setting is read once per process; 0 disables all logging.
@@ -232,6 +233,16 @@ public:
 		if (slot < 0 || slot >= static_cast<int>(XUSER_MAX_COUNT))
 		{
 			_lastRumbleSlot = -1;
+			_lastRumbleResult = ERROR_SUCCESS;
+			return;
+		}
+
+		// Opt-in experimental path. The game must already own an initialized SteamInput006.
+		if (steam_rumble::TryRumble(slot, params ? params->lowFrequency : 0.0f,
+			params ? params->highFrequency : 0.0f, params ? params->leftTrigger : 0.0f,
+			params ? params->rightTrigger : 0.0f))
+		{
+			_lastRumbleSlot = slot;
 			_lastRumbleResult = ERROR_SUCCESS;
 			return;
 		}

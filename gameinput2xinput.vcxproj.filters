@@ -15,6 +15,9 @@
     </Filter>
   </ItemGroup>
   <ItemGroup>
+    <ClInclude Include="steam_rumble.h">
+      <Filter>Header Files</Filter>
+    </ClInclude>
     <ClInclude Include="gamepad_conversion.h">
       <Filter>Header Files</Filter>
     </ClInclude>

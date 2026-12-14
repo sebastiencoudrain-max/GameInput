@@ -1,4 +1,6 @@
-# gameinput2xinput
+# gameinput2xinput — experimental Steam Input branch
+
+**Experimental branch, not the stable 1.1.0 distribution.**
 This library partially reimplements gameinput using xinput.
 
 # Installation with wine
@@ -80,3 +82,9 @@ Project license: [GPL-3.0](LICENSE). Third-party licenses and provenance: [THIRD
 See [VALIDATION.md](VALIDATION.md) for the automated and manual acceptance tests. The 1.1.0 feature scope is frozen; only confirmed defects and validation improvements belong on dev until the physical game tests pass. The conversion code is now shared with tests without changing the existing mapping. CI tests all 65,536 XInput button masks and 256 values for each trigger and runs the DLL smoke test with logging enabled and disabled.
 
 Classic rumble retains the existing two-channel mix (low + left trigger, high + right trigger). Polling and rumble dispatch share a slot-selection lock to avoid changing the XInput slot during output. Zero and null requests are forwarded as stops when a slot is available. Independent trigger motors are outside the 1.1.0 scope.
+
+## Experimental four-channel rumble / Vibrations Steam Input
+
+Enable with `GAMEINPUT2XINPUT_STEAM_RUMBLE=1` before starting the game. Default is off. The adapter references the game's existing steam_api64.dll (x64) or steam_api.dll (x86), checks the public SteamInput006 flat exports, and uses TriggerVibrationExtended for Xbox One-type Steam Input handles. All four intensity channels are individually bounded and rounded. If the module, exports, interface, mapping or compatible type are unavailable, classic XInput is used. It neither loads Steam nor calls Init/Shutdown; the game must have initialized the interface. No Steamworks DLL or header bundle is shipped. Other controllers (including DualSense) retain classic rumble. A successful void Steam API call does not confirm physical vibration. Runtime behavior, ownership, possible backend transitions and reentrancy require testing with real games and controllers.
+
+This is inspired by https://github.com/andrew-ld/gameinput2xinput/pull/6 but deliberately uses the public flat API and leaves Steam ownership to the game. Do not merge this experimental branch into dev without physical validation.
