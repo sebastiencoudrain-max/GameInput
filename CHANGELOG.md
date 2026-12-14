@@ -2,6 +2,10 @@
 
 ## 1.3.0-dev (unreleased)
 
+- Add local INI settings, bounded rotating logs and explicit severity/console controls per game installation.
+- Expand Test Center with configuration/provenance, performance, logs, static compatibility diagnostics and seven-page navigation. Add shared dark styling, optional severity colors and resizable scrollable main viewport.
+- Pre-RC hardening: isolate log records and remove persistent per-thread logger buffers; add concurrent log stress and actual DLL configuration/unload tests. See docs/AUDIT_1.3.0.md; exact-revision CI pending.
+
 - Open the hotplug/reconnect development cycle from published 1.2.0-RC1.
 - Track confirmed logical slot presence independently of readable input; suppress duplicate connection events and preserve presence across unexpected XInput failures. Add deterministic transition order, connection generation and 10,000-cycle regression tests. No callback delivery yet.
 - Add bounded multi-mode device callback subscriptions (64), unique tokens, gated initial enumeration, StopCallback and timeout-aware UnregisterCallback. Test self-cancellation, reentrant status calls, exhaustion, timeout and 50,000 lifecycle cycles. Legacy mode unchanged; dynamic notification delivery deferred.
