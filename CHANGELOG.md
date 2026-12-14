@@ -1,0 +1,40 @@
+# Changelog
+
+## 1.1.0 — 2026-12-14 (stable release)
+
+- Fix NOMINMAX placement with precompiled headers.
+- Normalize signed XInput thumbstick axes to the exact [-1, 1] range.
+- Report QPC timestamps in microseconds and track changes including first sample, reconnect and packet wraparound.
+- Compare reading sequence numbers instead of raw timestamps when looking for new gamepad readings.
+- Move logging initialization out of DllMain, guard one-time logging and allow disabling logging via GAMEINPUT2XINPUT_LOG=0.
+- Bound and round rumble values, including malformed floating-point inputs; continue mapping trigger effects onto two XInput motors.
+- Add basic synchronization for polling and reading sequence tracking; this does not implement full COM ownership, immutable reading snapshots or hotplug callbacks.
+- Embed file and product version metadata and add input math tests.
+- Document Batocera usage and the reported RENNSPORT result with upstream 1.0.3.
+
+- Correct x86 COM calling conventions and export the undecorated GameInputCreate symbol.
+- Limit scans of empty XInput slots to one every 100 ms while disconnected; keep immediate polling for an active controller.
+- Reduce repeated rumble errors and report controller loss/reacquisition.
+- Initialize unsupported output pointers, return unknown battery status rather than uninitialized data, and validate reading/callback pointers.
+- Return the virtual device from GetDevice and initialize one-shot enumeration callback tokens.
+- Add a hardware-independent DLL load and GameInput ABI smoke test to both CI architectures.
+
+- Clear remaining documented output values on unsupported callback, raw-report and raw-I/O calls without implementing new functionality.
+- Extend automated tests for unsupported API calls and numeric edge cases.
+- Validate the exact DLL file version in CI and write a portable SHA-256 checksum file.
+- Separate SDL3 experimentation from conservative XInput maintenance; clarify Batocera DLL override instructions.
+
+- Configure /MT for Release x86 and x64 to eliminate dynamic MSVC CRT imports; retain the previous /MD revision as a comparison reference.
+- Audit direct and delay-loaded PE imports with DUMPBIN and reject unexpected dependencies; attach reports to CI artifacts.
+- Include third-party notices, the complete AixLog MIT license, and the matching source revision in build packages; document outstanding Microsoft redistribution checks.
+
+- Move the existing button/axis conversion unchanged into a shared header and test all 65,536 button masks and all trigger values.
+- Exercise DLL loading and unloading with logging enabled and disabled.
+- Record the static build's successful two-import audit and the maintainer's redistribution confirmation.
+- Freeze the 1.1.0 feature scope and add a release-candidate validation checklist.
+
+- Synchronize classic XInput rumble with controller-slot selection; preserve two-motor mixing and explicit stop requests.
+- Add channel-isolation, saturation and stop tests, including no-controller smoke calls.
+- Isolate optional Steam Input rumble and direct HID research into separate branches.
+
+The maintainer accepted 1.1.0 for stable release on 14 December 2026. The x86/x64 automated suite passed. Controlled physical game and controller tests will be documented progressively in docs/COMPATIBILITY.md. No new GameInput ABI or multiplayer support is claimed.

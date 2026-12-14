@@ -1,23 +1,153 @@
-name: Build DLL
+name: Build and test DLL
 
-on: [push, workflow_dispatch]
+on:
+  push:
+    branches: [master, dev]
+  pull_request:
+    branches: [master, dev]
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   build:
-    runs-on: windows-latest
-
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            platform: x64
+          - arch: x86
+            platform: Win32
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
-    - name: Setup MSBuild
-      uses: microsoft/setup-msbuild@v2
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+        with:
+          vs-version: '[17.0,18.0)'
 
-    - name: Build the Solution
-      run: msbuild gameinput2xinput.sln /p:Configuration=Release /p:Platform=x64
+      - name: Build DLL
+        shell: pwsh
+        run: |
+          msbuild gameinput2xinput.vcxproj /m /p:Configuration=Release /p:Platform=${{ matrix.platform }} "/p:OutDir=$env:GITHUB_WORKSPACE/artifacts/"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-    - name: Upload the DLL
-      uses: actions/upload-artifact@v4
-      with:
-        name: gameinput-dll
-        path: x64/Release/gameinput2xinput.dll
+      - name: Compile and run input math tests
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++14 /W4 tests\input_math_tests.cpp /Fe:input_math_tests.exe
+          if errorlevel 1 exit /b 1
+          input_math_tests.exe
+          if errorlevel 1 exit /b 1
+
+      - name: Test all gamepad button masks and triggers
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++14 tests\gamepad_conversion_tests.cpp /Fe:gamepad_conversion_tests.exe
+          if errorlevel 1 exit /b 1
+          gamepad_conversion_tests.exe
+          if errorlevel 1 exit /b 1
+
+      - name: Load DLL and exercise GameInput ABI
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++14 tests\dll_smoke_tests.cpp /Fe:dll_smoke_tests.exe
+          if errorlevel 1 exit /b 1
+          if exist gameinput.log del gameinput.log
+          dll_smoke_tests.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll"
+          if errorlevel 1 exit /b 1
+          if exist gameinput.log exit /b 1
+          dll_smoke_tests.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --logging
+          if errorlevel 1 exit /b 1
+
+      - name: Audit direct and delay-loaded DLL imports
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          pwsh -NoProfile -File scripts\audit-dependencies.ps1 -DllPath artifacts\gameinput2xinput.dll -ReportDirectory dependency-audit
+          if errorlevel 1 exit /b 1
+
+      - name: Upload import audit diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit-${{ matrix.arch }}
+          path: dependency-audit/
+          if-no-files-found: ignore
+
+      - name: Check DLL and prepare artifact
+        shell: pwsh
+        run: |
+          $dll = Get-Item artifacts/gameinput2xinput.dll -ErrorAction Stop
+          Write-Host "File version: $($dll.VersionInfo.FileVersion)"
+          if ($dll.VersionInfo.FileMajorPart -ne 1 -or $dll.VersionInfo.FileMinorPart -ne 1 -or $dll.VersionInfo.FileBuildPart -ne 0 -or $dll.VersionInfo.FilePrivatePart -ne 0) { throw "Expected file version 1.1.0.0" }
+          New-Item -ItemType Directory -Path package -Force | Out-Null
+          Copy-Item $dll.FullName package/gameinput.dll
+          Copy-Item LICENSE,README.md,CHANGELOG.md,THIRD_PARTY_NOTICES.md,VALIDATION.md package/
+          Copy-Item docs -Recurse -Destination package/docs
+          Copy-Item dependency-audit/DEPENDENCIES.txt,dependency-audit/IMPORTS.txt package/
+          @("Source commit: $env:GITHUB_SHA", "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/tree/$env:GITHUB_SHA", "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/archive/$env:GITHUB_SHA.zip") | Set-Content -Encoding ascii package/SOURCE.txt
+          $hash = (Get-FileHash package/gameinput.dll -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  gameinput.dll" | Set-Content -Encoding ascii package/SHA256.txt
+
+      - name: Upload DLL
+        uses: actions/upload-artifact@v4
+        with:
+          name: gameinput-${{ matrix.arch }}
+          path: package/
+          if-no-files-found: error
+
+  publish-110:
+    name: Publish stable 1.1.0 once
+    needs: build
+    if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: release-1.1.0
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: gameinput-x64
+          path: release-x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: gameinput-x86
+          path: release-x86
+      - name: Publish the tested commit and complete packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if gh release view v1.1.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "v1.1.0 already exists; leaving the release unchanged."
+            exit 0
+          fi
+          # Never attach binaries to an existing tag that points at another commit.
+          if git ls-remote --exit-code origin refs/tags/v1.1.0 >/dev/null 2>&1; then
+            echo "Existing tag v1.1.0 requires manual review."
+            exit 1
+          fi
+          (cd release-x64 && sha256sum -c SHA256.txt && zip -qr ../gameinput-1.1.0-x64.zip .)
+          (cd release-x86 && sha256sum -c SHA256.txt && zip -qr ../gameinput-1.1.0-x86.zip .)
+          git archive --format=zip --prefix=gameinput2xinput-1.1.0/ -o gameinput-1.1.0-source.zip "$GITHUB_SHA"
+          gh release create v1.1.0 gameinput-1.1.0-x64.zip gameinput-1.1.0-x86.zip gameinput-1.1.0-source.zip --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "GameInput2XInput 1.1.0" --notes-file RELEASE_NOTES.md --latest

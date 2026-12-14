@@ -2,13 +2,13 @@
 
 ## Pick the correct variant
 
-Use the [branch overview](../README.md) and its artifact links. Upstream 1.0.4 is the historical XInput reference. The 1.1.0 dev candidate exposes one virtual gamepad with classic two-motor rumble and static MSVC Release runtime. Steam Input is an optional experimental four-channel adapter. HID is a standalone metadata probe, not a driver. The SDL3 branch is reserved for research: no SDL3 backend exists yet.
+Use the [branch overview](../README.md) and its artifact links. Upstream 1.0.4 (original branch) is the historical XInput reference. The maintainer-approved 1.1.0 stable release on master exposes one virtual gamepad with classic two-motor rumble and static MSVC Release runtime. Steam Input is an optional experimental four-channel adapter. HID is a standalone metadata probe, not a driver. The SDL3 branch is reserved for research: no SDL3 backend exists yet.
 
-The upstream 1.0.3 DLL was reported working in RENNSPORT on Batocera 44; upstream also lists Stalker 2 and Kingdom Come: Deliverance II. Do not treat those reports as validation of 1.1.0 or any experimental branch. See [COMPATIBILITY.md](COMPATIBILITY.md).
+The upstream 1.0.3 DLL was reported working in RENNSPORT on Batocera 44; upstream also lists Stalker 2 and Kingdom Come: Deliverance II. Do not treat those reports as validation of 1.1.0 or any experimental branch. Controlled tests will be documented individually; dev now prepares 1.2.0. See [COMPATIBILITY.md](COMPATIBILITY.md).
 
 ## Download, verify and install
 
-Open a successful Actions run for the desired branch and download its artifact: gameinput-x86/x64 (dev), experimental-steaminput-x86/x64 (Steam Input), research-hid-probe-x86/x64 (HID). Sign in if needed; expired artifacts may need rebuilding. Match the architecture of the actual game executable, not Windows itself. On Linux, `file game.exe` reports PE32 (x86) or PE32+ x86-64 (x64). Windows developers can use `dumpbin /headers game.exe`.
+Open a successful Actions run for the desired branch and download its artifact: gameinput-x86/x64 (master CI; prefer the stable Release archives), experimental-steaminput-x86/x64 (Steam Input), research-hid-probe-x86/x64 (HID). Sign in if needed; expired artifacts may need rebuilding. Match the architecture of the actual game executable, not Windows itself. On Linux, `file game.exe` reports PE32 (x86) or PE32+ x86-64 (x64). Windows developers can use `dumpbin /headers game.exe`.
 
 Extract the archive. For packages with a checksum, run `sha256sum -c SHA256.txt` in the extracted folder on Linux, or compare `Get-FileHash .\gameinput.dll -Algorithm SHA256` with SHA256.txt in PowerShell. SOURCE.txt identifies the source commit. Preserve original notices, import reports and archive.
 
@@ -80,8 +80,8 @@ Visual Studio 2022 Desktop development with C++, v143 and Windows SDK. Clone the
 ```bat
 git clone https://github.com/sebastiencoudrain-max/gameinput2xinput.git
 cd gameinput2xinput
-git switch dev
+git switch master
 msbuild gameinput2xinput.vcxproj /m /p:Configuration=Release /p:Platform=x64
 ```
 
-Use Platform=Win32 for x86. Check MSBuild output for the DLL location. Recent 1.1.0 Release uses /MT; original master and the SDL3 starting branch retain older settings. Do not distribute Debug builds. On branches with audit-dependencies.ps1, run it with DllPath and ReportDirectory from a prompt with dumpbin. The HID probe is a separate executable. CI verifies builds, mathematical/ABI tests and imports where configured, not actual game compatibility.
+Use Platform=Win32 for x86. Check MSBuild output for the DLL location. Recent 1.1.0 Release uses /MT; original and the SDL3 starting branch retain older settings. Do not distribute Debug builds. On branches with audit-dependencies.ps1, run it with DllPath and ReportDirectory from a prompt with dumpbin. The HID probe is a separate executable. CI verifies builds, mathematical/ABI tests and imports where configured, not actual game compatibility.

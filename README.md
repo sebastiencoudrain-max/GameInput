@@ -1,6 +1,6 @@
-# Upstream 1.0.4 — stable reference / référence stable
+# GameInput2XInput 1.1.0 — stable release / version stable
 
-This branch retains the original upstream 1.0.4 code. Only documentation is being updated; the newer 1.1.0 DLL has not been merged.
+Version 1.1.0 was accepted for stable release by the maintainer on 14 December 2026. Its runtime code passed x86/x64 CI. Controlled physical game/controller testing continues after release; compatibility entries are confirmed individually, not assumed. See [VALIDATION.md](VALIDATION.md), [CHANGELOG.md](CHANGELOG.md), [ROADMAP.md](ROADMAP.md), [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 [English user guide](docs/USER_GUIDE.md) · [Guide utilisateur français](docs/GUIDE_UTILISATEUR.md) · [Compatibility and reporting / Compatibilité et rapports](docs/COMPATIBILITY.md)
 
@@ -10,8 +10,9 @@ GameInput2XInput is a partial Windows GameInput compatibility library backed by 
 
 | Branch | Status and purpose / Statut et objectif | Artifact / Archive |
 |---|---|---|
-| [master](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/master) | Upstream 1.0.4 reference; no 1.1.0 merge / Référence amont | [Upstream 1.0.4](https://github.com/andrew-ld/gameinput2xinput/releases/tag/1.0.4) |
-| [dev](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/dev) | 1.1.0 candidate, classic two-motor XInput; CI green, physical validation pending / Vibrations classiques, recette physique restante | [x86 and x64](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49281197029) |
+| [master](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/master) | Stable 1.1.0, classic XInput / Version stable 1.1.0 | [Releases](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases) · [Verified 1.1.0 build](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49282925923) |
+| [original](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/original) | Archived previous master (upstream 1.0.4 code) / Référence historique | [Upstream 1.0.4](https://github.com/andrew-ld/gameinput2xinput/releases/tag/1.0.4) |
+| [dev](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/dev) | Next development version: 1.2.0 / Prochaine version de développement | [Actions](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions) |
 | [gameinput2steaminput](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/gameinput2steaminput) | Opt-in four-channel rumble via an initialized Steam Input interface; experimental / Vibrations avancées facultatives | [Experimental x86 and x64](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49281629388) |
 | [gameinput2hid](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/gameinput2hid) | Metadata-only standalone HID probe, not a vibration driver / Diagnostic HID sans écriture | [HID probe x86 and x64](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49281564151) |
 | [gameinput2sdl3](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/gameinput2sdl3) | Reserved research branch; SDL3 backend not implemented / Backend SDL3 non implémenté | None / Aucun binaire SDL3 |

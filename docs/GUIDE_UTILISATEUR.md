@@ -2,8 +2,8 @@
 
 ## 1. Choisir la version
 
-- **master / amont 1.0.4** : référence historique XInput, principalement pour le retour arrière. La 1.0.3 amont a été signalée fonctionnelle sur RENNSPORT avec Batocera 44. La 1.0.4 amont inclut les corrections de vibration KCD2.
-- **dev / 1.1.0 candidate** : version à tester en priorité hors Steam. Une manette virtuelle, boutons, axes, deux moteurs de vibration. Runtime C++ statique en Release x86/x64 ; seuls KERNEL32.dll et XINPUT1_4.dll sont importés directement ou en différé dans la build vérifiée. Le jeu peut avoir d'autres dépendances. Les essais physiques de cette version restent à faire.
+- **original / amont 1.0.4** : référence historique XInput, principalement pour le retour arrière. La 1.0.3 amont a été signalée fonctionnelle sur RENNSPORT avec Batocera 44. La 1.0.4 amont inclut les corrections de vibration KCD2.
+- **master / 1.1.0 stable** : version de référence à utiliser en priorité hors Steam. Une manette virtuelle, boutons, axes, deux moteurs de vibration. Runtime C++ statique en Release x86/x64 ; seuls KERNEL32.dll et XINPUT1_4.dll sont importés directement ou en différé dans la build vérifiée. Le jeu peut avoir d'autres dépendances. Version acceptée par le mainteneur ; les essais physiques contrôlés seront ajoutés progressivement à la matrice de compatibilité. **dev** prépare la 1.2.0 et ne constitue pas une version stable.
 - **gameinput2steaminput** : version expérimentale XInput avec option de vibration Steam Input à quatre canaux. N'ajoute ni support multimanette ni gâchettes adaptatives DualSense.
 - **gameinput2hid** : outil de diagnostic HID autonome. Ne pas le copier à la place de gameinput.dll ; il n'envoie aucune vibration.
 - **gameinput2sdl3** : branche réservée au futur backend SDL3. Aucun backend SDL3 utilisable à ce stade.
@@ -12,7 +12,7 @@ Voir [le tableau des branches](../README.md) pour les archives. Ne pas combiner 
 
 ## 2. Téléchargement et vérification
 
-Depuis GitHub Actions, ouvrir une exécution réussie de la bonne branche puis Artifacts. Pour dev : gameinput-x64 ou gameinput-x86. Pour Steam Input : experimental-steaminput-x64 ou experimental-steaminput-x86. Pour HID : research-hid-probe-x64 ou research-hid-probe-x86. Les archives peuvent expirer. En cas d'expiration, reconstruire le commit souhaité ou relancer une build autorisée.
+Depuis GitHub Actions, ouvrir une exécution réussie de la bonne branche puis Artifacts. Pour master 1.1.0 : préférer les archives de la page Releases ; les archives CI gameinput-x64 ou gameinput-x86 restent disponibles. Les builds dev concernent désormais la prochaine version. Pour Steam Input : experimental-steaminput-x64 ou experimental-steaminput-x86. Pour HID : research-hid-probe-x64 ou research-hid-probe-x86. Les archives peuvent expirer. En cas d'expiration, reconstruire le commit souhaité ou relancer une build autorisée.
 
 Sous Linux/Batocera, depuis le répertoire extrait d'une archive contenant SHA256.txt :
 
@@ -112,12 +112,12 @@ Quitter le jeu, retirer uniquement la DLL installée pour le test et remettre la
 
 ## 9. Compiler depuis les sources
 
-Visual Studio 2022 avec Développement Desktop en C++, MSVC v143 et Windows SDK. Cloner le dépôt, sélectionner la branche, ouvrir gameinput2xinput.sln, choisir Release x64 ou x86, générer. Pour les branches basées sur 1.1.0 récente, Release est /MT ; la référence master et le point de départ SDL3 utilisent les réglages historiques. L'outil HID est séparé du projet DLL.
+Visual Studio 2022 avec Développement Desktop en C++, MSVC v143 et Windows SDK. Cloner le dépôt, sélectionner la branche, ouvrir gameinput2xinput.sln, choisir Release x64 ou x86, générer. Pour les branches basées sur 1.1.0 récente, Release est /MT ; la référence original et le point de départ SDL3 utilisent les réglages historiques. L'outil HID est séparé du projet DLL.
 
 ```bat
 git clone https://github.com/sebastiencoudrain-max/gameinput2xinput.git
 cd gameinput2xinput
-git switch dev
+git switch master
 msbuild gameinput2xinput.vcxproj /m /p:Configuration=Release /p:Platform=x64
 ```
 

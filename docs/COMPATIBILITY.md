@@ -6,12 +6,20 @@
 |---|---|---|
 | Upstream 1.0.3 | Maintainer report: RENNSPORT controller works on Batocera 44 | Other hardware, trigger vibration |
 | Upstream 1.0.4 | Upstream README lists Stalker 2 and Kingdom Come: Deliverance II; [KCD2 rumble fix](https://github.com/andrew-ld/gameinput2xinput/releases/tag/1.0.4) | This fork's candidate on these games |
-| dev 378a347 | [CI x86/x64 success](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49281197029): build, input tests, ABI smoke tests, import audit | Physical inputs, rumble, game launch, Bluetooth reconnect |
+| 1.1.0 stable (runtime baseline 378a347) | [CI x86/x64 success](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49281197029): build, input tests, ABI smoke tests, import audit | Physical inputs, rumble, game launch, Bluetooth reconnect |
 | Steam Input 53ab093 | [CI x86/x64 success](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49281629388): mocked four-channel routing and missing-module fallback, build, smoke tests and audit | Actual Steam Input, physical trigger effects, backend changes |
 | HID 36aede7 | [CI x86/x64 success](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49281564151): standalone probe builds and runs | Physical HID accessibility, report writes and trigger rumble |
 | SDL3 | Reserved XInput-based research branch | SDL3 backend, multigamepad, all physical behavior |
 
 CI evidence belongs to the exact listed commits; documentation commits do not change runtime code. No guarantee for newer GameInput ABI versions, every game, anti-cheat or every Wine runner. Test offline or in permitted environments; do not use DLL replacement to bypass integrity/anti-cheat controls.
+
+## Controlled compatibility register / Registre des essais contrôlés
+
+Release status: 1.1.0 accepted by the maintainer on 14 December 2026. This status is distinct from individual hardware/game validation. No physical 1.1.0 test result has yet been reported for this register. Add rows only after a controlled result is supplied, and retain failed/partial results as well as successful ones.
+
+| Date | DLL version / commit | Game and version | Controller model | USB/Bluetooth | OS and runner | Input | Rumble | Reconnect | Result |
+|---|---|---|---|---|---|---|---|---|---|
+| — | 1.1.0 | — | — | — | — | — | — | — | Awaiting controlled results / En attente |
 
 ## Report template / Modèle de rapport
 
