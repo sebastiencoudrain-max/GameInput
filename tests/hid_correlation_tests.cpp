@@ -1,4 +1,5 @@
 #include "../tools/hid_correlation.h"
+#include "../tools/hid_detailed_correlation.h"
 #include <cassert>
 #include <cstdio>
 using namespace correlation;
@@ -43,6 +44,33 @@ int main(){
     QuietGate gate; assert(!gate.Due(10000));
     gate.Change(100);assert(!gate.Due(849));gate.Change(500);
     assert(!gate.Due(1249)&&gate.Due(1250));gate.Clear();assert(!gate.Due(2000));
+    // Learn an arbitrary usage from transitions, including a held unrelated button.
+    StateChanges sx{{900,{16}}},sh{{900,{9}}};
+    for(unsigned i=0;i<10;++i){
+        sx.push_back({1000+i*350,i%2==0?ButtonState{16,4096}:ButtonState{16}});
+        sh.push_back({1020+i*350,i%2==0?ButtonState{7,9}:ButtonState{9}});
+    }
+    Channels cx,ch;assert(BuildChannels(sx,cx)&&BuildChannels(sh,ch));
+    auto bp=ButtonPairs(cx,ch);
+    assert(bp.size()==1&&bp[0].unique&&bp[0].x==4096&&bp[0].h==7);
+    auto dp=DetailedPairs({{}},{{}},{cx},{ch});
+    assert(dp.size()==1&&dp[0].unique&&dp[0].UniqueButtons()==1&&!dp[0].aggregate.qualifies);
+    dp=DetailedPairs({{},{}},{{}},{cx,cx},{ch});
+    assert(dp.size()==2&&!dp[0].unique&&!dp[1].unique);
+    Channels chord=ch;chord.push_back({8,ch[0].edges});
+    bp=ButtonPairs(cx,chord);assert(bp.size()==2&&!bp[0].unique&&!bp[1].unique);
+    dp=DetailedPairs({{}},{{}},{cx},{chord});assert(dp.size()==1&&!dp[0].unique);
+    assert(HidActivity({},0,10,false)==Activity::HidOnly);
+    assert(HidActivity({},0,10,true)==Activity::Unmatched);
+    assert(HidActivity({},0,0,false)==Activity::Idle);
+    AdaptiveGate ag;ag.Change(100);assert(!ag.Due(849)&&ag.Due(850));
+    ag.Change(200);assert(ag.Delay()==1000&&!ag.Due(1199)&&ag.Due(1200));
+    for(unsigned i=0;i<20;++i)ag.Change(300);
+    assert(ag.Delay()==3000);ag.ConfirmLater(3300);assert(!ag.Due(3799)&&ag.Due(3800));ag.Clear();
+    assert(!ag.pending&&ag.Delay()==750);
+    std::vector<Observation> history;for(unsigned i=0;i<40;++i)Remember(history,{i,0,L"path",L"",90,1});
+    assert(history.size()==32&&history.front().epoch==8&&history.back().epoch==39);
+    std::puts("Individual buttons, chord ambiguity, HID-only activity, adaptive settle and bounded history passed.");
     std::puts("All-slot mutual uniqueness, held idle source, revision and topology debounce passed.");
     std::puts("Correlation: timing, polarity, missing baseline, ambiguity, idle, bounds and model hints passed.");
 }
