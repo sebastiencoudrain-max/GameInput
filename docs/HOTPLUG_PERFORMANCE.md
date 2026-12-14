@@ -35,8 +35,30 @@ This does not load a chosen DLL, measure a game's frame latency, or certify USB/
 
 ## Conservative runtime optimization
 
-Skip callback dispatch in legacy mode (no fixed devices can subscribe), and skip enqueueing confirmed transitions when no live subscriber exists. The topology bank still observes all polls; registration obtains a synchronized baseline. No change to active-read polling, queue limits, monitor interval, output routing or physical identity. Performance of the new revision and its full CI are pending. Review measured reports before any further optimization.
+Skip callback dispatch in legacy mode (no fixed devices can subscribe), and skip enqueueing confirmed transitions when no live subscriber exists. The topology bank still observes all polls; registration obtains a synchronized baseline. No change to active-read polling, queue limits, monitor interval, output routing or physical identity. Performance and CI results are reviewed below. Review measured reports before any further optimization.
 
 ## Remaining audit
 
 Inspect monitor lifetime and process termination assumptions, callback-provider lifetime, lock ordering, bounded queue overflow, and real Wine pinning. Autonomous mode remains explicit opt-in with process-lifetime module pin; no claim of general unload safety. Physical acceptance is deferred. Do not promote to stable until reviewed.
+
+## CI review — 3f99658, run 49315432231
+
+Both Windows architectures and development publication passed. Paced synthetic filtered reads (mean / P99, microseconds):
+
+| Mode | x64 | x86 |
+|---|---:|---:|
+| Legacy | 2.589 / 4.500 | 6.910 / 19.600 |
+| Multi call-driven | 5.705 / 16.900 | 12.361 / 29.300 |
+| Multi autonomous | 6.080 / 25.800 | 13.641 / 47.000 |
+
+Unfiltered multi call-driven: x64 6.439 / 41.900, x86 14.064 / 47.200. Autonomous: x64 5.378 / 9.000, x86 13.454 / 36.200. Actual paced rates were about 64–66 reads/s, not the requested maximum 250/s. Sample counts were only 128–132 per phase; tails are noisy. All process CPU deltas were reported as zero, so CPU overhead is unresolved, not proven zero. Longer local runs are needed.
+
+Autonomous idle discovery made 76 probes per two-second window (19 per slot) with both mock and real backends on both architectures. Real backend rates were 37.85–37.87 probes/s. Legacy and call-driven idle made no probes; after cancellation every mode reported zero worker probes. All benchmark correctness assertions passed. No reason to change monitor cadence or default mode based on this evidence.
+
+## Scoped lifecycle review and new stress gate
+
+Static review of device_callbacks.h, idle_monitor.h and the DLL integration: observation takes the backend mutex before the registry mutex; callback invocation releases the registry mutex, and dispatch on API exit occurs after releasing the backend mutex. Monitor scanning releases the monitor mutex before backend access; registration and cancellation wake the monitor outside backend/registry locks. Unregister cancels queued work and waits for reserved invocations, with same-registry callback waits refused. Overflow stops the affected subscription; stopped entries remain occupied until unregister. This is a bounded registry, not a proof of absence of application-induced deadlocks.
+
+New regression coverage in tests/hotplug_delivery_tests.cpp (4eb21e7): 1,000 cycles across four distinct logical devices, 8,000 confirmed transitions, repeated polls and transient backend errors, filtered and unfiltered delivery; 64 full registry reuse cycles (4,096 subscriptions), capacity rejection, monotonic tokens, exact fanout and cancellation. The existing CI job compiles and executes the expanded test on both architectures. Results pending.
+
+Residual risks: client-owned callback context/code must survive successful unregister; callback-induced external synchronization cycles are not prevented; autonomous module remains pinned until process exit, full COM ownership is incomplete, and async enumeration is approximated synchronously. No heap leak measurement, physical identity or Wine verification from these tests. No stable promotion or RC until new CI and scoped review pass.
