@@ -12,6 +12,11 @@
 #include <cstdlib>
 #include <mutex>
 #include <cstdint>
+#include <cstring>
+#include <memory>
+#include <algorithm>
+#include <io.h>
+#include <fcntl.h>
 
 namespace
 {
@@ -175,6 +180,178 @@ namespace
             state.rightThumbstickY, state.leftTrigger, state.rightTrigger);
     }
 
+
+    struct ReadingRelease
+    {
+        void operator()(IGameInputReading* reading) const noexcept
+        {
+            if (reading) reading->Release();
+        }
+    };
+    using ReadingPtr = std::unique_ptr<IGameInputReading, ReadingRelease>;
+
+    // Each consumer owns its reference. No cursor shared with another consumer.
+    class StreamCursor
+    {
+        ReadingPtr reference_;
+    public:
+        HRESULT Advance(IGameInput* input)
+        {
+            IGameInputReading* next = nullptr;
+            const HRESULT hr = reference_
+                ? input->GetNextReading(reference_.get(), GameInputKindGamepad, nullptr, &next)
+                : input->GetCurrentReading(GameInputKindGamepad, nullptr, &next);
+            ReadingPtr acquired(next);
+            if (FAILED(hr))
+            {
+                if (hr == GAMEINPUT_E_REFERENCE_READING_TOO_OLD)
+                    reference_.reset();
+                return hr;
+            }
+            if (!acquired)
+                return E_UNEXPECTED;
+            if (acquired.get() == reference_.get())
+                return GAMEINPUT_E_READING_NOT_FOUND;
+            reference_ = std::move(acquired);
+            return S_OK;
+        }
+        IGameInputReading* Current() const noexcept { return reference_.get(); }
+    };
+
+    // Never overwrite an existing report. Transfer handle ownership to stdio.
+    std::FILE* CreateReport(const wchar_t* path)
+    {
+        HANDLE handle = CreateFileW(path, GENERIC_WRITE, FILE_SHARE_READ, nullptr,
+            CREATE_NEW, FILE_ATTRIBUTE_NORMAL, nullptr);
+        if (handle == INVALID_HANDLE_VALUE)
+            return nullptr;
+        const int fd = _open_osfhandle(reinterpret_cast<intptr_t>(handle), _O_WRONLY | _O_TEXT);
+        if (fd == -1)
+        {
+            CloseHandle(handle);
+            return nullptr;
+        }
+        std::FILE* file = _fdopen(fd, "w");
+        if (!file) _close(fd);
+        return file;
+    }
+
+    struct StreamStats
+    {
+        uint64_t requests = 0, samples = 0, empty = 0, resync = 0, invalid = 0;
+        uint64_t perDevice[MaxDevices]{};
+        uint64_t unlisted = 0;
+    };
+
+    unsigned DeviceIndex(Inventory& inventory, IGameInputReading* reading)
+    {
+        IGameInputDevice* device = nullptr;
+        reading->GetDevice(&device);
+        if (!device) return 0;
+        Entry entries[MaxDevices]{};
+        const unsigned count = Snapshot(inventory, entries);
+        unsigned index = 0;
+        for (unsigned i = 0; i < count; ++i)
+            if (entries[i].device == device) { index = i + 1; break; }
+        device->Release();
+        return index;
+    }
+
+    bool StreamSample(Inventory& inventory, IGameInputReading* reading, uint64_t elapsed,
+        StreamStats& stats, std::FILE* csv)
+    {
+        GameInputGamepadState state{};
+        if (!reading->GetGamepadState(&state))
+        {
+            ++stats.invalid;
+            return true;
+        }
+        const unsigned index = DeviceIndex(inventory, reading);
+        if (index) ++stats.perDevice[index - 1];
+        else ++stats.unlisted;
+        ++stats.samples;
+        const auto seq = static_cast<unsigned long long>(reading->GetSequenceNumber(GameInputKindGamepad));
+        const auto timestamp = static_cast<unsigned long long>(reading->GetTimestamp());
+        const auto ms = static_cast<unsigned long long>(elapsed);
+        const auto mask = static_cast<unsigned>(state.buttons);
+        std::printf("t=%llu ms device=#%u seq=%llu timestamp_us=%llu buttons=0x%04X [",
+            ms, index, seq, timestamp, mask);
+        PrintButtons(state.buttons);
+        std::printf("] LX=%+.3f LY=%+.3f RX=%+.3f RY=%+.3f LT=%.3f RT=%.3f\n",
+            state.leftThumbstickX, state.leftThumbstickY, state.rightThumbstickX,
+            state.rightThumbstickY, state.leftTrigger, state.rightTrigger);
+        if (csv && std::fprintf(csv, "%llu,%u,%llu,%llu,%u,%.6f,%.6f,%.6f,%.6f,%.6f,%.6f\n",
+            ms, index, seq, timestamp, mask, state.leftThumbstickX, state.leftThumbstickY,
+            state.rightThumbstickX, state.rightThumbstickY, state.leftTrigger, state.rightTrigger) < 0)
+            return false;
+        return true;
+    }
+
+    int RunStream(IGameInput* input, Inventory& inventory, unsigned seconds,
+        unsigned interval, std::FILE* csv)
+    {
+        StreamCursor cursor;
+        StreamStats stats;
+        const ULONGLONG start = GetTickCount64();
+        const ULONGLONG budget = seconds * 1000ULL;
+        int result = 0;
+        std::puts("Unfiltered observed-reading stream; device #0 means not in initial inventory.");
+        std::puts("Rates measure diagnostic API calls and delivered observations, not hardware polling frequency.");
+        if (csv && std::fputs("elapsed_ms,device_index,sequence,timestamp_us,buttons_decimal,lx,ly,rx,ry,lt,rt\n", csv) < 0)
+            return 1;
+        while (!Interrupted() && GetTickCount64() - start < budget)
+        {
+            // Bound each drain so continuous input cannot starve the time limit.
+            for (unsigned n = 0; n < 64 && !Interrupted() && GetTickCount64() - start < budget; ++n)
+            {
+                ++stats.requests;
+                const HRESULT hr = cursor.Advance(input);
+                if (hr == GAMEINPUT_E_READING_NOT_FOUND || hr == GAMEINPUT_E_DEVICE_DISCONNECTED)
+                {
+                    ++stats.empty;
+                    break;
+                }
+                if (hr == GAMEINPUT_E_REFERENCE_READING_TOO_OLD)
+                {
+                    ++stats.resync;
+                    break; // next iteration reacquires the latest sample
+                }
+                if (FAILED(hr))
+                {
+                    std::fprintf(stderr, "Stream unavailable: 0x%08lX. Use --watch for legacy DLLs, or enable MULTIPAD=1.\n",
+                        static_cast<unsigned long>(hr));
+                    result = 1;
+                    break;
+                }
+                if (!StreamSample(inventory, cursor.Current(), GetTickCount64() - start, stats, csv))
+                {
+                    std::fprintf(stderr, "Report write failed.\n");
+                    result = 1;
+                    break;
+                }
+            }
+            if (result) break;
+            if (csv && std::fflush(csv) != 0) { result = 1; break; }
+            std::fflush(stdout);
+            const auto elapsed = GetTickCount64() - start;
+            if (elapsed < budget)
+                Sleep(static_cast<DWORD>((std::min)(static_cast<ULONGLONG>(interval), budget - elapsed)));
+        }
+        const double elapsed = (GetTickCount64() - start) / 1000.0;
+        const double denominator = elapsed > 0 ? elapsed : 1.0;
+        std::printf("Summary: %.3f s; API requests=%llu (%.1f/s), samples=%llu (%.1f/s), empty=%llu, resync=%llu, invalid=%llu\n",
+            elapsed, static_cast<unsigned long long>(stats.requests), stats.requests / denominator,
+            static_cast<unsigned long long>(stats.samples), stats.samples / denominator,
+            static_cast<unsigned long long>(stats.empty), static_cast<unsigned long long>(stats.resync),
+            static_cast<unsigned long long>(stats.invalid));
+        for (unsigned i = 0; i < MaxDevices; ++i)
+            if (stats.perDevice[i])
+                std::printf("  Device #%u: %llu samples\n", i + 1, static_cast<unsigned long long>(stats.perDevice[i]));
+        if (stats.unlisted)
+            std::printf("  Unlisted devices: %llu samples\n", static_cast<unsigned long long>(stats.unlisted));
+        return result;
+    }
+
     bool UInt(const wchar_t* text, unsigned min, unsigned max, unsigned& result)
     {
         if (!text || !*text) return false;
@@ -208,9 +385,11 @@ namespace
             "  gameinput_test.exe --help\n"
             "  gameinput_test.exe <dll-path> --list\n"
             "  gameinput_test.exe <dll-path> --watch <seconds:1..300>\n"
+            "  gameinput_test.exe <dll-path> --stream <seconds:1..300> <interval-ms:10..1000> [--csv <new-file>]\n"
             "  gameinput_test.exe <dll-path> --rumble <device:1..16> <low|high|left|right|all> <0..1> <ms:50..2000>\n"
             "Device numbers are GameInput enumeration indices, not XInput slots.\n"
-            "List/watch never send rumble. Rumble requires a valid reading and an explicit request.\n"
+            "List/watch/stream never send rumble. Stream requires 1.2.0 multi mode.\n"
+            "Rumble requires a valid reading and an explicit request.\n"
             "A stop is sent after the bounded pulse or Ctrl+C. Physical effects must be observed.");
     }
 }
@@ -222,15 +401,23 @@ int wmain(int argc, wchar_t** argv)
         Usage();
         return 0;
     }
-    unsigned seconds = 0, index = 0, duration = 0;
+    unsigned seconds = 0, index = 0, duration = 0, interval = 0;
+    const wchar_t* csvPath = nullptr;
     float intensity = 0;
     GameInputRumbleParams rumble = {};
-    enum class Mode { List, Watch, Rumble } mode;
+    enum class Mode { List, Watch, Stream, Rumble } mode;
     if (argc == 3 && std::wcscmp(argv[2], L"--list") == 0)
         mode = Mode::List;
     else if (argc == 4 && std::wcscmp(argv[2], L"--watch") == 0 &&
         UInt(argv[3], 1, 300, seconds))
         mode = Mode::Watch;
+    else if ((argc == 5 || argc == 7) && std::wcscmp(argv[2], L"--stream") == 0 &&
+        UInt(argv[3], 1, 300, seconds) && UInt(argv[4], 10, 1000, interval) &&
+        (argc == 5 || (std::wcscmp(argv[5], L"--csv") == 0 && *argv[6])))
+    {
+        mode = Mode::Stream;
+        if (argc == 7) csvPath = argv[6];
+    }
     else if (argc == 7 && std::wcscmp(argv[2], L"--rumble") == 0 &&
         UInt(argv[3], 1, MaxDevices, index) && Intensity(argv[5], intensity) &&
         UInt(argv[6], 50, 2000, duration))
@@ -316,6 +503,24 @@ int wmain(int argc, wchar_t** argv)
             }
             std::fflush(stdout);
             Sleep(200);
+        }
+    }
+    else if (mode == Mode::Stream)
+    {
+        std::FILE* report = csvPath ? CreateReport(csvPath) : nullptr;
+        if (csvPath && !report)
+        {
+            std::fprintf(stderr, "Cannot create CSV report (path invalid, inaccessible or already exists).\n");
+            result = 1;
+        }
+        else
+        {
+            result = RunStream(input, *inventory, seconds, interval, report);
+            if (report && std::fclose(report) != 0)
+            {
+                std::fprintf(stderr, "CSV close/write failed.\n");
+                result = 1;
+            }
         }
     }
     else

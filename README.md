@@ -8,7 +8,7 @@ GameInput2XInput is a partial Windows GameInput compatibility library backed by 
 
 ## Controller diagnostic / Diagnostic des manettes
 
-See [GAMEINPUT_TEST.md](docs/GAMEINPUT_TEST.md) for the standalone x86/x64 utility: list XInput and GameInput devices, watch inputs, and request bounded individual rumble pulses. It also supports testing the stable 1.1.0 project DLL. For the multidevice prototype, set `GAMEINPUT2XINPUT_MULTIPAD=1` before launch. See [MULTIDEVICE_ARCHITECTURE.md](docs/MULTIDEVICE_ARCHITECTURE.md) for limitations and testing.
+See [GAMEINPUT_TEST.md](docs/GAMEINPUT_TEST.md) for the standalone x86/x64 utility: list XInput and GameInput devices, watch inputs, traverse the unfiltered reading stream, export CSV and request bounded individual rumble pulses. It also supports testing the stable 1.1.0 project DLL. For the multidevice prototype, set `GAMEINPUT2XINPUT_MULTIPAD=1` before launch. See [MULTIDEVICE_ARCHITECTURE.md](docs/MULTIDEVICE_ARCHITECTURE.md) for limitations and testing.
 
 ## Choose a branch / Choisir une branche
 

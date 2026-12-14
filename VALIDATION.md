@@ -6,7 +6,8 @@ This version starts from the 1.1.0 stable baseline. The historical 1.1.0 validat
 
 - [x] Previous milestone 7293a06 passed x86/x64 CI and two-import audit.
 - [x] Multidevice candidate 423a70a passed x86/x64 CI.
-- [ ] Validate the latest reading-semantics candidate CI.
+- [x] Reading-semantics candidate 17cbfb9 passed x86/x64 CI.
+- [ ] Validate extended diagnostic CI.
 - [x] Implement standalone GameInput test utility (source and documentation).
 - [x] Diagnostic build/list/watch passed CI at 7293a06.
 - [ ] Physical diagnostic testing.
@@ -16,7 +17,9 @@ This version starts from the 1.1.0 stable baseline. The historical 1.1.0 validat
 - [x] Implement opt-in enumeration and explicit-device routing for up to four connected XInput slots, preserving legacy default.
 - [x] Simulated multidevice GameInput API tests passed at 423a70a.
 - [x] Implement immutable reference-counted readings in opt-in mode; current/next can omit device filter.
-- [ ] Validate ordered observed history, retained snapshots, reference expiration and concurrent consumers in CI.
+- [x] Ordered observed history, retained snapshots, expiration and concurrent consumers passed CI at 17cbfb9.
+- [x] Implement unfiltered diagnostic stream, rate metrics and CSV export.
+- [ ] Audit runtime and diagnostic code before stabilization.
 - [ ] Verify device enumeration, simultaneous inputs and independent vibration with real controllers.
 - [ ] Compare against stable 1.1.0 in controlled games and record regressions.
 

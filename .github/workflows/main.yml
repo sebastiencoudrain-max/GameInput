@@ -93,6 +93,16 @@ jobs:
           dll_smoke_tests.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --logging
           if errorlevel 1 exit /b 1
 
+      - name: Test diagnostic stream with simulated controllers
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++14 /MT tests\diagnostic_stream_tests.cpp /Fe:diagnostic_stream_tests.exe /link xinput.lib
+          if errorlevel 1 exit /b 1
+          diagnostic_stream_tests.exe
+          if errorlevel 1 exit /b 1
+
       - name: Build and exercise standalone controller diagnostic
         shell: cmd
         run: |
@@ -112,6 +122,13 @@ jobs:
           if errorlevel 1 exit /b 1
           gameinput_test.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --watch 1
           if errorlevel 1 exit /b 1
+          gameinput_test.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --stream 1 20 --csv diagnostic-stream.csv
+          if errorlevel 1 exit /b 1
+          findstr /b /c:"elapsed_ms,device_index,sequence,timestamp_us,buttons_decimal,lx,ly,rx,ry,lt,rt" diagnostic-stream.csv
+          if errorlevel 1 exit /b 1
+          gameinput_test.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --stream 1 20 --csv diagnostic-stream.csv
+          if not errorlevel 1 exit /b 1
+          if errorlevel 2 exit /b 1
           gameinput_test.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --rumble 1 low 0.5 9999
           if not errorlevel 2 exit /b 1
           if errorlevel 3 exit /b 1

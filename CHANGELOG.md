@@ -12,6 +12,8 @@
 - Add immutable, reference-counted multi-mode snapshots, cached per slot, and a bounded journal of 64 observed samples; preserve the legacy reading path.
 - Support unfiltered latest reading and reference-based next reading with deterministic ordering, independent consumers, kind filtering and disconnect/error handling.
 - Add mock tests for snapshot stability, repeated acquisition, cross-device traversal, same-timestamp ordering, concurrency and eviction.
+- Extend standalone diagnostic with unfiltered current/next traversal, source attribution, observed sample and request rates, expiration recovery and optional non-overwriting CSV export.
+- Add simulated diagnostic tests and real-DLL CLI checks without hardware or vibration.
 - No asynchronous hotplug, native full input stream, aggregate-device creation or full device/GameInput COM ownership yet.
 
 

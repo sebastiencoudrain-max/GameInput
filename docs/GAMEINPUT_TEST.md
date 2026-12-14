@@ -18,7 +18,7 @@ gameinput_test.exe "C:\Test\gameinput.dll" --rumble 1 left 0.5 500
 gameinput_test.exe "C:\Test\gameinput.dll" --rumble 1 right 0.5 500
 ```
 
-List reports all four XInput slot states and the GameInput devices announced by the selected DLL. Watch displays GameInput readings every 200 ms for 1–300 seconds: buttons by name and mask, axes, triggers, sequence and timestamp. Use Ctrl+C to stop watching. Neither mode sends vibration commands. The device index in a rumble command is the **one-based GameInput enumeration index**, not an XInput slot. The 1.1.0 DLL exposes only one virtual device, which can be announced even without hardware. The test does not claim that multiple GameInput devices are already supported.
+List reports all four XInput slot states and the GameInput devices announced by the selected DLL. Watch displays GameInput readings every 200 ms for 1–300 seconds: buttons by name and mask, axes, triggers, sequence and timestamp. Use Ctrl+C to stop watching. Neither mode sends vibration commands. The device index in a rumble command is the **one-based GameInput enumeration index**, not an XInput slot. The 1.1.0 DLL exposes only one virtual device, which can be announced even without hardware. The stable DLL supports only one virtual device; 1.2.0 opt-in mode can expose up to four.
 
 Rumble is explicit, never automatic, and requires a valid gamepad reading. Select low, high, left, right or all; amplitude 0–1, pulse duration 50–2000 ms. It sends a zero and null stop after the pulse, including on normal Ctrl+C. Start at low intensity. Observe which physical controller vibrates; the void GameInput API cannot report physical success. On classic XInput, left/right trigger requests are folded into the main motors. The tool does not verify Steam Input initialization and cannot substitute for a game-based Steam Input test. Stop the test and switch off the controller if an effect persists. A crash, forced termination or hardware disconnect can prevent a stop from reaching the device.
 
@@ -57,4 +57,29 @@ Before launching the diagnostic or a test game, set `GAMEINPUT2XINPUT_MULTIPAD=1
 
 ## Reading snapshots (latest dev milestone)
 
-In opt-in multidevice mode, the DLL now returns immutable, reference-counted samples. The tool acquires and releases a reading for each displayed device at each poll. The displayed timestamps/sequence identify the captured sample, not the time of printing. A device may have disconnected after its sample was captured. A future diagnostic mode will traverse the unfiltered stream; current list/watch use explicit devices. The DLL's bounded observed journal is not a guarantee of lossless hardware event history.
+In opt-in multidevice mode, the DLL now returns immutable, reference-counted samples. The tool acquires and releases a reading for each displayed device at each poll. The displayed timestamps/sequence identify the captured sample, not the time of printing. A device may have disconnected after its sample was captured. List/watch use explicit devices; the new stream mode traverses unfiltered current/next readings. The DLL's bounded observed journal is not a guarantee of lossless hardware event history.
+
+## Stream and CSV / Flux et export CSV (1.2.0-dev)
+
+Activate multi mode before launching the program. Windows cmd example:
+
+```bat
+set GAMEINPUT2XINPUT_MULTIPAD=1
+set GAMEINPUT2XINPUT_LOG=0
+gameinput_test.exe gameinput.dll --stream 30 20
+gameinput_test.exe gameinput.dll --stream 60 10 --csv test-usb.csv
+```
+
+PowerShell: `$env:GAMEINPUT2XINPUT_MULTIPAD='1'`. For ordinary Wine, with a matching architecture and test prefix:
+
+```sh
+GAMEINPUT2XINPUT_MULTIPAD=1 GAMEINPUT2XINPUT_LOG=0 wine gameinput_test.exe gameinput.dll --stream 30 20 --csv test-usb.csv
+```
+
+Use the established Batocera runner and Windows path to the DLL if needed. The first number is duration in seconds (1–300), the second is the delay between drain cycles in milliseconds (10–1000). Ctrl+C stops the diagnostic. The first sample is the latest observed reading; subsequent samples come from GetNextReading. The console identifies the originating device, sequence, timestamp, buttons, axes and triggers. Device #0 means a device was not in the initial enumeration, not XInput slot zero. Reconnect/slot reuse may change the physical device; restart to refresh inventory. The output shows the latest observed input source, not a proof of which player is actively using the game.
+
+A summary reports elapsed time, API calls per second, delivered samples per second, empty results, expired-reference resynchronizations and per-device counts. These rates are measured at the diagnostic, not actual controller polling rate or latency. No hardware is required; an empty stream is valid. Old DLLs or legacy mode may return E_NOTIMPL: use --watch instead. A bounded journal and polling can miss intermediate changes. The optional CSV contains numeric fields in the documented header, one row per valid delivered sample; it is created only if the destination does not exist. An empty stream has a header only. Redirect console output separately to capture summary, errors and device inventory. Use a new filename per test, and record the DLL commit, runner, model and transport alongside the report.
+
+Le mode `--stream` permet de suivre les entrées de toutes les manettes sans sélectionner un périphérique au préalable. L'export CSV est facultatif et n'écrase aucun fichier existant. Les statistiques mesurent les lectures observées par l'outil, pas la fréquence physique des manettes. Les vibrations restent exclusivement accessibles par la commande explicite `--rumble`, avec arrêt temporisé. Aucun mode de surveillance n'émet de vibration. L'interface graphique est reportée pour privilégier un outil portable et scriptable sous Wine.
+
+CI exercises cursor traversal, device attribution, CSV rows and expired references against the real implementation with simulated controllers, plus a bounded hardware-free stream and CSV collision rejection using the actual DLL. Physical tests remain pending.
