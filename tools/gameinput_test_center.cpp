@@ -15,6 +15,7 @@
 #include "compatibility_view.h"
 #include "compatibility_details.h"
 #include "center_navigation.h"
+#include "center_report.h"
 
 namespace {
 constexpr int Sidebar=center_navigation::Sidebar, W=1000+Sidebar, H=900;
@@ -658,6 +659,7 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
             example.samples.success={1,2,3,4,5};example.samples.unsuccessful={8,9};
             const std::vector<performance_view::Result> results{example};
             if(!performance_view::Show(h,results,performance_view::Report(results),true))return -1;
+            if(!center_report::Show(h,L"Synthetic report",L"Smoke preview",center_theme::Green,true))return -1;
         }
         if(smoke && !SetTimer(h,2,400,nullptr))return -1;
         return 0;
@@ -733,8 +735,13 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
                 auto report=compatibility_view::Report(dll,hasGame?&game:nullptr);
                 report+=compatibility_view::Details(full);
                 report+=L"\r\n\r\n"+config_editor::Report(ini);
-                if(MessageBoxW(h,(report+L"\r\n\r\nSave diagnostic report?").c_str(),
-                    L"Static compatibility diagnostics",MB_YESNO|MB_ICONINFORMATION)==IDYES){
+                const bool bad=!dll.valid||!dll.dll||
+                    (dll.exportReadable&&!dll.create)||(hasGame&&game.valid&&(game.dll||game.machine!=dll.machine));
+                const bool incomplete=!dll.exportReadable||!dll.importsReadable||!hasGame||!game.valid;
+                const wchar_t* summary=bad?L"PE check: incompatibility or invalid file":
+                    incomplete?L"PE check: incomplete - review details":L"PE check: architecture and export match";
+                const COLORREF color=bad?center_theme::Red:incomplete?center_theme::Amber:center_theme::Green;
+                if(center_report::Show(h,report,summary,color)){
                     wchar_t output[32768]=L"gameinput-diagnostic.txt";
                     OPENFILENAMEW save{};save.lStructSize=sizeof(save);save.hwndOwner=h;
                     save.lpstrFile=output;save.nMaxFile=_countof(output);
