@@ -20,6 +20,18 @@ namespace input_math
             ClampUnit(ClampUnit(mainMotor) + ClampUnit(triggerMotor)) * 65535.0f + 0.5f);
     }
 
+    struct RumbleSpeeds
+    {
+        std::uint16_t low;
+        std::uint16_t high;
+    };
+
+    // GameInput has four channels; XInput has two. Preserve upstream's left/right mix.
+    constexpr RumbleSpeeds ClassicRumble(float low, float high, float left, float right) noexcept
+    {
+        return { MotorSpeed(low, left), MotorSpeed(high, right) };
+    }
+
     constexpr std::uint64_t CounterToMicroseconds(std::uint64_t counter,
                                                   std::uint64_t frequency) noexcept
     {

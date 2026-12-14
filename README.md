@@ -50,6 +50,8 @@ Adjust the DLL path for x86. This verifies loading, the named export, basic API 
 - `master`: stable source, updated only after runtime validation.
 - `dev`: low-regression-risk XInput fixes for 1.1.0, with x86/x64 builds and automated tests.
 - `gameinput2sdl3`: separate experimental SDL3 work. SDL3 is not a dependency of the XInput build.
+- `gameinput2steaminput`: optional experimental four-channel Steam Input rumble, never required for the stable XInput DLL.
+- `gameinput2hid`: direct HID research; separate diagnostics and hardware validation before any production integration.
 
 Multiplayer, real hotplug notifications, a redesign of COM object lifetime and reading snapshots, and new GameInput ABI versions are intentionally outside the 1.1.0 stabilization scope. Successful CI tests are not a substitute for tests with physical controllers under Wine/Proton.
 
@@ -76,3 +78,5 @@ Project license: [GPL-3.0](LICENSE). Third-party licenses and provenance: [THIRD
 ### Release candidate validation
 
 See [VALIDATION.md](VALIDATION.md) for the automated and manual acceptance tests. The 1.1.0 feature scope is frozen; only confirmed defects and validation improvements belong on dev until the physical game tests pass. The conversion code is now shared with tests without changing the existing mapping. CI tests all 65,536 XInput button masks and 256 values for each trigger and runs the DLL smoke test with logging enabled and disabled.
+
+Classic rumble retains the existing two-channel mix (low + left trigger, high + right trigger). Polling and rumble dispatch share a slot-selection lock to avoid changing the XInput slot during output. Zero and null requests are forwarded as stops when a slot is available. Independent trigger motors are outside the 1.1.0 scope.

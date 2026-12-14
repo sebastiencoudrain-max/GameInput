@@ -33,4 +33,8 @@
 - Record the static build's successful two-import audit and the maintainer's redistribution confirmation.
 - Freeze the 1.1.0 feature scope and add a release-candidate validation checklist.
 
+- Synchronize classic XInput rumble with controller-slot selection; preserve two-motor mixing and explicit stop requests.
+- Add channel-isolation, saturation and stop tests, including no-controller smoke calls.
+- Isolate optional Steam Input rumble and direct HID research into separate branches.
+
 Game-level runtime validation on Batocera and Windows is pending. No new GameInput ABI or multiplayer support is claimed.

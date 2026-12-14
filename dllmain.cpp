@@ -68,12 +68,14 @@ static uint64_t TimestampMicroseconds() noexcept
 class GameInputDeviceState {
 public:
 	std::atomic<int> xinputSlot{-1};
+	std::mutex ioMutex; // Serialize slot selection and vibration output.
 };
 
 class GameInputDevice : public IGameInputDevice {
 private:
 	GameInputDeviceState* _deviceState;
-	std::atomic<DWORD> _lastRumbleResult{ERROR_SUCCESS};
+	DWORD _lastRumbleResult = ERROR_SUCCESS;
+	int _lastRumbleSlot = -1;
 
 public:
 	explicit GameInputDevice(GameInputDeviceState* deviceState) : _deviceState(deviceState)
@@ -218,27 +220,28 @@ public:
 	{
 		LOG_FUNCTION_CALL;
 
-		XINPUT_VIBRATION vibration = {};
+		// Use the existing two-motor mix. A null request explicitly stops both motors.
+		const auto speeds = params != nullptr
+			? input_math::ClassicRumble(params->lowFrequency, params->highFrequency,
+				params->leftTrigger, params->rightTrigger)
+			: input_math::ClassicRumble(0.0f, 0.0f, 0.0f, 0.0f);
+		XINPUT_VIBRATION vibration = { speeds.low, speeds.high };
 
-		if (params != nullptr)
+		std::lock_guard<std::mutex> lock(_deviceState->ioMutex);
+		const int slot = _deviceState->xinputSlot.load();
+		if (slot < 0 || slot >= static_cast<int>(XUSER_MAX_COUNT))
 		{
-			// XInput has two motors: fold trigger effects into the main motors.
-			vibration.wLeftMotorSpeed = input_math::MotorSpeed(params->lowFrequency, params->leftTrigger);
-			vibration.wRightMotorSpeed = input_math::MotorSpeed(params->highFrequency, params->rightTrigger);
+			_lastRumbleSlot = -1;
+			_lastRumbleResult = ERROR_SUCCESS;
+			return;
 		}
 
-		const auto xinputSlot = _deviceState->xinputSlot.load();
-
-		if (xinputSlot != -1)
-		{
-			const DWORD result = XInputSetState(xinputSlot, &vibration);
-			const DWORD previous = _lastRumbleResult.exchange(result);
-
-			if (result != ERROR_SUCCESS && result != previous)
-			{
-				LOG_SAFE(AixLog::Severity::error, "xinput set state error: " << result << " slot: " << xinputSlot);
-			}
-		}
+		// Always forward requests (including zero); do not suppress a stop or refresh.
+		const DWORD result = XInputSetState(static_cast<DWORD>(slot), &vibration);
+		if (result != ERROR_SUCCESS && (result != _lastRumbleResult || slot != _lastRumbleSlot))
+			LOG_SAFE(AixLog::Severity::error, "xinput set state error: " << result << " slot: " << slot);
+		_lastRumbleSlot = slot;
+		_lastRumbleResult = result;
 	}
 
 	void STDMETHODCALLTYPE SetInputSynchronizationState(bool enabled) noexcept override
@@ -316,7 +319,6 @@ class GameInputReading : public IGameInputReading {
 private:
 	std::atomic<uint64_t> _timestamp{0};
 	std::atomic<uint64_t> _sequence{0};
-	std::mutex _readingMutex;
 	DWORD _lastPacketNumber = 0;
 	bool _hasPacket = false;
 	GameInputDeviceState* _deviceState;
@@ -478,7 +480,7 @@ public:
 		if (state == nullptr)
 			return false;
 
-		std::lock_guard<std::mutex> lock(_readingMutex);
+		std::lock_guard<std::mutex> lock(_deviceState->ioMutex);
 		XINPUT_STATE xinputState;
 		bool xinputSuccess = false;
 

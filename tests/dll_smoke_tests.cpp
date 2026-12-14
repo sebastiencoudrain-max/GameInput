@@ -105,6 +105,10 @@ int wmain(int argc, wchar_t** argv)
     // Hardware is optional on CI; exercise the polling path without assuming a device.
     GameInputGamepadState gamepad = {};
     (void)reading->GetGamepadState(&gamepad);
+    // Zero and null rumble requests must be safe with or without a physical controller.
+    GameInputRumbleParams stop = {};
+    data.device->SetRumbleState(&stop);
+    data.device->SetRumbleState(nullptr);
     readingDevice->Release();
     reading->Release();
     input->Release();
