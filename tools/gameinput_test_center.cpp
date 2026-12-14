@@ -98,8 +98,8 @@ void SelectPage(Page next)
     };
     place(Multi,controllers||hotplug,24,86,125,30);
     place(Hotplug,controllers||hotplug,155,86,145,30);
-    place(Source,controllers||hotplug,310,86,470,220);
-    place(Refresh,controllers||hotplug,794,86,180,30);
+    place(Source,controllers||hotplug||page==Page::Performance,310,86,470,220);
+    place(Refresh,controllers||hotplug||page==Page::Performance,794,86,180,30);
     place(Low,controllers,24,692,112,28);
     place(High,controllers,143,692,112,28);
     place(Left,controllers,262,692,112,28);
@@ -553,10 +553,12 @@ void Draw(HDC dc)
     Text(dc,Sidebar+750,14,L"XINPUT / GAMEINPUT",RGB(143,166,185));
     if(page==Page::Controllers){
         Text(dc,Sidebar+24,150,demo?L"DEMO  /  SIMULATED INPUT":(valid?L"INPUT LIVE":L"NO ACTIVE READING"),valid?RGB(87,218,132):RGB(255,178,92));
-        Gdiplus::Graphics graphics(dc);
-        graphics.TranslateTransform(static_cast<float>(Sidebar),0);
-        controller_visual::Draw(graphics,state,valid);
-        DrawTopology(graphics,displayed,displayedCount,selected,sessionStart,demo,logOffset);
+        {
+            Gdiplus::Graphics graphics(dc);
+            graphics.TranslateTransform(static_cast<float>(Sidebar),0);
+            controller_visual::Draw(graphics,state,valid);
+            DrawTopology(graphics,displayed,displayedCount,selected,sessionStart,demo,logOffset);
+        }
         wchar_t raw[250];swprintf_s(raw,L"Mask 0x%04X   |   Sequence / packet %llu   |   Timestamp %llu us   |   Observed changes/s %u",
             static_cast<unsigned>(state.buttons),static_cast<unsigned long long>(sequence),static_cast<unsigned long long>(stamp),observed);
         Text(dc,Sidebar+24,670,raw);
@@ -669,7 +671,19 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
         UpdateTopology(true);
         SelectPage(Page::Controllers);
         if(smoke){
-            for(int i=0;i<center_navigation::Count;++i)SelectPage(static_cast<Page>(i));
+            auto visible=[&](int id){
+                HWND child=GetDlgItem(h,id);
+                return child && (GetWindowLongPtrW(child,GWL_STYLE)&WS_VISIBLE)!=0;
+            };
+            for(int i=0;i<center_navigation::Count;++i){
+                SendMessageW(h,WM_COMMAND,MAKEWPARAM(NavFirst+i,BN_CLICKED),reinterpret_cast<LPARAM>(nav[i]));
+                if(page!=static_cast<Page>(i) || visible(Low)!=(page==Page::Controllers) ||
+                    visible(EditConfig)!=(page==Page::Configuration) ||
+                    visible(Performance)!=(page==Page::Performance) ||
+                    visible(Logs)!=(page==Page::Logs) ||
+                    visible(Compatibility)!=(page==Page::Compatibility) ||
+                    visible(ClearEvents)!=(page==Page::Controllers||page==Page::Hotplug))return -1;
+            }
             SelectPage(Page::Controllers);
         }
         if(!SetTimer(h,1,16,nullptr))return -1;
