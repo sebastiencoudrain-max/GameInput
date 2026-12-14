@@ -12,6 +12,7 @@ namespace xinput_slots
     {
         XINPUT_STATE sample{};
         bool connected = false;
+        DWORD lastResult = ERROR_DEVICE_NOT_CONNECTED;
         std::uint64_t sequence = 0;
         std::uint64_t timestamp = 0;
         std::uint64_t order = 0; // total observation order, including equal QPC timestamps
@@ -43,6 +44,7 @@ namespace xinput_slots
             auto& current = slots_[static_cast<unsigned>(slot)];
             XINPUT_STATE sample{};
             const DWORD result = poll(static_cast<DWORD>(slot), &sample);
+            current.lastResult = result;
             if (result != ERROR_SUCCESS)
             {
                 current.connected = false;

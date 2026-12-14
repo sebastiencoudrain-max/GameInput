@@ -11,10 +11,16 @@ namespace
     XINPUT_STATE physical[4] = {};
     XINPUT_VIBRATION motors[4] = {};
     unsigned outputCalls[4] = {};
+    unsigned pollCalls[4] = {};
+    DWORD injectedError[4] = {};
+    ULONGLONG fakeTick = 1000;
+    ULONGLONG WINAPI MockTick() { return fakeTick; }
 
     DWORD WINAPI MockPoll(DWORD slot, XINPUT_STATE* state)
     {
         assert(slot < 4);
+        ++pollCalls[slot];
+        if (injectedError[slot]) return injectedError[slot];
         if (!online[slot]) return ERROR_DEVICE_NOT_CONNECTED;
         *state = physical[slot];
         return ERROR_SUCCESS;
@@ -74,7 +80,7 @@ int main()
     GameInputGamepadState state{};
     assert(legacyReading->GetGamepadState(&state) && state.buttons == GameInputGamepadA);
 
-    GameInput multi(true, MockPoll, MockOutput);
+    GameInput multi(true, MockPoll, MockOutput, MockTick);
     const auto devices = Enumerate(multi);
     assert(devices.count == 4);
     assert(Enumerate(multi, nullptr, GameInputNoEnumeration).count == 0);
@@ -228,5 +234,70 @@ int main()
     changed->Release();
     newest->Release();
     legacyReading->Release();
-    std::puts("Legacy and multidevice API, immutable snapshots, ordered reads, reconnect and concurrent readers passed");
+    // Deterministic polling budget: no real sleeps or timing assumptions.
+    online[0] = true;
+    GameInput optimized(true, MockPoll, MockOutput, MockTick);
+    const auto only = Enumerate(optimized);
+    assert(only.count == 1);
+    IGameInputReading* quiet = nullptr;
+    assert(SUCCEEDED(optimized.GetCurrentReading(GameInputKindGamepad, nullptr, &quiet)));
+    unsigned before[4]{};
+    for (unsigned i = 0; i < 4; ++i) before[i] = pollCalls[i];
+    for (unsigned i = 0; i < 200; ++i)
+    {
+        IGameInputReading* reading = nullptr;
+        assert(SUCCEEDED(optimized.GetCurrentReading(GameInputKindGamepad, nullptr, &reading)));
+        reading->Release();
+        assert(optimized.GetNextReading(quiet, GameInputKindGamepad, nullptr, &reading) == GAMEINPUT_E_READING_NOT_FOUND);
+        assert(!reading);
+    }
+    assert(pollCalls[0] == before[0] + 400);
+    for (unsigned i = 1; i < 4; ++i) assert(pollCalls[i] == before[i]);
+    online[1] = true;
+    fakeTick += 99;
+    assert(SUCCEEDED(optimized.GetCurrentReading(GameInputKindGamepad, nullptr, &next)));
+    assert(next == quiet);
+    next->Release();
+    ++fakeTick;
+    assert(SUCCEEDED(optimized.GetCurrentReading(GameInputKindGamepad, nullptr, &next)));
+    assert(next != quiet);
+    next->Release();
+    assert(pollCalls[1] == before[1] + 1);
+    // Explicit lookup/read bypasses the empty-slot cooldown.
+    online[2] = true;
+    const auto more = Enumerate(optimized);
+    assert(more.count == 3);
+    online[2] = false;
+    assert(optimized.GetCurrentReading(GameInputKindGamepad, more.devices[2], &next) == GAMEINPUT_E_DEVICE_DISCONNECTED);
+    online[2] = true;
+    assert(SUCCEEDED(optimized.GetCurrentReading(GameInputKindGamepad, more.devices[2], &next)));
+    next->Release();
+    // Unexpected backend errors are not mistaken for unplugging. Healthy
+    // slots remain usable and an explicitly failed slot reports its error.
+    injectedError[2] = ERROR_GEN_FAILURE;
+    assert(optimized.GetCurrentReading(GameInputKindGamepad, more.devices[2], &next) == HRESULT_FROM_WIN32(ERROR_GEN_FAILURE));
+    assert(!next);
+    assert(SUCCEEDED(optimized.GetCurrentReading(GameInputKindGamepad, nullptr, &next)));
+    next->Release();
+    injectedError[2] = 0;
+    // The quiet reference remains cached, but global traversal must report
+    // the lost history. A filtered stream on the quiet slot is unaffected.
+    for (unsigned i = 0; i < 80; ++i)
+    {
+        ++physical[1].dwPacketNumber;
+        assert(SUCCEEDED(optimized.GetCurrentReading(GameInputKindGamepad, more.devices[1], &next)));
+        next->Release();
+    }
+    assert(quiet->GetGamepadState(&state));
+    assert(optimized.GetNextReading(quiet, GameInputKindGamepad, nullptr, &next) == GAMEINPUT_E_REFERENCE_READING_TOO_OLD);
+    assert(!next);
+    assert(optimized.GetNextReading(quiet, GameInputKindGamepad, only.devices[0], &next) == GAMEINPUT_E_READING_NOT_FOUND);
+    assert(!next);
+    quiet->Release();
+    online[0] = online[1] = online[2] = false;
+    injectedError[0] = ERROR_ACCESS_DENIED;
+    assert(optimized.GetCurrentReading(GameInputKindGamepad, nullptr, &next) == E_ACCESSDENIED);
+    assert(!next);
+    injectedError[0] = 0;
+    std::puts("Legacy and multidevice API, immutable snapshots, ordered reads, reconnect, concurrent readers, empty-slot budget and history expiry passed");
 }

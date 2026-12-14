@@ -10,9 +10,12 @@ namespace
     XINPUT_STATE states[4]{};
     bool online[4] = {true, true, true, true};
     volatile DWORD observedPacket = 0;
+    unsigned pollCalls[4]{};
     __declspec(noinline) DWORD WINAPI BenchPoll(DWORD slot, XINPUT_STATE* state)
     {
-        if (slot >= 4 || !online[slot]) return ERROR_DEVICE_NOT_CONNECTED;
+        if (slot >= 4) return ERROR_BAD_ARGUMENTS;
+        ++pollCalls[slot];
+        if (!online[slot]) return ERROR_DEVICE_NOT_CONNECTED;
         *state = states[slot];
         return ERROR_SUCCESS;
     }
@@ -110,6 +113,10 @@ int main()
     });
     reference->Release();
     online[1] = online[2] = online[3] = false;
+    const unsigned before[4] = {pollCalls[0], pollCalls[1], pollCalls[2], pollCalls[3]};
     Bench("Multi unfiltered, one connected, three unavailable", [&] { return Read(multi, nullptr, false); });
+    std::printf("Poll calls including warmup: active=%u empty=%u/%u/%u\n",
+        pollCalls[0] - before[0], pollCalls[1] - before[1],
+        pollCalls[2] - before[2], pollCalls[3] - before[3]);
     std::puts("All synthetic benchmark correctness checks passed.");
 }

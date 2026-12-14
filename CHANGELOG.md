@@ -16,6 +16,9 @@
 - Add simulated diagnostic tests and real-DLL CLI checks without hardware or vibration.
 - Document static audit findings and stabilization priorities.
 - Add optimized synthetic input API benchmark and standalone real XInput/GameInput service-time measurements (mean, p50, p95, p99, max); publish reports in CI. No physical input lag claim or hard timing threshold.
+- Limit unfiltered multi-mode probes of known-disconnected XInput slots to one per 100 ms; keep active slots and explicit device requests immediate.
+- Skip journal search when no newer sample is available; detect known history gaps with conservative per-slot eviction watermarks.
+- Distinguish unexpected XInput errors from disconnect and preserve healthy slots in unfiltered scans. Add deterministic polling/expiry/error tests and benchmark poll counts.
 - No asynchronous hotplug, native full input stream, aggregate-device creation or full device/GameInput COM ownership yet.
 
 

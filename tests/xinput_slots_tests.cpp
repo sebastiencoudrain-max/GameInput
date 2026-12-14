@@ -56,6 +56,7 @@ int main()
     connected[1] = false;
     assert(bank.Poll(1, poll, clock) == ERROR_DEVICE_NOT_CONNECTED);
     assert(!bank.Get(1)->connected && bank.Get(1)->sample.Gamepad.wButtons == 0);
+    assert(bank.Get(1)->lastResult == ERROR_DEVICE_NOT_CONNECTED);
     assert(bank.Get(1)->sequence == 3);
     assert(bank.Rumble(1, {100, 200}, rumble) == ERROR_DEVICE_NOT_CONNECTED);
     assert(outputCalls[1] == 0);

@@ -21,7 +21,9 @@ This version starts from the 1.1.0 stable baseline. The historical 1.1.0 validat
 - [x] Implement unfiltered diagnostic stream, rate metrics and CSV export.
 - [x] Static runtime/diagnostic audit documented in docs/AUDIT_1.2.0.md.
 - [x] Implement optimized synthetic service-time benchmark and real API timing modes.
-- [ ] Confirm latest benchmark/CLI CI; review measured distributions.
+- [x] Benchmark/CLI CI passed at 0a77c7f and bae9f0e; baseline reviewed in audit.
+- [x] Implement empty-slot polling budget, no-new-sample fast path, history eviction and backend error fixes.
+- [ ] Validate optimization/expiry/error regression tests and updated benchmark in CI.
 - [ ] Resolve high-priority in-scope audit findings.
 - [ ] Measure real API latency with USB/Bluetooth hardware and controlled physical input-to-display lag.
 - [ ] Verify device enumeration, simultaneous inputs and independent vibration with real controllers.

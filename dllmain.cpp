@@ -668,6 +668,7 @@ struct DeviceBinding
 	GameInputReading reading; // legacy mutable reading
 	GameInputReading* latest = nullptr; // owning reference; protected by backend.ioMutex
 	uint64_t lastSequence = 0;
+	ULONGLONG nextEmptyProbe = 0; // reading path only; explicit requests bypass it
 	std::mutex nextMutex;
 
 	DeviceBinding(XInputBackend& backend, int slot)
@@ -690,6 +691,10 @@ private:
 	static constexpr unsigned HistoryCapacity = 64;
 	std::array<GameInputReading*, HistoryCapacity> _history{};
 	unsigned _historyNext = 0;
+	std::array<uint64_t, XUSER_MAX_COUNT> _evictedThrough{};
+	using TickFn = decltype(&GetTickCount64);
+	TickFn _tick;
+	static constexpr ULONGLONG EmptyProbeIntervalMs = 100;
 
 	DeviceBinding* FindBinding(IGameInputDevice* device) noexcept
 	{
@@ -715,11 +720,22 @@ private:
 		return nullptr;
 	}
 
-	HRESULT Capture(DeviceBinding& binding) noexcept
+	HRESULT Capture(DeviceBinding& binding, bool automaticScan, ULONGLONG now) noexcept
 	{
 		const int slot = binding.state.fixedSlot;
-		if (_backend.slots.Poll(slot, _backend.poll, TimestampMicroseconds) != ERROR_SUCCESS)
+		const auto* previous = _backend.slots.Get(slot);
+		// Rate-limit only known-empty slots during unfiltered reads. Connected
+		// slots are always polled, and explicit reads/status/enumeration bypass it.
+		if (automaticScan && !previous->connected &&
+			previous->lastResult == ERROR_DEVICE_NOT_CONNECTED && now < binding.nextEmptyProbe)
 			return GAMEINPUT_E_DEVICE_DISCONNECTED;
+
+		const DWORD polled = _backend.slots.Poll(slot, _backend.poll, TimestampMicroseconds);
+		binding.nextEmptyProbe = polled == ERROR_DEVICE_NOT_CONNECTED ? now + EmptyProbeIntervalMs : 0;
+		if (polled == ERROR_DEVICE_NOT_CONNECTED)
+			return GAMEINPUT_E_DEVICE_DISCONNECTED;
+		if (polled != ERROR_SUCCESS)
+			return HRESULT_FROM_WIN32(polled);
 		const auto& sample = *_backend.slots.Get(slot);
 		if (binding.latest && binding.latest->Order() == sample.order)
 			return S_OK;
@@ -730,8 +746,12 @@ private:
 			binding.latest->Release();
 		binding.latest = captured;
 		captured->AddRef(); // journal holds an independent reference
-		if (_history[_historyNext])
-			_history[_historyNext]->Release();
+		if (auto* evicted = _history[_historyNext])
+		{
+			auto& floor = _evictedThrough[static_cast<unsigned>(evicted->Slot())];
+			floor = (std::max)(floor, evicted->Order());
+			evicted->Release();
+		}
 		_history[_historyNext] = captured;
 		_historyNext = (_historyNext + 1) % HistoryCapacity;
 		return S_OK;
@@ -757,13 +777,34 @@ private:
 			referenceOrder = reference->Order(); // capture before possible journal eviction
 		}
 
+		const auto now = _tick();
+		HRESULT firstBackendError = S_OK;
+		bool available = false;
 		for (auto* binding : _fixed)
 		{
 			if (filter && binding != filter)
 				continue;
-			const HRESULT hr = Capture(*binding);
-			if (FAILED(hr) && (hr != GAMEINPUT_E_DEVICE_DISCONNECTED || filter))
+			const HRESULT hr = Capture(*binding, !filter, now);
+			if (SUCCEEDED(hr))
+				available = true;
+			else if (filter || hr == E_OUTOFMEMORY)
 				return hr;
+			else if (hr != GAMEINPUT_E_DEVICE_DISCONNECTED && SUCCEEDED(firstBackendError))
+				firstBackendError = hr;
+		}
+		// An unexpected failure on one slot must not hide a healthy controller.
+		if (!available && FAILED(firstBackendError))
+			return firstBackendError;
+
+		if (next)
+		{
+			// A quiet slot's cached snapshot may outlive the journal. Do not
+			// silently jump across an evicted newer observation in the requested
+			// stream. Conservative: even an evicted-but-cached sample counts.
+			for (auto* binding : _fixed)
+				if ((!filter || filter == binding) &&
+					_evictedThrough[static_cast<unsigned>(binding->state.fixedSlot)] > referenceOrder)
+					return GAMEINPUT_E_REFERENCE_READING_TOO_OLD;
 		}
 
 		GameInputReading* best = nullptr;
@@ -788,7 +829,9 @@ private:
 		};
 		for (auto* binding : _fixed)
 			consider(binding->latest);
-		if (next)
+		// If no connected slot has a newer latest sample, no retained sample
+		// in its current generation can be newer either. Skip the journal scan.
+		if (next && best)
 			for (auto* saved : _history)
 				consider(saved);
 		if (!best)
@@ -800,8 +843,8 @@ private:
 
 public:
 	explicit GameInput(bool multi = false, XInputBackend::PollFn poll = XInputGetState,
-		XInputBackend::OutputFn output = XInputSetState)
-		: _backend(poll, output), _multi(multi) {}
+		XInputBackend::OutputFn output = XInputSetState, TickFn tick = GetTickCount64)
+		: _backend(poll, output), _multi(multi), _tick(tick) {}
 
 	~GameInput()
 	{

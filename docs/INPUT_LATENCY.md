@@ -52,3 +52,7 @@ input_latency_benchmark.exe > input-latency.txt
 Tests do not send vibrations. No timing target is asserted until a reproducible baseline is collected.
 
 The compiled synthetic benchmark is also supplied in the development pre-release tools-only archives and complete DLL packages. It measures the implementation compiled into that executable, not an external DLL; use gameinput_test.exe --latency to measure a chosen DLL. Verify the source revision and hashes before comparing.
+
+## First CI baseline and optimization
+
+Run 49291960732: x64 synthetic mean 0.102 us (four-slot unchanged), 0.286 us (next changed); x86 0.126 and 0.356 us. Unsuccessful actual no-controller scans averaged 77.424 us x64 / 73.014 us x86. These are different workloads; do not compare the mock numbers to physical lag. The first optimization throttles known-empty slots for unfiltered reads only (100 ms retry), with no intentional throttle for connected devices. Benchmark now reports actual mock poll counts including warmup; deterministic tests verify the retry policy independently of timing noise.
