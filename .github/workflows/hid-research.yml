@@ -36,5 +36,7 @@ jobs:
             hid_probe.exe
             hid-probe.txt
             HID_RESEARCH.md
+            README.md
+            docs/
             LICENSE
           if-no-files-found: error
