@@ -16,12 +16,14 @@
 #include "compatibility_details.h"
 #include "center_navigation.h"
 #include "center_report.h"
+#include "center_layout.h"
 
 namespace {
 constexpr int Sidebar=center_navigation::Sidebar, W=1000+Sidebar, H=900;
 using center_navigation::Page;
 Page page=Page::Controllers;
 constexpr int NavFirst=200;
+int viewX=0,viewY=0;
 HWND nav[center_navigation::Count]{};
 enum { Browse=101, Load, Multi, Source, Refresh, Low, High, Left, Right, Stop, Latency, Report, Hotplug, ClearEvents, OlderEvents, NewerEvents, EditConfig, Performance, Logs, Compatibility };
 HWND window, pathBox, multiBox, hotplugBox, sourceBox, statusBox, latencyBox, loadButton, browseButton, refreshButton, clearButton;
@@ -75,7 +77,7 @@ bool Exists(const std::wstring& p)
 void Label(HWND h,const wchar_t* s){SetWindowTextW(h,s);}
 HWND Control(const wchar_t* cls,const wchar_t* name,DWORD style,int x,int y,int w,int h,int id=0)
 {
-    HWND c=CreateWindowExW(0,cls,name,WS_CHILD|WS_VISIBLE|style,x+Sidebar,y,w,h,window,
+    HWND c=CreateWindowExW(0,cls,name,WS_CHILD|WS_VISIBLE|style,x+Sidebar-viewX,y-viewY,w,h,window,
         reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),GetModuleHandleW(nullptr),nullptr);
     SendMessageW(c,WM_SETFONT,reinterpret_cast<WPARAM>(font),TRUE); return c;
 }
@@ -84,6 +86,40 @@ void StopRumble()
     if(rumbleDevice){const GameInputRumbleParams zero{}; rumbleDevice->SetRumbleState(&zero); rumbleDevice->SetRumbleState(nullptr);}
     if(rumbleSlot>=0){XINPUT_VIBRATION zero{};XInputSetState(static_cast<DWORD>(rumbleSlot),&zero);}
     rumbleDevice=nullptr;rumbleSlot=-1;stopAt=0;
+}
+struct ViewDelta { HWND parent;int x,y; };
+BOOL CALLBACK MoveViewportChild(HWND child,LPARAM data){
+    const auto& d=*reinterpret_cast<const ViewDelta*>(data);
+    if(GetParent(child)!=d.parent)return TRUE;
+    RECT rect{};
+    if(GetWindowRect(child,&rect)){
+        POINT point{rect.left,rect.top};ScreenToClient(d.parent,&point);
+        SetWindowPos(child,nullptr,point.x+d.x,point.y+d.y,0,0,
+            SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE);
+    }
+    return TRUE;
+}
+void SetViewport(HWND h,int x,int y){
+    RECT r{};GetClientRect(h,&r);
+    const int width=r.right-r.left,height=r.bottom-r.top;
+    x=center_layout::Clamp(x,W,width);y=center_layout::Clamp(y,H,height);
+    ViewDelta delta{h,viewX-x,viewY-y};
+    viewX=x;viewY=y;
+    if(delta.x||delta.y)EnumChildWindows(h,MoveViewportChild,reinterpret_cast<LPARAM>(&delta));
+    SCROLLINFO info{};info.cbSize=sizeof(info);info.fMask=SIF_RANGE|SIF_PAGE|SIF_POS|SIF_DISABLENOSCROLL;
+    info.nMin=0;info.nMax=W-1;info.nPage=static_cast<UINT>(width>0?width:0);info.nPos=viewX;
+    SetScrollInfo(h,SB_HORZ,&info,TRUE);
+    info.nMax=H-1;info.nPage=static_cast<UINT>(height>0?height:0);info.nPos=viewY;
+    SetScrollInfo(h,SB_VERT,&info,TRUE);
+    InvalidateRect(h,nullptr,TRUE);
+}
+void ScrollViewport(HWND h,bool vertical,int command){
+    RECT r{};GetClientRect(h,&r);
+    SCROLLINFO info{};info.cbSize=sizeof(info);info.fMask=SIF_TRACKPOS;
+    GetScrollInfo(h,vertical?SB_VERT:SB_HORZ,&info);
+    const int next=center_layout::ScrollTarget(command,vertical?viewY:viewX,vertical?H:W,
+        vertical?r.bottom-r.top:r.right-r.left,info.nTrackPos);
+    SetViewport(h,vertical?viewX:next,vertical?next:viewY);
 }
 void SelectPage(Page next)
 {
@@ -94,7 +130,7 @@ void SelectPage(Page next)
     auto place=[&](int id,bool visible,int x,int y,int width,int height){
         HWND child=GetDlgItem(window,id);
         if(!child)return;
-        if(visible)SetWindowPos(child,nullptr,x+Sidebar,y,width,height,SWP_NOZORDER|SWP_NOACTIVATE);
+        if(visible)SetWindowPos(child,nullptr,x+Sidebar-viewX,y-viewY,width,height,SWP_NOZORDER|SWP_NOACTIVATE);
         ShowWindow(child,visible?SW_SHOW:SW_HIDE);
     };
     place(Multi,controllers||hotplug,24,86,125,30);
@@ -116,7 +152,7 @@ void SelectPage(Page next)
     place(OlderEvents,controllers||hotplug,720,hotplug?465:765,82,24);
     place(ClearEvents,controllers||hotplug,810,hotplug?465:765,154,24);
     if(latencyBox){
-        SetWindowPos(latencyBox,nullptr,Sidebar+24,controllers?726:350,940,24,SWP_NOZORDER|SWP_NOACTIVATE);
+        SetWindowPos(latencyBox,nullptr,Sidebar+24-viewX,(controllers?726:350)-viewY,940,24,SWP_NOZORDER|SWP_NOACTIVATE);
         ShowWindow(latencyBox,(controllers||page==Page::Performance)?SW_SHOW:SW_HIDE);
     }
     for(auto button:nav)if(button)InvalidateRect(button,nullptr,TRUE);
@@ -597,7 +633,7 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
         panelBrush=CreateSolidBrush(RGB(16,24,36));
         for(int i=0;i<center_navigation::Count;++i){
             nav[i]=CreateWindowW(L"BUTTON",center_navigation::Name(static_cast<Page>(i)),
-                WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,10,90+i*46,Sidebar-20,40,h,
+                WS_CHILD|WS_VISIBLE|WS_TABSTOP|BS_OWNERDRAW,10-viewX,90+i*46-viewY,Sidebar-20,40,h,
                 reinterpret_cast<HMENU>(static_cast<INT_PTR>(NavFirst+i)),GetModuleHandleW(nullptr),nullptr);
             if(!nav[i])return -1;
             SendMessageW(nav[i],WM_SETFONT,reinterpret_cast<WPARAM>(font),TRUE);
@@ -634,6 +670,7 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
         sessionStart=GetTickCount64();
         UpdateTopology(true);
         SelectPage(Page::Controllers);
+        SetViewport(h,0,0);
         if(smoke){
             auto visible=[&](int id){
                 HWND child=GetDlgItem(h,id);
@@ -782,6 +819,18 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
     case WM_CTLCOLORSTATIC:
         if(panelBrush){HDC dc=reinterpret_cast<HDC>(wp);SetTextColor(dc,RGB(221,231,242));SetBkColor(dc,RGB(16,24,36));return reinterpret_cast<LRESULT>(panelBrush);}
         break;
+    case WM_SIZE:
+        if(wp!=SIZE_MINIMIZED)SetViewport(h,viewX,viewY);return 0;
+    case WM_HSCROLL:
+        if(!lp)ScrollViewport(h,false,LOWORD(wp));return 0;
+    case WM_VSCROLL:
+        if(!lp)ScrollViewport(h,true,LOWORD(wp));return 0;
+    case WM_MOUSEWHEEL:{
+        const int steps=GET_WHEEL_DELTA_WPARAM(wp)/WHEEL_DELTA;
+        if(GET_KEYSTATE_WPARAM(wp)&MK_SHIFT)SetViewport(h,viewX-steps*72,viewY);
+        else SetViewport(h,viewX,viewY-steps*72);
+        return 0;
+    }
     case WM_TIMER:
         if(wp==2){DestroyWindow(h);return 0;}
         if(stopAt && GetTickCount64()>=stopAt)StopRumble();
@@ -791,8 +840,15 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
     case WM_PAINT:{
         PAINTSTRUCT ps;HDC dc=BeginPaint(h,&ps);HDC mem=CreateCompatibleDC(dc);
         HBITMAP bmp=CreateCompatibleBitmap(dc,W,H);
-        if(mem && bmp){auto old=SelectObject(mem,bmp);Draw(mem);BitBlt(dc,0,0,W,H,mem,0,0,SRCCOPY);SelectObject(mem,old);}
-        else Draw(dc);
+        RECT client{};GetClientRect(h,&client);
+        if(panelBrush)FillRect(dc,&client,panelBrush);
+        if(mem && bmp){
+            auto old=SelectObject(mem,bmp);Draw(mem);
+            const int width=(std::min)(W-viewX,static_cast<int>(client.right));
+            const int height=(std::min)(H-viewY,static_cast<int>(client.bottom));
+            if(width>0&&height>0)BitBlt(dc,0,0,width,height,mem,viewX,viewY,SRCCOPY);
+            SelectObject(mem,old);
+        }else if(!viewX&&!viewY)Draw(dc);
         if(bmp)DeleteObject(bmp);if(mem)DeleteDC(mem);EndPaint(h,&ps);return 0;}
     case WM_DESTROY:KillTimer(h,1);KillTimer(h,2);StopRumble();StopSubscription();if(font)DeleteObject(font);if(headingFont)DeleteObject(headingFont);if(panelBrush)DeleteObject(panelBrush);PostQuitMessage(0);return 0;
     }
@@ -811,10 +867,16 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR cmd,int show)
     WNDCLASSW cls{};cls.hInstance=instance;cls.lpfnWndProc=Wnd;cls.lpszClassName=L"GameInputTestCenter";
     cls.hCursor=LoadCursorW(nullptr,IDC_ARROW);
     if(!RegisterClassW(&cls))return 1;
-    RECT rect{0,0,W,H};const DWORD style=WS_OVERLAPPED|WS_CAPTION|WS_SYSMENU|WS_MINIMIZEBOX|WS_CLIPCHILDREN;
+    RECT rect{0,0,W,H};const DWORD style=WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN|WS_HSCROLL|WS_VSCROLL;
     AdjustWindowRect(&rect,style,FALSE);
+    int width=rect.right-rect.left,height=rect.bottom-rect.top;
+    RECT work{};
+    if(SystemParametersInfoW(SPI_GETWORKAREA,0,&work,0)){
+        width=(std::min)(width,static_cast<int>(work.right-work.left));
+        height=(std::min)(height,static_cast<int>(work.bottom-work.top));
+    }
     HWND h=CreateWindowW(cls.lpszClassName,L"GameInput Test Center - Development",style,CW_USEDEFAULT,CW_USEDEFAULT,
-        rect.right-rect.left,rect.bottom-rect.top,nullptr,nullptr,instance,nullptr);
+        width,height,nullptr,nullptr,instance,nullptr);
     if(!h)return 1;
     ShowWindow(h,smoke?SW_SHOWNOACTIVATE:show);UpdateWindow(h);
     MSG msg{};int result;while((result=GetMessageW(&msg,nullptr,0,0))>0){TranslateMessage(&msg);DispatchMessageW(&msg);}
