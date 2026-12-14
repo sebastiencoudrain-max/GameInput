@@ -67,7 +67,7 @@ struct Dialog {
         auto* d=reinterpret_cast<Dialog*>(GetWindowLongPtrW(h,GWLP_USERDATA));
         if(!d)return DefWindowProcW(h,m,w,l);
         switch(m){
-        case WM_CREATE:
+        case WM_CREATE:{
             if(!d->palette.Ready())return -1;
             d->Add(h,L"EDIT",d->directory.c_str(),ES_READONLY|ES_AUTOHSCROLL|WS_BORDER,12,12,830,24);
             d->archive=d->Add(h,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP,12,48,180,250,101);
@@ -94,6 +94,7 @@ struct Dialog {
                 SendMessageW(d->level,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(name));
             SendMessageW(d->archive,CB_SETCURSEL,0,0);SendMessageW(d->level,CB_SETCURSEL,0,0);
             d->Refresh();return 0;
+        }
         case WM_ERASEBKGND:
             d->palette.Erase(h,reinterpret_cast<HDC>(w));return 1;
         case WM_CTLCOLORSTATIC:case WM_CTLCOLOREDIT:case WM_CTLCOLORLISTBOX:case WM_CTLCOLORBTN:
