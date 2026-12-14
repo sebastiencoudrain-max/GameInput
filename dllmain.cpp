@@ -16,19 +16,40 @@
 #include "device_callbacks.h"
 #include "idle_monitor.h"
 #include "configuration.h"
+#include "rotating_log.h"
 
 // Initialize logging on first API use, not under the Windows loader lock.
 // The setting is read once per process; 0 disables all logging.
+static AixLog::Severity MinimumLogSeverity() noexcept
+{
+    switch (configuration::Effective().level)
+    {
+    case configuration::LogLevel::Error: return AixLog::Severity::error;
+    case configuration::LogLevel::Warning: return AixLog::Severity::warning;
+    case configuration::LogLevel::Debug: return AixLog::Severity::debug;
+    case configuration::LogLevel::Trace: return AixLog::Severity::trace;
+    default: return AixLog::Severity::info;
+    }
+}
 static bool LoggingEnabled() noexcept
 {
     static const bool enabled = []() noexcept {
-        if (!configuration::Effective().logging)
+        if (!configuration::Effective().logging || configuration::Effective().level == configuration::LogLevel::Off)
             return false;
         try
         {
-            auto sink_cout = std::make_shared<AixLog::SinkCout>(AixLog::Severity::info);
-            auto sink_file = std::make_shared<AixLog::SinkFile>(AixLog::Severity::info, "gameinput.log");
-            AixLog::Log::init({ sink_cout, sink_file });
+            const auto& settings = configuration::Effective();
+            const auto level = MinimumLogSeverity();
+            std::vector<AixLog::log_sink_ptr> sinks;
+            if (settings.console)
+                sinks.push_back(std::make_shared<AixLog::SinkCout>(level));
+            auto directory = configuration::ModuleDirectory();
+            if (!directory.empty())
+                sinks.push_back(std::make_shared<game_logging::RotatingSink>(level,
+                    directory + L"gameinput.log", settings.maxFileSizeMB * 1024ULL * 1024ULL,
+                    settings.maxFiles));
+            if (sinks.empty()) return false;
+            AixLog::Log::init(sinks);
             return true;
         }
         catch (...)
