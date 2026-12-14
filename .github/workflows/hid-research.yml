@@ -44,7 +44,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /EHsc /std:c++14 /MT /W4 /O2 /DUNICODE /D_UNICODE tools\hid_correlation_tester.cpp /Fe:hid_correlation_tester.exe /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib setupapi.lib hid.lib xinput.lib ole32.lib
+          cl /nologo /EHsc /std:c++14 /MT /W4 /O2 /DUNICODE /D_UNICODE tools\hid_correlation_tester.cpp /Fe:hid_correlation_tester.exe /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib setupapi.lib hid.lib xinput.lib ole32.lib dinput8.lib dxguid.lib
           if errorlevel 1 exit /b 1
           start "" /wait hid_correlation_tester.exe --smoke
           if errorlevel 1 exit /b 1
@@ -54,7 +54,7 @@ jobs:
           $log = @(Get-ChildItem -File hid-correlation-smoke-*.log)
           if ($log.Count -ne 1) { throw "Expected one unique smoke session log" }
           $text = Get-Content -Raw -Encoding utf8 $log[0].FullName
-          foreach ($marker in @("INITIAL INVENTORY","SMOKE TEST","SESSION CLOSED","Ordinal 108","XInput 0:","RAW INPUT HID COLLECTIONS","Research 0.4.0","all XInput slots","SETTLED INVENTORY","SESSION HISTORY","INVENTORY COUNTS","ANALOG DIAGNOSTICS")) {
+          foreach ($marker in @("INITIAL INVENTORY","SMOKE TEST","SESSION CLOSED","Ordinal 108","XInput 0:","RAW INPUT HID COLLECTIONS","Research 0.4.1","all XInput slots","SETTLED INVENTORY","SESSION HISTORY","INVENTORY COUNTS","ANALOG DIAGNOSTICS","BACKEND INVENTORY","HID DESCRIPTOR AND RAW REPORT DIAGNOSTICS","DirectInput enumeration status")) {
             if (-not $text.Contains($marker)) { throw "Missing log marker: $marker" }
           }
           Remove-Item -LiteralPath $log[0].FullName
@@ -122,8 +122,8 @@ jobs:
           assets+=("$tag-source.zip")
           sha256sum "${assets[@]}" > "$tag-SHA256.txt"
           assets+=("$tag-SHA256.txt")
-          printf '%s\n\nSource commit: %s\n\nCI run: %s/%s/actions/runs/%s\n\nBoth x86 and x64 jobs passed. Check the packaged documentation and SHA-256 checksums. This is a pre-release, not the stable Latest release.\n' "Research-only metadata probe and graphical guided XInput-HID correlation tester with automatic button correlation, descriptor-based HID analog diagnostics and experimental axis matching and local UTF-8 session logging. No HID output, no vibration and no GameInput DLL included. Association is provisional; real hardware and Wine testing pending." "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > release-notes.txt
-          gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "XInput-HID correlation research 0.4.0 (${GITHUB_SHA:0:12})" --notes-file release-notes.txt --prerelease --latest=false
+          printf '%s\n\nSource commit: %s\n\nCI run: %s/%s/actions/runs/%s\n\nBoth x86 and x64 jobs passed. Check the packaged documentation and SHA-256 checksums. This is a pre-release, not the stable Latest release.\n' "Research-only metadata probe and graphical guided XInput-HID correlation tester with automatic button correlation, HID descriptor and raw report diagnostics, independent SetupAPI/DirectInput inventories and experimental axis matching and local UTF-8 session logging. No HID output, no vibration and no GameInput DLL included. Association is provisional; real hardware and Wine testing pending." "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > release-notes.txt
+          gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "XInput-HID correlation research 0.4.1 (${GITHUB_SHA:0:12})" --notes-file release-notes.txt --prerelease --latest=false
 
       - name: Retain verified packages if publication fails
         if: failure()

@@ -89,6 +89,11 @@ int main(){
     double norm=0;assert(analog::Normalize(0,0,255,norm)&&norm==-1);
     assert(analog::Normalize(255,0,255,norm)&&norm==1);
     assert(!analog::Normalize(256,0,255,norm)&&!analog::Normalize(0,1,1,norm));
+    assert(analog::LogicalMaximum(0,-1,32)==4294967295LL);
+    assert(analog::LogicalMaximum(-32768,32767,16)==32767);
+    assert(analog::HatNeutral(0,1,8,true));
+    assert(!analog::HatNeutral(1,1,8,true));
+    assert(!analog::HatNeutral(0,1,8,false));
     analog::Axis gradual;gradual.Set(0,0,0);assert(!gradual.DetectMotion());
     gradual.Set(0.06,0,20);assert(!gradual.DetectMotion());
     gradual.Set(0.13,0,40);assert(gradual.DetectMotion());

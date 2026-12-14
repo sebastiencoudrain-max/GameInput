@@ -20,6 +20,15 @@ inline bool Normalize(int64_t raw,int64_t lo,int64_t hi,double& value){
     if(lo>=hi||raw<lo||raw>hi)return false;
     value=2.0*(double(raw)-double(lo))/(double(hi)-double(lo))-1.0;return true;
 }
+// HID logical limits are LONG fields even when unsigned. Recover the
+// unsigned maximum only when the minimum is nonnegative.
+inline int64_t LogicalMaximum(int32_t lo,int32_t hi,unsigned bits){
+    if(lo>=0&&hi<0&&bits==32)return int64_t(static_cast<uint32_t>(hi));
+    return hi;
+}
+inline bool HatNeutral(int64_t value,int64_t lo,int64_t hi,bool nullable){
+    return nullable&&(value<lo||value>hi);
+}
 struct Range {
     bool seen=false;double low=0,high=0,first=0,last=0;
     unsigned samples=0;

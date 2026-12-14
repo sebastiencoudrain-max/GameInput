@@ -15,6 +15,8 @@
 #include <array>
 #include <cstddef>
 #include <utility>
+#include <sstream>
+#include <iomanip>
 #include "hid_correlation.h"
 #include "hid_analog.h"
 
@@ -52,10 +54,12 @@ struct ValueField {
     USHORT page=0,usage=0,link=0;
     UCHAR reportId=0;
     USHORT bits=0;
-    LONG logicalMin=0,logicalMax=0;
+    int64_t logicalMin=0,logicalMax=0;
     bool hat=false,nullable=false;
     analog::Axis axis;
-    unsigned invalid=0;
+    unsigned invalid=0,neutral=0,validReads=0;
+    LONG lastStatus=0;
+    bool isNeutral=false;
 };
 struct Hid {
     HANDLE handle=nullptr;
@@ -71,6 +75,10 @@ struct Hid {
     unsigned reports=0,analogReports=0;
     std::vector<ValueField> values;
     bool valuesPartial=false;
+    std::wstring descriptor;
+    std::vector<std::pair<uint64_t,std::vector<BYTE>>> rawSamples;
+    unsigned rawReports=0,rawOmitted=0;
+    LONG buttonStatus=0;
     std::vector<USAGE> usages;
     std::vector<std::pair<uint64_t,std::vector<USAGE>>> changes;
     PHIDP_PREPARSED_DATA Data(){return reinterpret_cast<PHIDP_PREPARSED_DATA>(preparsed.data());}
@@ -83,47 +91,99 @@ inline std::wstring DeviceName(HANDLE h){
     return b.data();
 }
 inline void Prepare(Hid& d){
+    std::wostringstream o;
     UINT bytes=0;
-    if(GetRawInputDeviceInfoW(d.handle,RIDI_PREPARSEDDATA,nullptr,&bytes)==UINT(-1)||!bytes||bytes>65536)return;
+    if(GetRawInputDeviceInfoW(d.handle,RIDI_PREPARSEDDATA,nullptr,&bytes)==UINT(-1)||!bytes||bytes>65536){
+        d.descriptor=L"Preparsed data size unavailable/invalid";return;
+    }
     d.preparsed.resize((bytes+sizeof(std::max_align_t)-1)/sizeof(std::max_align_t));
-    if(GetRawInputDeviceInfoW(d.handle,RIDI_PREPARSEDDATA,d.preparsed.data(),&bytes)==UINT(-1))return;
+    if(GetRawInputDeviceInfoW(d.handle,RIDI_PREPARSEDDATA,d.preparsed.data(),&bytes)==UINT(-1)){
+        d.descriptor=L"Preparsed data query failed";return;
+    }
     HIDP_CAPS caps{};
-    if(HidP_GetCaps(d.Data(),&caps)!=HIDP_STATUS_SUCCESS)return;
+    const auto capStatus=HidP_GetCaps(d.Data(),&caps);
+    o<<L"HidP_GetCaps status=0x"<<std::hex<<static_cast<ULONG>(capStatus)<<std::dec<<L" preparsed bytes="<<bytes<<L"\r\n";
+    if(capStatus!=HIDP_STATUS_SUCCESS){d.descriptor=o.str();return;}
     d.reportLength=caps.InputReportByteLength;
-    if(caps.NumberInputValueCaps>256)d.valuesPartial=true;
+    o<<L"  TLC page="<<caps.UsagePage<<L" usage="<<caps.Usage<<L" input/output/feature bytes="
+      <<caps.InputReportByteLength<<L"/"<<caps.OutputReportByteLength<<L"/"<<caps.FeatureReportByteLength
+      <<L" input values/buttons/data indices="<<caps.NumberInputValueCaps<<L"/"<<caps.NumberInputButtonCaps
+      <<L"/"<<caps.NumberInputDataIndices<<L" link nodes="<<caps.NumberLinkCollectionNodes<<L"\r\n";
+    if(caps.NumberInputValueCaps>256){d.valuesPartial=true;o<<L"  Value caps limit exceeded\r\n";}
     else if(caps.NumberInputValueCaps){
         std::vector<HIDP_VALUE_CAPS> values(caps.NumberInputValueCaps);
         USHORT count=caps.NumberInputValueCaps;
-        if(HidP_GetValueCaps(HidP_Input,values.data(),&count,d.Data())!=HIDP_STATUS_SUCCESS)d.valuesPartial=true;
+        const auto status=HidP_GetValueCaps(HidP_Input,values.data(),&count,d.Data());
+        o<<L"  HidP_GetValueCaps status=0x"<<std::hex<<static_cast<ULONG>(status)<<std::dec<<L" count="<<count<<L"\r\n";
+        if(status!=HIDP_STATUS_SUCCESS||count>values.size())d.valuesPartial=true;
         else for(USHORT i=0;i<count;++i){
             const auto& v=values[i];
-            if(v.UsagePage!=1)continue;
             const unsigned lo=v.IsRange?v.Range.UsageMin:v.NotRange.Usage;
             const unsigned hi=v.IsRange?v.Range.UsageMax:v.NotRange.Usage;
-            if(v.IsAbsolute==FALSE||!v.BitSize||v.BitSize>32||v.LogicalMin>=v.LogicalMax||hi<lo||hi-lo>64){d.valuesPartial=true;continue;}
+            const auto maximum=analog::LogicalMaximum(v.LogicalMin,v.LogicalMax,v.BitSize);
+            o<<L"  VALUE "<<i<<L" page=0x"<<std::hex<<v.UsagePage<<L" usage=0x"<<lo<<L"..0x"<<hi<<std::dec
+             <<L" link="<<v.LinkCollection<<L" report="<<unsigned(v.ReportID)<<L" bits="<<v.BitSize
+             <<L" count="<<v.ReportCount<<L" absolute="<<unsigned(v.IsAbsolute)<<L" null="<<unsigned(v.HasNull)
+             <<L" alias="<<unsigned(v.IsAlias)<<L" range="<<unsigned(v.IsRange)
+             <<L" logical="<<v.LogicalMin<<L".." <<v.LogicalMax<<L" interpreted max="<<maximum
+             <<L" physical="<<v.PhysicalMin<<L".." <<v.PhysicalMax
+             <<L" data index="<<(v.IsRange?v.Range.DataIndexMin:v.NotRange.DataIndex)
+             <<L".." <<(v.IsRange?v.Range.DataIndexMax:v.NotRange.DataIndex)
+             <<L" bitfield=0x"<<std::hex<<v.BitField<<L" units=0x"<<v.Units<<L" exponent=0x"<<v.UnitsExp<<std::dec;
+            const wchar_t* reject=nullptr;
+            if(v.UsagePage!=1)reject=L"non Generic Desktop";
+            else if(!v.IsAbsolute)reject=L"relative flag";
+            else if(!v.BitSize||v.BitSize>32)reject=L"unsupported bit width";
+            else if(v.LogicalMin>=maximum)reject=L"invalid logical range";
+            else if(hi<lo||hi-lo>64)reject=L"invalid/large usage range";
+            else if(!v.IsRange&&v.ReportCount>1)reject=L"repeated usage/value array";
+            if(reject){d.valuesPartial=true;o<<L" | REJECTED: "<<reject<<L"\r\n";continue;}
+            unsigned accepted=0;
             for(unsigned u=lo;u<=hi;++u){
                 if(u<0x30||u>0x39)continue;
                 if(d.values.size()>=analog::MaxAxes){d.valuesPartial=true;break;}
-                if(std::any_of(d.values.begin(),d.values.end(),[&](const ValueField& f){return f.page==v.UsagePage&&f.usage==u&&f.link==v.LinkCollection;})){d.valuesPartial=true;continue;}
+                if(std::any_of(d.values.begin(),d.values.end(),[&](const ValueField& f){return f.page==v.UsagePage&&f.usage==u&&f.link==v.LinkCollection&&f.reportId==v.ReportID;})){d.valuesPartial=true;continue;}
                 ValueField f;f.page=v.UsagePage;f.usage=static_cast<USHORT>(u);f.link=v.LinkCollection;f.reportId=v.ReportID;
-                f.bits=v.BitSize;f.logicalMin=v.LogicalMin;f.logicalMax=v.LogicalMax;f.hat=u==0x39;f.nullable=v.HasNull!=FALSE;
-                d.values.push_back(std::move(f));
+                f.bits=v.BitSize;f.logicalMin=v.LogicalMin;f.logicalMax=maximum;f.hat=u==0x39;f.nullable=v.HasNull!=FALSE;
+                d.values.push_back(std::move(f));++accepted;
             }
+            o<<L" | accepted fields="<<accepted<<L" (others outside subset/duplicate/limit)\r\n";
         }
     }
-    if(!caps.NumberInputButtonCaps||caps.NumberInputButtonCaps>256)return;
+    if(!caps.NumberInputButtonCaps||caps.NumberInputButtonCaps>256){d.descriptor=o.str();return;}
     std::vector<HIDP_BUTTON_CAPS> buttons(caps.NumberInputButtonCaps);
     USHORT count=caps.NumberInputButtonCaps;
-    if(HidP_GetButtonCaps(HidP_Input,buttons.data(),&count,d.Data())!=HIDP_STATUS_SUCCESS)return;
-    bool found=false;
+    const auto status=HidP_GetButtonCaps(HidP_Input,buttons.data(),&count,d.Data());
+    o<<L"  HidP_GetButtonCaps status=0x"<<std::hex<<static_cast<ULONG>(status)<<std::dec<<L" count="<<count<<L"\r\n";
+    if(status!=HIDP_STATUS_SUCCESS||count>buttons.size()){d.descriptor=o.str();return;}
+    bool found=false,multi=false;
     for(USHORT i=0;i<count;++i){
-        if(buttons[i].UsagePage!=9)continue;
-        if(found&&d.reportId!=buttons[i].ReportID)return; // multi-report buttons not interpreted
-        found=true;d.reportId=buttons[i].ReportID;
+        const auto& b=buttons[i];
+        o<<L"  BUTTON "<<i<<L" page=0x"<<std::hex<<b.UsagePage<<L" usage=0x"<<(b.IsRange?b.Range.UsageMin:b.NotRange.Usage)
+         <<L"..0x"<<(b.IsRange?b.Range.UsageMax:b.NotRange.Usage)<<std::dec<<L" link="<<b.LinkCollection
+         <<L" report="<<unsigned(b.ReportID)<<L" absolute="<<unsigned(b.IsAbsolute)<<L"\r\n";
+        if(b.UsagePage!=9)continue;
+        if(found&&d.reportId!=b.ReportID)multi=true;
+        found=true;d.reportId=b.ReportID;
     }
     d.usageCapacity=HidP_MaxUsageListLength(HidP_Input,9,d.Data());
-    d.reportLength=caps.InputReportByteLength;
-    d.supported=found&&d.usageCapacity>0&&d.usageCapacity<=1024&&d.reportLength>0;
+    d.supported=found&&!multi&&d.usageCapacity>0&&d.usageCapacity<=1024&&d.reportLength>0;
+    o<<L"  Button decoder "<<(d.supported?L"supported subset":L"rejected")<<L" multi-report="<<multi<<L"\r\n";
+    d.descriptor=o.str();
+}
+// Bounded diagnostic samples, independent of successful decoding and capture
+// state. Only game-controller reports already delivered through Raw Input.
+inline void RememberRaw(Hid& d,const BYTE* report,DWORD length,uint64_t now){
+    ++d.rawReports;
+    constexpr size_t limit=64,bytes=128;
+    const size_t n=(std::min)(size_t(length),bytes);
+    if(!n)return;
+    if(!d.rawSamples.empty()){
+        const auto& last=d.rawSamples.back().second;
+        if(last.size()==n&&std::equal(last.begin(),last.end(),report))return;
+    }
+    if(d.rawSamples.size()>=limit){++d.rawOmitted;return;}
+    d.rawSamples.emplace_back(now,std::vector<BYTE>(report,report+n));
 }
 inline void Enrich(std::vector<Hid>& list){
     GUID guid{};HidD_GetHidGuid(&guid);
@@ -186,13 +246,18 @@ inline bool DecodeValues(Hid& d,const BYTE* report,DWORD length,uint64_t now){
         ULONG raw=0;
         const auto status=HidP_GetUsageValue(HidP_Input,f.page,f.link,f.usage,&raw,d.Data(),
             reinterpret_cast<PCHAR>(const_cast<BYTE*>(report)),length);
+        f.lastStatus=status;f.isNeutral=false;
         if(status!=HIDP_STATUS_SUCCESS){f.axis.valid=false;++f.invalid;continue;}
         const auto value=analog::SignedValue(raw,f.bits,f.logicalMin<0);
+        f.lastStatus=status;f.isNeutral=false;
         double normalized=0;
         if(!analog::Normalize(value,f.logicalMin,f.logicalMax,normalized)){
-            f.axis.valid=false;f.axis.raw=value;++f.invalid;continue;
+            f.axis.valid=false;f.axis.raw=value;
+            if(f.hat&&analog::HatNeutral(value,f.logicalMin,f.logicalMax,f.nullable)){f.isNeutral=true;++f.neutral;any=true;}
+            else ++f.invalid;
+            continue;
         }
-        f.axis.Set(normalized,value,now);any=true;
+        f.axis.Set(normalized,value,now);++f.validReads;any=true;
     }
     return any;
 }
@@ -200,8 +265,9 @@ inline bool Decode(Hid& d,const BYTE* report,DWORD length,std::vector<USAGE>& ac
     if(!d.supported||length!=d.reportLength||!length||report[0]!=d.reportId)return false;
     std::vector<USAGE> usages(d.usageCapacity);
     ULONG n=d.usageCapacity;
-    if(HidP_GetUsages(HidP_Input,9,0,usages.data(),&n,d.Data(),
-        reinterpret_cast<PCHAR>(const_cast<BYTE*>(report)),length)!=HIDP_STATUS_SUCCESS)return false;
+    d.buttonStatus=HidP_GetUsages(HidP_Input,9,0,usages.data(),&n,d.Data(),
+        reinterpret_cast<PCHAR>(const_cast<BYTE*>(report)),length);
+    if(d.buttonStatus!=HIDP_STATUS_SUCCESS||n>usages.size())return false;
     usages.resize(n);std::sort(usages.begin(),usages.end());
     active=std::move(usages);return true;
 }

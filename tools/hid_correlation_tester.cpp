@@ -1,5 +1,6 @@
 // Standalone read-only research tool. No GameInput DLL loaded, no output reports.
 #include "hid_inventory.h"
+#include "hid_backend_inventory.h"
 #include "hid_session_log.h"
 #include "hid_detailed_correlation.h"
 #include <sstream>
@@ -22,6 +23,10 @@ struct App {
     HWND live{};
     std::wstring liveText;
     unsigned maxBurstDelay=750;
+    uint64_t nextBackend=0;
+    std::wstring backendSnapshot;
+    std::vector<std::wstring> topologyTrace;
+    unsigned topologyOmitted=0;
     uint64_t epoch=0,captureStart=0,nextMeta=0,cooldown=0;
     unsigned topologyEvents=0;
     std::array<research::Slot,4> slots{};
@@ -58,7 +63,7 @@ struct App {
         if(logStatus)SetWindowTextW(logStatus,text.c_str());
     }
     void Record(const std::wstring& event){
-        if(log.Ready())log.Record(event,L"Result: "+outcome+L"\r\n"+Snapshot());
+        if(log.Ready())log.Record(event,L"Result: "+outcome+L"\r\n"+Snapshot()+DiagnosticDetails());
         LogStatus();
     }
     bool AutoEnabled()const{return automatic&&SendMessageW(automatic,BM_GETCHECK,0,0)==BST_CHECKED;}
@@ -71,6 +76,9 @@ struct App {
         capturing=false;completed=false;partial=false;results.clear();outcome=reason;ButtonsState();Record(L"CAPTURE CANCELLED");
     }
     void Schedule(const wchar_t* reason){
+        if(topologyTrace.size()<128){std::wostringstream o;o<<GetTickCount64()<<L"ms "<<reason;
+            for(unsigned i=0;i<slots.size();++i)o<<L" X"<<i<<L"="<<slots[i].result<<L"/"<<slots[i].state.dwPacketNumber;
+            topologyTrace.push_back(o.str());}else ++topologyOmitted;
         const bool first=!gate.pending;
         ++topologyEvents;
         gate.Change(GetTickCount64());maxBurstDelay=(std::max)(maxBurstDelay,static_cast<unsigned>(gate.Delay()));confirming=false;pendingSignature.clear();completed=false;partial=false;
@@ -85,7 +93,7 @@ struct App {
         if(!CanStart())return;
         if(autoStart&&(!AutoEnabled()||GetTickCount64()<cooldown))return;
         for(auto& s:slots){s.trace.clear();s.changes.clear();for(auto& a:s.axes)a.ResetCapture();}
-        for(auto& d:hid){d.trace.clear();d.changes.clear();d.reports=0;d.analogReports=0;for(auto& f:d.values){f.axis.ResetCapture();f.invalid=0;}}
+        for(auto& d:hid){d.trace.clear();d.changes.clear();d.reports=0;d.analogReports=0;for(auto& f:d.values){f.axis.ResetCapture();f.invalid=0;f.validReads=0;f.neutral=0;}}
         results.clear();completed=false;partial=false;capturing=true;captureStart=GetTickCount64();deadline=captureStart+15000;nextAnalog=captureStart;
         outcome=L"Capture all slots: test one button or move ONE stick axis/trigger repeatedly for 15s.";
         ButtonsState();Render();Record(autoStart?L"AUTO CAPTURE STARTED":L"CAPTURE STARTED");
@@ -169,6 +177,7 @@ struct App {
         const auto now=GetTickCount64();
         const auto signature=Signature(hid);
         if(!initialized){
+            backendSnapshot=research::SetupInventory()+research::DirectInputInventory();nextBackend=now+5000;
             ++epoch;initialized=true;
             outcome=L"Initial inventory; waiting for confirmation.";
             gate.Change(now);confirming=inventoryOk;pendingSignature=signature;
@@ -181,14 +190,22 @@ struct App {
             ButtonsState();Render();return;
         }
         confirming=false;pendingSignature.clear();gate.Clear();++epoch;
+        backendSnapshot=research::SetupInventory()+research::DirectInputInventory();nextBackend=GetTickCount64()+5000;
         outcome=L"Inventory ready. Tap one controller repeatedly; automatic capture enabled by default.";
         ButtonsState();Render();Record(L"SETTLED INVENTORY");nextAudit=now+3000;
+        topologyTrace.clear();topologyOmitted=0;
     }
     void AuditInventory(uint64_t now){
         if(gate.pending||closing||now<nextAudit)return;
         nextAudit=now+3000;
         // Only audit when idle, to avoid expensive descriptor queries during capture.
         if(capturing)return;
+        if(now>=nextBackend){
+            nextBackend=now+5000;
+            auto current=research::SetupInventory()+research::DirectInputInventory();
+            const bool empty=hid.empty()&&std::none_of(slots.begin(),slots.end(),[](const research::Slot& v){return v.Connected();});
+            if(current!=backendSnapshot||empty){backendSnapshot=std::move(current);Record(L"BACKEND INVENTORY AUDIT");}
+        }
         std::vector<research::Hid> fresh;
         if(!research::Inventory(fresh)||Signature(fresh)!=Signature(hid))
             Schedule(L"Periodic HID inventory differs; capture evidence invalidated.");
@@ -275,6 +292,7 @@ struct App {
         const auto now=GetTickCount64();
         Poll(true);if(gate.pending)return;
         for(DWORD i=0;i<data.dwCount;++i){
+            research::RememberRaw(*it,data.bRawData+size_t(i)*data.dwSizeHid,data.dwSizeHid,now);
             const bool values=research::DecodeValues(*it,data.bRawData+size_t(i)*data.dwSizeHid,data.dwSizeHid,now);
             bool motion=false;
             for(auto& f:it->values)if(f.axis.DetectMotion())motion=true;
@@ -298,7 +316,7 @@ struct App {
     }
     std::wstring Snapshot() const {
         std::wostringstream o;
-        o<<L"Research 0.4.0 | architecture "<<sizeof(void*)*8<<L"-bit | all XInput slots | capture "<<(capturing?L"active":L"inactive")<<L" | epoch "<<epoch<<L" | topology notifications "<<topologyEvents<<L" | settling "<<(gate.pending?L"yes":L"no")<<L" | quiet interval "<<gate.Delay()<<L"ms"<<L" | max burst delay "<<maxBurstDelay<<L"ms | partial "<<(partial?L"yes":L"no")<<L"\r\n";
+        o<<L"Research 0.4.1 | architecture "<<sizeof(void*)*8<<L"-bit | all XInput slots | capture "<<(capturing?L"active":L"inactive")<<L" | epoch "<<epoch<<L" | topology notifications "<<topologyEvents<<L" | settling "<<(gate.pending?L"yes":L"no")<<L" | quiet interval "<<gate.Delay()<<L"ms"<<L" | max burst delay "<<maxBurstDelay<<L"ms | partial "<<(partial?L"yes":L"no")<<L"\r\n";
         using WineVersion=const char* (__cdecl*)();
         auto ntdll=GetModuleHandleW(L"ntdll.dll");
         auto wine=ntdll?reinterpret_cast<WineVersion>(GetProcAddress(ntdll,"wine_get_version")):nullptr;
@@ -387,7 +405,8 @@ struct App {
                 o<<L"  page 0x"<<std::hex<<f.page<<L" usage 0x"<<f.usage<<std::dec
                  <<L" link "<<f.link<<L" report "<<unsigned(f.reportId)<<L" bits "<<f.bits
                  <<L" logical "<<f.logicalMin<<L".." <<f.logicalMax<<L" | "<<(f.hat?L"hat":L"axis")
-                 <<L" | "<<(a.valid?L"valid":L"unavailable/null")<<L" raw "<<a.raw<<L" | invalid reads "<<f.invalid;
+                 <<L" | "<<(f.isNeutral?L"neutral hat":a.valid?L"valid":L"unavailable")<<L" raw "<<a.raw<<L" | invalid reads "<<f.invalid
+                 <<L" | valid reads "<<f.validReads<<L" | neutral reads "<<f.neutral<<L" | HidP status=0x"<<std::hex<<static_cast<ULONG>(f.lastStatus)<<std::dec;
                 if(a.range.seen)o<<L" | normalized observed "<<std::fixed<<std::setprecision(3)<<a.range.low<<L".." <<a.range.high
                     <<L" | first "<<a.range.first<<L" | last "<<a.range.last<<L" | samples "<<a.range.samples
                     <<L" | movement "<<(a.range.Active()?L"yes":L"no");
@@ -408,6 +427,25 @@ struct App {
             <<L" | path "<<v.path<<L"\r\n";
         o<<L"\r\nPress-and-release slowly, only one controller. A match is provisional, not a physical ID guarantee.\r\n"
           <<L"Session log is saved beside this executable. Serial numbers and paths may be identifying; redact before sharing.";
+        return o.str();
+    }
+    std::wstring DiagnosticDetails()const{
+        std::wostringstream o;
+        o<<L"\r\nBACKEND INVENTORY (metadata only; cached at last rescan/audit)\r\n"<<backendSnapshot
+         <<L"\r\nTOPOLOGY EVENT TRACE (bounded 128, omitted "<<topologyOmitted<<L")\r\n";
+        for(const auto& t:topologyTrace)o<<L"  "<<t<<L"\r\n";
+        o<<L"\r\nHID DESCRIPTOR AND RAW REPORT DIAGNOSTICS (max 64 changed samples/collection/epoch, 128 bytes each)\r\n";
+        for(size_t i=0;i<hid.size();++i){
+            const auto& d=hid[i];
+            o<<L"HID #"<<i+1<<L" | "<<d.path<<L"\r\n"<<d.descriptor
+             <<L"  Last button HidP status=0x"<<std::hex<<static_cast<ULONG>(d.buttonStatus)<<std::dec
+             <<L" raw reports="<<d.rawReports<<L" stored samples="<<d.rawSamples.size()<<L" omitted="<<d.rawOmitted<<L"\r\n";
+            for(const auto& sample:d.rawSamples){
+                o<<L"  RAW "<<sample.first<<L"ms ";
+                for(auto b:sample.second)o<<std::hex<<std::setw(2)<<std::setfill(L'0')<<unsigned(b)<<L" ";
+                o<<std::dec<<L"\r\n";
+            }
+        }
         return o.str();
     }
     void DrawLive(){
@@ -468,7 +506,10 @@ struct App {
             return SetTimer(h,Timer,20,nullptr)?0:-1;
         }
         case WM_SIZE:if(a->report)a->Layout();return 0;
-        case WM_INPUT_DEVICE_CHANGE:if(a->report&&!a->closing)a->Schedule(L"HID arrival/removal; capture discarded.");return 0;
+        case WM_INPUT_DEVICE_CHANGE:if(a->report&&!a->closing){
+            std::wostringstream o;o<<L"HID "<<(w==GIDC_ARRIVAL?L"arrival":w==GIDC_REMOVAL?L"removal":L"change")
+                <<L" handle=0x"<<std::hex<<static_cast<UINT_PTR>(l);
+            a->Schedule(o.str().c_str());}return 0;
         case WM_INPUT:a->Raw(reinterpret_cast<HRAWINPUT>(l));return DefWindowProcW(h,m,w,l);
         case WM_COMMAND:
             if(HIWORD(w)==BN_CLICKED){
@@ -498,7 +539,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR cmd,int show){
     WNDCLASSW cls{};cls.hInstance=instance;cls.lpfnWndProc=App::Proc;cls.lpszClassName=L"HidCorrelationResearch";
     cls.hCursor=LoadCursorW(nullptr,IDC_ARROW);cls.hbrBackground=GetSysColorBrush(COLOR_BTNFACE);
     if(!RegisterClassW(&cls))return 1;
-    auto h=CreateWindowW(cls.lpszClassName,L"XInput - HID Correlation Tester | Research 0.4.0",
+    auto h=CreateWindowW(cls.lpszClassName,L"XInput - HID Correlation Tester | Research 0.4.1",
         WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,CW_USEDEFAULT,CW_USEDEFAULT,1050,720,nullptr,nullptr,instance,&app);
     if(!h)return 1;
     ShowWindow(h,app.smoke?SW_SHOWNOACTIVATE:show);UpdateWindow(h);
