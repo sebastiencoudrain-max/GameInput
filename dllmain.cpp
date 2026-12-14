@@ -89,13 +89,17 @@ struct XInputBackend
 	// before releasing that lock, preserving observation order.
 	DWORD Poll(int slot) noexcept
 	{
+		// Legacy mode never exposes fixed devices or retains subscriptions.
+		if (!devices[0]) return slots.Poll(slot, poll, TimestampMicroseconds);
 		const auto* before = slots.Get(slot);
 		const auto order = before ? before->topology.Last().order : 0;
 		const DWORD result = slots.Poll(slot, poll, TimestampMicroseconds);
 		if (before && devices[static_cast<unsigned>(slot)])
 		{
 			const auto& event = before->topology.Last();
-			if (event.order != order)
+			// Registration is serialized by ioMutex; a future subscriber
+			// obtains its own baseline rather than replaying old transitions.
+			if (event.order != order && callbacks.HasActive())
 				callbacks.Enqueue(devices[static_cast<unsigned>(slot)], event.timestamp,
 					event.current == hotplug::Presence::Present ? GameInputDeviceConnected : GameInputDeviceNoStatus,
 					event.previous == hotplug::Presence::Present ? GameInputDeviceConnected : GameInputDeviceNoStatus);
@@ -120,6 +124,7 @@ struct XInputBackend
 
 	void Dispatch() noexcept
 	{
+		if (!devices[0]) return;
 		callbacks.Drain();
 		if (const auto lost = callbacks.TakeOverflows())
 			LOG_SAFE(AixLog::Severity::error, "device callback queue overflow; subscriptions stopped: " << lost);

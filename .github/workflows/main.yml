@@ -162,6 +162,29 @@ jobs:
           )
           type input-latency.txt
 
+      - name: Benchmark CPU, polling and latency across hotplug modes
+        timeout-minutes: 5
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++14 /MT /O2 tests\hotplug_benchmark.cpp /Fe:hotplug_benchmark.exe /link xinput.lib
+          if errorlevel 1 exit /b 1
+          hotplug_benchmark.exe --seconds 2 > hotplug-performance.txt 2>&1
+          if errorlevel 1 (
+            type hotplug-performance.txt
+            exit /b 1
+          )
+          type hotplug-performance.txt
+
+      - name: Upload hotplug performance report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hotplug-performance-${{ matrix.arch }}
+          path: hotplug-performance.txt
+          if-no-files-found: ignore
+
       - name: Upload input latency benchmark
         if: always()
         uses: actions/upload-artifact@v4
@@ -300,14 +323,14 @@ jobs:
           Copy-Item LICENSE,README.md,CHANGELOG.md,THIRD_PARTY_NOTICES.md,VALIDATION.md,RELEASE_NOTES_RC1.md package/
           Copy-Item docs -Recurse -Destination package/docs
           New-Item -ItemType Directory -Path package/tools -Force | Out-Null
-          Copy-Item gameinput_test.exe,input_latency_benchmark.exe,gameinput_test_center.exe package/tools/
-          Copy-Item input-latency.txt package/
+          Copy-Item gameinput_test.exe,input_latency_benchmark.exe,gameinput_test_center.exe,hotplug_benchmark.exe package/tools/
+          Copy-Item input-latency.txt,hotplug-performance.txt package/
           Copy-Item dependency-audit/DEPENDENCIES.txt,dependency-audit/IMPORTS.txt,dependency-audit/ABI.txt,dependency-audit/EXPORTS.txt package/
           Copy-Item controller-preview.png package/docs/
           @("Source commit: $env:GITHUB_SHA", "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/tree/$env:GITHUB_SHA", "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/archive/$env:GITHUB_SHA.zip") | Set-Content -Encoding ascii package/SOURCE.txt
           $hash = (Get-FileHash package/gameinput.dll -Algorithm SHA256).Hash.ToLowerInvariant()
           "$hash  gameinput.dll" | Set-Content -Encoding ascii package/SHA256.txt
-          foreach ($name in @("gameinput_test.exe","input_latency_benchmark.exe","gameinput_test_center.exe")) {
+          foreach ($name in @("gameinput_test.exe","input_latency_benchmark.exe","gameinput_test_center.exe","hotplug_benchmark.exe")) {
             $toolHash = (Get-FileHash "package/tools/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
             "$toolHash  tools/$name" | Add-Content -Encoding ascii package/SHA256.txt
           }
@@ -371,7 +394,7 @@ jobs:
             mkdir -p "tools-$arch/docs"
             cp "$dir/tools/"*.exe "tools-$arch/"
             cp "$dir/docs/GAMEINPUT_TEST.md" "$dir/docs/INPUT_LATENCY.md" "$dir/docs/GAMEINPUT_TEST_CENTER.md" "$dir/docs/controller-preview.png" "tools-$arch/docs/"
-            cp "$dir/LICENSE" "$dir/THIRD_PARTY_NOTICES.md" "$dir/SOURCE.txt" "$dir/input-latency.txt" "tools-$arch/"
+            cp "$dir/LICENSE" "$dir/THIRD_PARTY_NOTICES.md" "$dir/SOURCE.txt" "$dir/input-latency.txt" "$dir/hotplug-performance.txt" "tools-$arch/"
             (cd "tools-$arch" && sha256sum ./*.exe > SHA256.txt && zip -qr "../$tag-tools-$arch.zip" .)
             assets+=("$tag-tools-$arch.zip")
           done

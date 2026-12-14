@@ -59,3 +59,5 @@ See [PRE_RC_REVIEW.md](docs/PRE_RC_REVIEW.md). The Test Center now uses an Xbox 
 [Branch and release policy / Organisation des branches](docs/BRANCHING.md)
 
 The graphical Test Center includes automatic XInput status cards, GameInput live subscription and reconnect counts, a bounded connection journal and optional autonomous mode. See [GAMEINPUT_TEST_CENTER.md](docs/GAMEINPUT_TEST_CENTER.md).
+
+Performance: [HOTPLUG_PERFORMANCE.md](docs/HOTPLUG_PERFORMANCE.md) compares previous CI timing reports. The new hotplug_benchmark.exe measures all three modes in one process, including idle CPU and foreground/worker polling counts. No physical latency claims.

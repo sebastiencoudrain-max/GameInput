@@ -8,6 +8,7 @@
 - Deliver confirmed connect/disconnect/reconnect notifications during observed XInput calls in multi mode, with 32-event FIFO per subscriber, ordered initial enumeration and nonrecursive dynamic dispatch. Stop on overflow; no background worker yet.
 - Add opt-in autonomous monitoring (MULTIPAD=1 and HOTPLUG=1): lazy 100 ms scans, idle parking, busy-lock skip, explicit process-lifetime module pin. Default remains unloadable and call-driven. Add monitor lifecycle and real DLL lifetime tests.
 - Update graphical Test Center with live XInput port cards, independent GameInput inventory and reconnect counts, 64-event journal, optional autonomous toggle, stable selection and legacy manual fallback. Add deterministic journal tests and expanded preview.
+- Add hotplug_benchmark.exe and packaged hotplug-performance.txt for same-process legacy/multi/autonomous comparison, mock paced reads, real read-only idle XInput, process CPU, per-slot probe counts and latency percentiles. Skip legacy callback dispatch and transition enqueue without active subscribers.
 - Publish commit-specific x86/x64 development pre-releases independently of release/1.2.0 maintenance.
 
 

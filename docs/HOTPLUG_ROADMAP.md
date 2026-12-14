@@ -7,7 +7,7 @@ Base: published 1.2.0-RC1 (b29b6db1c2a8aab1c0331970ebfdcaf41cc825ea), CI run 493
 1. Implemented the confirmed-presence transition model in the shared XInput bank, fake-clock regression tests and proposed callback contract (below). CI passed on x86/x64 at 5a81bbc (run 49308805937).
 2. Bounded device subscription registry, synchronous initial enumeration gate, stop/unregister and lifecycle tests passed x86/x64 CI at 63c4b22 (49309745129).
 3. Call-driven transition delivery passed x86/x64 CI at 70ff6c3 (49311060053). Autonomous monitor, idle parking and module pin/unload tests passed at 0b3ac97 (49312489485).
-4. Implemented graphical Test Center live topology dashboard, persistent subscription, independent XInput/GameInput reconnect counts and bounded event journal. GUI/journal CI pending. Next: measure polling latency and idle CPU usage.
+4. Graphical Test Center dashboard, journal tests, preview and publication passed x86/x64 CI at a495a22 (49314029089). Added three-mode CPU/polling/latency benchmark and conservative no-subscriber fast path; new CI pending.
 5. Stress, regression, audit and package 1.3.0 candidate, then separate maintenance branch. Physical acceptance remains pending.
 
 Do not claim physical identity across reconnects: XInput cannot establish it from the logical index alone. No complete native GameInput ABI or asynchronous behavior is promised until validated. The baseline build 44bf4f9 passed CI and was published; the first transition implementation is internal only.
@@ -35,3 +35,7 @@ Enable both GAMEINPUT2XINPUT_MULTIPAD=1 and GAMEINPUT2XINPUT_HOTPLUG=1 before th
 ## Milestone 5 — graphical diagnostic
 
 See [GAMEINPUT_TEST_CENTER.md](GAMEINPUT_TEST_CENTER.md). The GUI uses a cancellable-subscription capability probe, retains stable logical device entries, observes all direct XInput slots at ~250 ms, and can test call-driven or autonomous discovery separately. Its journal is bounded and labels direct and callback sources independently; event times are arrival times, not transport latency. No changes to DLL runtime in this milestone. Real GUI interaction, monitor overhead and Wine behavior remain to be tested.
+
+## Milestone 6 — performance
+
+See [HOTPLUG_PERFORMANCE.md](HOTPLUG_PERFORMANCE.md). The previous dev benchmark and RC1 comparison is recorded from actual CI reports. New same-process three-mode benchmark includes mock paced reads and real read-only idle XInput phases, foreground/worker poll counts and process CPU accounting. Legacy skips callback dispatch and inactive registry enqueue is avoided. CI results for this revision pending. Next: interpret results, stress/lifecycle audit and scoped candidate review.

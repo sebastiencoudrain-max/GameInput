@@ -12,8 +12,9 @@
 - [x] Implement opt-in autonomous monitor and explicit process-lifetime DLL pinning; default remains unloadable.
 - [x] Autonomous discovery, idle park/restart, shutdown and real module pin/unload smoke tests passed x86/x64 at 0b3ac97 (49312489485).
 - [x] Implement graphical topology dashboard, live subscription, reconnect counters and bounded journal.
-- [ ] Validate GUI/journal CI and visual preview.
-- [ ] Measure active/idle CPU and service-time overhead; review safer unloadable lifecycle for later full COM work.
+- [x] GUI/journal tests, preview rendering, smoke and publication passed x86/x64 at a495a22 (49314029089); real visual interaction remains pending.
+- [x] Compare existing RC1/dev synthetic reports; implement same-process three-mode CPU/polling/latency benchmark and inactive-subscriber fast path.
+- [ ] Validate new benchmark, compare measured CPU and latency, review lifecycle limits.
 - [ ] Test concurrency, reconnect, shutdown and legacy non-regression.
 - [ ] Validate real controllers and Wine separately.
 

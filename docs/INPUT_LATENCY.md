@@ -62,3 +62,7 @@ Run 49291960732: x64 synthetic mean 0.102 us (four-slot unchanged), 0.286 us (ne
 Run 49296527673 passed. Both x86 and x64 reported 20,128 active-slot polls (including warmup) and only one probe of each of the three empty slots. The actual all-unavailable real API test (100 unsuccessful calls, after warmup) averaged 0.101 us x86 and 0.076 us x64, compared with 73.014/77.424 us before throttling. This is the cached empty-port path, not physical input latency. Synthetic changed next-reading mean was 0.496 us x86 / 0.311 us x64. Hosted runner noise and additional bookkeeping preclude claiming a universal speedup for connected devices.
 
 The subsequent lock-scope revision 20aba04 passed run 49300823885. See [PRE_RC_REVIEW.md](PRE_RC_REVIEW.md) for mean/P99 comparisons with 0a77c7f. Measurements from different hosted machines are informational only.
+
+## 1.3.0 hotplug performance
+
+See [HOTPLUG_PERFORMANCE.md](HOTPLUG_PERFORMANCE.md) for verified RC1/dev baseline comparison and the new three-mode benchmark. Compiled packages include hotplug_benchmark.exe and hotplug-performance.txt after CI passes. The benchmark measures process CPU and API service time, not physical input lag.
