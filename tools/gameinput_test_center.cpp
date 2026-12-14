@@ -9,10 +9,11 @@
 #include <vector>
 #include "controller_visual.h"
 #include "topology_view.h"
+#include "config_dialog.h"
 
 namespace {
 constexpr int W=1000, H=900;
-enum { Browse=101, Load, Multi, Source, Refresh, Low, High, Left, Right, Stop, Latency, Report, Hotplug, ClearEvents, OlderEvents, NewerEvents };
+enum { Browse=101, Load, Multi, Source, Refresh, Low, High, Left, Right, Stop, Latency, Report, Hotplug, ClearEvents, OlderEvents, NewerEvents, EditConfig };
 HWND window, pathBox, multiBox, hotplugBox, sourceBox, statusBox, latencyBox, loadButton, browseButton, refreshButton, clearButton;
 HFONT font, headingFont;
 HBRUSH panelBrush;
@@ -478,9 +479,10 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
         font=CreateFontW(-17,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
         headingFont=CreateFontW(-24,0,0,0,FW_SEMIBOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,CLEARTYPE_QUALITY,DEFAULT_PITCH,L"Segoe UI");
         panelBrush=CreateSolidBrush(RGB(16,24,36));
-        pathBox=Control(L"EDIT",L"",WS_BORDER|ES_AUTOHSCROLL,24,46,690,30);
-        browseButton=Control(L"BUTTON",L"Browse...",BS_PUSHBUTTON,726,46,110,30,Browse);
-        loadButton=Control(L"BUTTON",L"Load DLL",BS_PUSHBUTTON,848,46,126,30,Load);
+        pathBox=Control(L"EDIT",L"",WS_BORDER|ES_AUTOHSCROLL,24,46,565,30);
+        browseButton=Control(L"BUTTON",L"Browse...",BS_PUSHBUTTON,600,46,110,30,Browse);
+        loadButton=Control(L"BUTTON",L"Load DLL",BS_PUSHBUTTON,720,46,115,30,Load);
+        Control(L"BUTTON",L"Configuration",BS_PUSHBUTTON,845,46,129,30,EditConfig);
         multiBox=Control(L"BUTTON",L"Multi mode",BS_AUTOCHECKBOX,24,86,125,30,Multi);
         SendMessageW(multiBox,BM_SETCHECK,BST_CHECKED,0);
         hotplugBox=Control(L"BUTTON",L"Autonomous",BS_AUTOCHECKBOX,155,86,145,30,Hotplug);
@@ -506,6 +508,7 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
         sessionStart=GetTickCount64();
         UpdateTopology(true);
         if(!SetTimer(h,1,16,nullptr))return -1;
+        if(smoke && !config_editor::Show(h,exeDir+L"\\gameinput-smoke-unused.ini",true))return -1;
         if(smoke && !SetTimer(h,2,400,nullptr))return -1;
         return 0;
     case WM_COMMAND:
@@ -516,6 +519,17 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
             switch(LOWORD(wp)){
             case Browse:BrowseDll();break;
             case Load:LoadDll();break;
+            case EditConfig:{
+                StopRumble();
+                wchar_t raw[32768]{};
+                GetWindowTextW(pathBox,raw,_countof(raw));
+                if(!*raw){BrowseDll();GetWindowTextW(pathBox,raw,_countof(raw));}
+                auto ini=config_editor::IniPath(raw);
+                if(ini.empty()){Label(statusBox,L"Select an existing DLL before editing its configuration.");break;}
+                if(!config_editor::Show(h,ini))Label(statusBox,L"Unable to open configuration editor.");
+                else Label(statusBox,L"Configuration closed. Restart the game to apply saved changes.");
+                break;
+            }
             case Refresh:RefreshSources();break;
             case Multi:EnableWindow(hotplugBox,SendMessageW(multiBox,BM_GETCHECK,0,0)==BST_CHECKED);break;
             case ClearEvents:{std::lock_guard<std::mutex> lock(inventory->mutex);inventory->journal.ClearEvents();displayed=inventory->journal;logOffset=0;break;}
