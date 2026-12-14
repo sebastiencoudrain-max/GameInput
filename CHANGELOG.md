@@ -2,7 +2,8 @@
 
 ## 1.3.0-dev (unreleased)
 
-- Open the hotplug/reconnect development cycle from published 1.2.0-RC1; no new runtime features yet.
+- Open the hotplug/reconnect development cycle from published 1.2.0-RC1.
+- Track confirmed logical slot presence independently of readable input; suppress duplicate connection events and preserve presence across unexpected XInput failures. Add deterministic transition order, connection generation and 10,000-cycle regression tests. No callback delivery yet.
 - Publish commit-specific x86/x64 development pre-releases independently of release/1.2.0 maintenance.
 
 

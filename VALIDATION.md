@@ -2,8 +2,9 @@
 
 - [x] Base RC1 published with x86/x64 CI, ABI and import gates (b29b6db, run 49303988963).
 - [x] Separate release/1.2.0 maintenance and open 1.3.0-dev metadata and CI publication.
-- [ ] Validate 1.3.0-dev baseline build and pre-release publication.
-- [ ] Define callback contract and connection transition model.
+- [x] 1.3.0-dev baseline build and pre-release publication passed at 44bf4f9 (run 49305323345).
+- [x] Define proposed callback contract and implement confirmed connection model integrated in the slot bank.
+- [ ] Validate transition regression and performance in x86/x64 CI.
 - [ ] Implement subscription lifecycle and notifications.
 - [ ] Test concurrency, reconnect, shutdown and legacy non-regression.
 - [ ] Validate real controllers and Wine separately.

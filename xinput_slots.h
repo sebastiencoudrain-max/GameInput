@@ -3,6 +3,7 @@
 #include <xinput.h>
 #include <array>
 #include <cstdint>
+#include "connection_tracker.h"
 
 namespace xinput_slots
 {
@@ -16,13 +17,24 @@ namespace xinput_slots
         std::uint64_t sequence = 0;
         std::uint64_t timestamp = 0;
         std::uint64_t order = 0; // total observation order, including equal QPC timestamps
-        std::uint64_t generation = 0; // changes on each observed connection
+        std::uint64_t generation = 0; // reading generation; also changes after transient read errors
+        hotplug::Tracker topology; // confirmed logical presence, independent of readable sample
     };
 
     class Bank
     {
         std::array<State, XUSER_MAX_COUNT> slots_{};
         std::uint64_t nextOrder_ = 0;
+        std::uint64_t nextTransitionOrder_ = 0;
+
+        template<class Clock>
+        void Observe(State& state, hotplug::Observation observation, Clock& clock) noexcept
+        {
+            if (state.topology.WouldNotify(observation))
+                state.topology.Observe(observation, clock(), ++nextTransitionOrder_);
+            else
+                state.topology.Observe(observation, 0, 0);
+        }
 
     public:
         static constexpr bool Valid(int slot) noexcept
@@ -49,6 +61,8 @@ namespace xinput_slots
             {
                 current.connected = false;
                 current.sample = {};
+                Observe(current, result == ERROR_DEVICE_NOT_CONNECTED
+                    ? hotplug::Observation::Disconnected : hotplug::Observation::Unavailable, clock);
                 return result;
             }
 
@@ -63,6 +77,11 @@ namespace xinput_slots
             }
             current.sample = sample;
             current.connected = true;
+            // Reuse the sample timestamp on a confirmed connection. Do not
+            // add a second clock call or advance input sequence for topology.
+            if (current.topology.WouldNotify(hotplug::Observation::Connected))
+                current.topology.Observe(hotplug::Observation::Connected,
+                    current.timestamp, ++nextTransitionOrder_);
             return ERROR_SUCCESS;
         }
 
