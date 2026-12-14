@@ -14,8 +14,9 @@
 - [x] Implement graphical topology dashboard, live subscription, reconnect counters and bounded journal.
 - [x] GUI/journal tests, preview rendering, smoke and publication passed x86/x64 at a495a22 (49314029089); real visual interaction remains pending.
 - [x] Compare existing RC1/dev synthetic reports; implement same-process three-mode CPU/polling/latency benchmark and inactive-subscriber fast path.
-- [ ] Validate new benchmark, compare measured CPU and latency, review lifecycle limits.
-- [ ] Test concurrency, reconnect, shutdown and legacy non-regression.
+- [x] Benchmark reviewed; see docs/HOTPLUG_PERFORMANCE.md and docs/AUDIT_1.3.0.md. CPU granularity and physical latency remain unresolved.
+- [x] Runtime baseline 2c760d2 passed both architecture jobs and publication (49327650685), including logger concurrency, 41 real DLL load/unload cycles, GDI ownership, GUI smoke and ABI/import audits.
+- [ ] Named 1.3.0-RC1 metadata, exact-revision x86/x64 CI and publication.
 - [ ] Validate real controllers and Wine separately.
 
 Historical 1.2.0 evidence follows; it does not certify 1.3.0 runtime changes.
