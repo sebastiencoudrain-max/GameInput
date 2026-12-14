@@ -4,7 +4,7 @@
 
 Use the [branch overview](../README.md) and its artifact links. Upstream 1.0.4 (original branch) is the historical XInput reference. The maintainer-approved 1.1.0 stable release on master exposes one virtual gamepad with classic two-motor rumble and static MSVC Release runtime. Steam Input is an optional experimental four-channel adapter. HID is a standalone metadata probe, not a driver. The SDL3 branch is reserved for research: no SDL3 backend exists yet.
 
-The upstream 1.0.3 DLL was reported working in RENNSPORT on Batocera 44; upstream also lists Stalker 2 and Kingdom Come: Deliverance II. Do not treat those reports as validation of 1.1.0 or any experimental branch. Controlled tests will be documented individually; dev now prepares 1.2.0. See [COMPATIBILITY.md](COMPATIBILITY.md).
+The upstream 1.0.3 DLL was reported working in RENNSPORT on Batocera 44; upstream also lists Stalker 2 and Kingdom Come: Deliverance II. Do not treat those reports as validation of 1.1.0 or any experimental branch. Controlled tests will be documented individually; release/1.3.0 prepares the 1.3.0 candidate. See [COMPATIBILITY.md](COMPATIBILITY.md).
 
 ## Download, verify and install
 
@@ -97,3 +97,7 @@ RC1 is a prerelease, not the stable release. Legacy mode remains default. Set `G
 ## Experimental autonomous discovery (1.3.0-dev)
 
 Set `GAMEINPUT2XINPUT_MULTIPAD=1` and `GAMEINPUT2XINPUT_HOTPLUG=1` before the first GameInputCreate. The monitor starts only with a device subscription, attempts scans about every 100 ms (not a hard bound), and parks when no active subscriptions remain. **This optional mode pins the DLL until process exit; it cannot be unloaded/replaced mid-process.** Default call-driven mode is unchanged. Callbacks may run on the monitor thread; unregister successfully before freeing context. Restart to change mode. Physical and Wine validation remain pending.
+
+## Local configuration (1.3.0)
+
+Create gameinput2xinput.ini beside each game's DLL (see the French guide for a complete example), or use the Test Center Configuration page without loading the DLL. Default MultiPad and Hotplug.Enabled are false; logging is enabled with Info level, 5 MiB limit and three archives. Environment variables take precedence; restart after changes. Autonomous hotplug requires both MultiPad and Hotplug.Enabled and pins the module until process exit. Logs are local to the game. Physical Windows/Wine/Proton acceptance is deferred.
