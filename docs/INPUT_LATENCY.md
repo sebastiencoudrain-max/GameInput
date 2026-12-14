@@ -50,3 +50,5 @@ input_latency_benchmark.exe > input-latency.txt
 ```
 
 Tests do not send vibrations. No timing target is asserted until a reproducible baseline is collected.
+
+The compiled synthetic benchmark is also supplied in the development pre-release tools-only archives and complete DLL packages. It measures the implementation compiled into that executable, not an external DLL; use gameinput_test.exe --latency to measure a chosen DLL. Verify the source revision and hashes before comparing.

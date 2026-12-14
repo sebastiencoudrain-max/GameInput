@@ -4,7 +4,7 @@
 
 ## Download / Téléchargement
 
-From a successful dev Actions run, extract `gameinput-test-x64` or `gameinput-test-x86`. The development DLL archive also contains `tools/gameinput_test.exe`. Select a trusted project DLL explicitly; the utility executes that DLL's code. Do not use unrelated DLLs or newer unknown ABIs.
+Prefer the [development pre-releases](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases), selecting the matching `*-tools-x64.zip` or `*-tools-x86.zip` (diagnostic and synthetic benchmark). Alternatively, from a successful dev Actions run, extract `gameinput-test-x64` or `gameinput-test-x86`. The development DLL archive also contains `tools/gameinput_test.exe`. Select a trusted project DLL explicitly; the utility executes that DLL's code. Do not use unrelated DLLs or newer unknown ABIs.
 
 ## Usage (Windows Developer Command Prompt or cmd)
 
