@@ -277,7 +277,7 @@ jobs:
     permissions:
       contents: write
     concurrency:
-      group: prerelease-maintenance-${{ env.CANDIDATE_VERSION }}
+      group: prerelease-maintenance-1.2.0
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
