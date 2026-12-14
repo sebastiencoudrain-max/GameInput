@@ -6,8 +6,10 @@
 - [x] Define proposed callback contract and implement confirmed connection model integrated in the slot bank.
 - [x] Transition regression and existing benchmark/ABI gates passed x86/x64 at 5a81bbc (run 49308805937).
 - [x] Implement bounded subscription registry, gated enumeration, stop/unregister and timeout semantics in opt-in multi mode.
-- [ ] Validate lifecycle tests and existing x86/x64 regression gates.
-- [ ] Integrate dynamic transition delivery; no polling worker yet.
+- [x] Lifecycle and regression gates passed x86/x64 at 63c4b22 (run 49309745129).
+- [x] Integrate call-driven dynamic transition delivery and bounded subscriber FIFO.
+- [ ] Validate dynamic delivery, queue overflow, ordering and existing CI gates.
+- [ ] Evaluate idle discovery and worker/module lifetime.
 - [ ] Test concurrency, reconnect, shutdown and legacy non-regression.
 - [ ] Validate real controllers and Wine separately.
 

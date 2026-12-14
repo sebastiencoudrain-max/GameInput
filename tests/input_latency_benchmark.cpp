@@ -38,6 +38,8 @@ namespace
         assert(SUCCEEDED(input.RegisterDeviceCallback(nullptr, GameInputKindGamepad,
             GameInputDeviceConnected, GameInputBlockingEnumeration, &inv, Enumerated, &token)));
         assert(inv.first);
+        input.StopCallback(token);
+        input.UnregisterCallback(token, 1000000);
         return inv.first;
     }
     constexpr unsigned Samples = 20000;

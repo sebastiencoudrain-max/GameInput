@@ -79,8 +79,42 @@ struct XInputBackend
 	OutputFn output;
 	std::mutex ioMutex;
 	xinput_slots::Bank slots;
+	hotplug::DeviceCallbacks callbacks;
+	std::array<IGameInputDevice*, XUSER_MAX_COUNT> devices{};
 
 	XInputBackend(PollFn get, OutputFn set) : poll(get), output(set) {}
+
+	// Caller holds ioMutex. Every observed fixed-slot transition is queued
+	// before releasing that lock, preserving observation order.
+	DWORD Poll(int slot) noexcept
+	{
+		const auto* before = slots.Get(slot);
+		const auto order = before ? before->topology.Last().order : 0;
+		const DWORD result = slots.Poll(slot, poll, TimestampMicroseconds);
+		if (before && devices[static_cast<unsigned>(slot)])
+		{
+			const auto& event = before->topology.Last();
+			if (event.order != order)
+				callbacks.Enqueue(devices[static_cast<unsigned>(slot)], event.timestamp,
+					event.current == hotplug::Presence::Present ? GameInputDeviceConnected : GameInputDeviceNoStatus,
+					event.previous == hotplug::Presence::Present ? GameInputDeviceConnected : GameInputDeviceNoStatus);
+		}
+		return result;
+	}
+
+	void Dispatch() noexcept
+	{
+		callbacks.Drain();
+		if (const auto lost = callbacks.TakeOverflows())
+			LOG_SAFE(AixLog::Severity::error, "device callback queue overflow; subscriptions stopped: " << lost);
+	}
+};
+
+ // Declare before the I/O lock: dispatch only after every exit unlocks it.
+struct DispatchOnExit
+{
+	XInputBackend& backend;
+	~DispatchOnExit() { backend.Dispatch(); }
 };
 
 class GameInputDeviceState {
@@ -211,9 +245,9 @@ public:
 		LOG_FUNCTION_CALL;
 		if (_deviceState->fixedSlot < 0)
 			return GameInputDeviceConnected; // retain legacy virtual enumeration
+		DispatchOnExit dispatch{_deviceState->backend};
 		std::lock_guard<std::mutex> lock(_deviceState->backend.ioMutex);
-		const DWORD result = _deviceState->backend.slots.Poll(_deviceState->fixedSlot,
-			_deviceState->backend.poll, TimestampMicroseconds);
+		const DWORD result = _deviceState->backend.Poll(_deviceState->fixedSlot);
 		return result == ERROR_SUCCESS ? GameInputDeviceConnected : GameInputDeviceNoStatus;
 	}
 
@@ -263,6 +297,7 @@ public:
 			: input_math::ClassicRumble(0.0f, 0.0f, 0.0f, 0.0f);
 		XINPUT_VIBRATION vibration = { speeds.low, speeds.high };
 
+		DispatchOnExit dispatch{_deviceState->backend};
 		std::unique_lock<std::mutex> lock(_deviceState->backend.ioMutex);
 		const int slot = _deviceState->xinputSlot.load();
 		if (slot < 0 || slot >= static_cast<int>(XUSER_MAX_COUNT))
@@ -275,7 +310,7 @@ public:
 		// Fixed devices can receive output before their first reading. Refresh
 		// the known connection state without ever selecting a different slot.
 		if (_deviceState->fixedSlot >= 0)
-			_deviceState->backend.slots.Poll(slot, _deviceState->backend.poll, TimestampMicroseconds);
+			_deviceState->backend.Poll(slot);
 
 		// Always forward requests (including zero); do not suppress a stop or refresh.
 		const DWORD result = _deviceState->backend.slots.Rumble(slot, vibration, _deviceState->backend.output);
@@ -585,6 +620,7 @@ public:
 			return true;
 		}
 
+		DispatchOnExit dispatch{_deviceState->backend};
 		std::unique_lock<std::mutex> lock(_deviceState->backend.ioMutex);
 		bool xinputSuccess = false;
 		XINPUT_STATE captured{};
@@ -599,7 +635,7 @@ public:
 		if (_deviceState->fixedSlot >= 0)
 		{
 			const int slot = _deviceState->fixedSlot;
-			if (_deviceState->backend.slots.Poll(slot, _deviceState->backend.poll, TimestampMicroseconds) != ERROR_SUCCESS)
+			if (_deviceState->backend.Poll(slot) != ERROR_SUCCESS)
 				return false;
 			const auto* sample = _deviceState->backend.slots.Get(slot);
 			_timestamp.store(sample->timestamp);
@@ -621,7 +657,7 @@ public:
 
 			for (DWORD i = 0; i < XUSER_MAX_COUNT; ++i)
 			{
-				const DWORD result = _deviceState->backend.slots.Poll(static_cast<int>(i), _deviceState->backend.poll, TimestampMicroseconds);
+				const DWORD result = _deviceState->backend.Poll(static_cast<int>(i));
 				if (result == ERROR_SUCCESS)
 				{
 					acquiredSlot = static_cast<int>(i);
@@ -643,7 +679,7 @@ public:
 		}
 		else
 		{
-			const DWORD result = _deviceState->backend.slots.Poll(xinputSlot, _deviceState->backend.poll, TimestampMicroseconds);
+			const DWORD result = _deviceState->backend.Poll(xinputSlot);
 			xinputSuccess = result == ERROR_SUCCESS;
 			if (!xinputSuccess)
 			{
@@ -754,7 +790,6 @@ private:
 	DeviceBinding _slot3{ _backend, 3 };
 	std::array<DeviceBinding*, XUSER_MAX_COUNT> _fixed{{ &_slot0, &_slot1, &_slot2, &_slot3 }};
 	std::atomic<GameInputCallbackToken> _nextCallbackToken{1}; // legacy only
-	hotplug::DeviceCallbacks _deviceCallbacks;
 	// Bounded observed-sample journal, not the native asynchronous 500 ms stream.
 	static constexpr unsigned HistoryCapacity = 64;
 	std::array<GameInputReading*, HistoryCapacity> _history{};
@@ -798,7 +833,7 @@ private:
 			previous->lastResult == ERROR_DEVICE_NOT_CONNECTED && now < binding.nextEmptyProbe)
 			return GAMEINPUT_E_DEVICE_DISCONNECTED;
 
-		const DWORD polled = _backend.slots.Poll(slot, _backend.poll, TimestampMicroseconds);
+		const DWORD polled = _backend.Poll(slot);
 		binding.nextEmptyProbe = polled == ERROR_DEVICE_NOT_CONNECTED ? now + EmptyProbeIntervalMs : 0;
 		if (polled == ERROR_DEVICE_NOT_CONNECTED)
 			return GAMEINPUT_E_DEVICE_DISCONNECTED;
@@ -835,6 +870,7 @@ private:
 			return GAMEINPUT_E_DEVICE_NOT_FOUND;
 		if (next && !referenceReading)
 			return E_POINTER;
+		DispatchOnExit dispatch{_backend};
 		DeferredSnapshotDrops retired;
 		std::lock_guard<std::mutex> lock(_backend.ioMutex);
 		uint64_t referenceOrder = 0;
@@ -913,7 +949,12 @@ private:
 public:
 	explicit GameInput(bool multi = false, XInputBackend::PollFn poll = XInputGetState,
 		XInputBackend::OutputFn output = XInputSetState, TickFn tick = GetTickCount64)
-		: _backend(poll, output), _multi(multi), _tick(tick) {}
+		: _backend(poll, output), _multi(multi), _tick(tick)
+	{
+		if (_multi)
+			for (unsigned i = 0; i < _fixed.size(); ++i)
+				_backend.devices[i] = &_fixed[i]->device;
+	}
 
 	~GameInput()
 	{
@@ -1048,31 +1089,41 @@ public:
 				enumerationKind != GameInputBlockingEnumeration &&
 				enumerationKind != GameInputAsyncEnumeration)
 				return E_INVALIDARG;
+			if (!callbackToken) return E_POINTER;
+			DispatchOnExit dispatch{_backend};
 			GameInputCallbackToken token = 0;
-			const HRESULT registered = _deviceCallbacks.Register(device, context, callbackFunc, token);
-			if (FAILED(registered))
-				return registered;
-			if (callbackToken != nullptr)
-				*callbackToken = token;
-			if (enumerationKind == GameInputNoEnumeration)
-				return S_OK; // subscription retained; dynamic delivery in next milestone
-
-			// Enumerate a connection snapshot. Do not invoke application code
-			// under the shared I/O lock. No async hotplug notifications yet.
+			const bool enumerate = enumerationKind != GameInputNoEnumeration;
 			std::array<bool, XUSER_MAX_COUNT> connected{};
+			std::array<uint64_t, XUSER_MAX_COUNT> timestamps{};
 			{
 				std::lock_guard<std::mutex> lock(_backend.ioMutex);
+				// Establish a baseline before registering. Existing subscribers
+				// see any transitions observed during this scan, the new one
+				// receives only its requested initial snapshot or later changes.
 				for (unsigned i = 0; i < _fixed.size(); ++i)
 				{
 					if (!device || device == &_fixed[i]->device)
-						connected[i] = _backend.slots.Poll(static_cast<int>(i),
-							_backend.poll, TimestampMicroseconds) == ERROR_SUCCESS;
+					{
+						_backend.Poll(static_cast<int>(i));
+						connected[i] = _backend.slots.Get(static_cast<int>(i))->topology.Current()
+							== hotplug::Presence::Present;
+						if (connected[i]) timestamps[i] = TimestampMicroseconds();
+					}
 				}
+				const HRESULT registered = _backend.callbacks.Register(device, context, callbackFunc, token, enumerate);
+				if (FAILED(registered)) return registered;
+				*callbackToken = token;
 			}
-			for (unsigned i = 0; i < _fixed.size(); ++i)
-				if (connected[i])
-					_deviceCallbacks.Invoke(token, &_fixed[i]->device, TimestampMicroseconds(),
-						GameInputDeviceConnected, GameInputDeviceNoStatus);
+			if (enumerate)
+			{
+				// Initial snapshot on this thread. Newly queued transitions
+				// cannot overtake it even with concurrent or reentrant polling.
+				for (unsigned i = 0; i < _fixed.size(); ++i)
+					if (connected[i])
+						_backend.callbacks.Invoke(token, &_fixed[i]->device, timestamps[i],
+							GameInputDeviceConnected, GameInputDeviceNoStatus);
+				_backend.callbacks.FinishInitial(token);
+			}
 			return S_OK;
 		}
 
@@ -1100,13 +1151,13 @@ public:
 	void STDMETHODCALLTYPE StopCallback(GameInputCallbackToken callbackToken) noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		if (_multi) _deviceCallbacks.Stop(callbackToken);
+		if (_multi) _backend.callbacks.Stop(callbackToken);
 	}
 
 	bool STDMETHODCALLTYPE UnregisterCallback(GameInputCallbackToken callbackToken, uint64_t timeoutInMicroseconds) noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		return _multi && _deviceCallbacks.Unregister(callbackToken, timeoutInMicroseconds);
+		return _multi && _backend.callbacks.Unregister(callbackToken, timeoutInMicroseconds);
 	}
 
 	HRESULT STDMETHODCALLTYPE CreateDispatcher(IGameInputDispatcher** dispatcher) noexcept override
