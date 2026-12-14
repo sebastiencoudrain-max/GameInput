@@ -337,6 +337,8 @@ public:
 	HRESULT STDMETHODCALLTYPE ExecuteRawDeviceIoControl(uint32_t controlCode, size_t inputBufferSize, const void* inputBuffer, size_t outputBufferSize, void* outputBuffer, size_t* outputSize) noexcept override
 	{
 		LOG_FUNCTION_CALL;
+		if (outputSize != nullptr)
+			*outputSize = 0;
 		return E_NOTIMPL;
 	}
 
@@ -422,6 +424,8 @@ public:
 	bool STDMETHODCALLTYPE GetRawReport(IGameInputRawDeviceReport** report) noexcept override
 	{
 		LOG_FUNCTION_CALL;
+		if (report != nullptr)
+			*report = nullptr;
 		return false;
 	}
 
@@ -701,6 +705,8 @@ public:
 	HRESULT STDMETHODCALLTYPE RegisterReadingCallback(IGameInputDevice* device, GameInputKind inputKind, float analogThreshold, void* context, GameInputReadingCallback callbackFunc, GameInputCallbackToken* callbackToken) noexcept override
 	{
 		LOG_FUNCTION_CALL;
+		if (callbackToken != nullptr)
+			*callbackToken = 0;
 		return E_NOTIMPL;
 	}
 
@@ -732,12 +738,16 @@ public:
 	HRESULT STDMETHODCALLTYPE RegisterGuideButtonCallback(IGameInputDevice* device, void* context, GameInputGuideButtonCallback callbackFunc, GameInputCallbackToken* callbackToken) noexcept override
 	{
 		LOG_FUNCTION_CALL;
+		if (callbackToken != nullptr)
+			*callbackToken = 0;
 		return E_NOTIMPL;
 	}
 
 	HRESULT STDMETHODCALLTYPE RegisterKeyboardLayoutCallback(IGameInputDevice* device, void* context, GameInputKeyboardLayoutCallback callbackFunc, GameInputCallbackToken* callbackToken) noexcept override
 	{
 		LOG_FUNCTION_CALL;
+		if (callbackToken != nullptr)
+			*callbackToken = 0;
 		return E_NOTIMPL;
 	}
 

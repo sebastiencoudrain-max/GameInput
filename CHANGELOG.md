@@ -19,4 +19,9 @@
 - Return the virtual device from GetDevice and initialize one-shot enumeration callback tokens.
 - Add a hardware-independent DLL load and GameInput ABI smoke test to both CI architectures.
 
+- Clear remaining documented output values on unsupported callback, raw-report and raw-I/O calls without implementing new functionality.
+- Extend automated tests for unsupported API calls and numeric edge cases.
+- Validate the exact DLL file version in CI and write a portable SHA-256 checksum file.
+- Separate SDL3 experimentation from conservative XInput maintenance; clarify Batocera DLL override instructions.
+
 Game-level runtime validation on Batocera and Windows is pending. No new GameInput ABI or multiplayer support is claimed.

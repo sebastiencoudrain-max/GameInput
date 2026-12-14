@@ -61,6 +61,25 @@ int wmain(int argc, wchar_t** argv)
     CHECK(data.calls == 1 && data.device != nullptr && token != 0 && token == data.token);
     CHECK(data.timestamp >= end);
     CHECK(data.device->GetDeviceInfo() != nullptr);
+    // Unsupported methods must leave output values in a predictable state.
+    GameInputCallbackToken unsupportedToken = 999;
+    CHECK(input->RegisterReadingCallback(nullptr, GameInputKindGamepad,
+        0.0f, nullptr, nullptr, &unsupportedToken) == E_NOTIMPL);
+    CHECK(unsupportedToken == 0);
+    unsupportedToken = 999;
+    CHECK(input->RegisterGuideButtonCallback(nullptr, nullptr, nullptr, &unsupportedToken) == E_NOTIMPL);
+    CHECK(unsupportedToken == 0);
+    unsupportedToken = 999;
+    CHECK(input->RegisterKeyboardLayoutCallback(nullptr, nullptr, nullptr, &unsupportedToken) == E_NOTIMPL);
+    CHECK(unsupportedToken == 0);
+    size_t outputSize = 999;
+    CHECK(data.device->ExecuteRawDeviceIoControl(0, 0, nullptr, 0, nullptr, &outputSize) == E_NOTIMPL);
+    CHECK(outputSize == 0);
+    IGameInputDispatcher* dispatcher = reinterpret_cast<IGameInputDispatcher*>(input);
+    CHECK(input->CreateDispatcher(&dispatcher) == E_NOTIMPL && dispatcher == nullptr);
+    void* unknown = input;
+    const IID unsupportedId = {0xffffffff, 0xffff, 0xffff, {0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff}};
+    CHECK(input->QueryInterface(unsupportedId, &unknown) == E_NOINTERFACE && unknown == nullptr);
     GameInputBatteryState battery = {};
     data.device->GetBatteryState(&battery);
     CHECK(battery.status == GameInputBatteryUnknown);
@@ -73,6 +92,14 @@ int wmain(int argc, wchar_t** argv)
     reading->GetDevice(&readingDevice);
     CHECK(readingDevice == data.device);
     CHECK(!reading->GetGamepadState(nullptr));
+    IGameInputRawDeviceReport* report = reinterpret_cast<IGameInputRawDeviceReport*>(reading);
+    CHECK(!reading->GetRawReport(&report) && report == nullptr);
+    IGameInputReading* unsupportedReading = reading;
+    CHECK(input->GetPreviousReading(reading, GameInputKindGamepad, data.device, &unsupportedReading) == E_NOTIMPL);
+    CHECK(unsupportedReading == nullptr);
+    unsupportedReading = reading;
+    CHECK(input->GetTemporalReading(0, data.device, &unsupportedReading) == E_NOTIMPL);
+    CHECK(unsupportedReading == nullptr);
     // Hardware is optional on CI; exercise the polling path without assuming a device.
     GameInputGamepadState gamepad = {};
     (void)reading->GetGamepadState(&gamepad);

@@ -22,10 +22,10 @@ The upstream 1.0.3 DLL was reported working with RENNSPORT on Batocera 44. Versi
 Preserve Batocera's DirectX DLL overrides when adding the GameInput native override. For example, in the game's `autorun.cmd` (adapt if your configuration differs):
 
 ```ini
-ENV=env WINEDLLOVERRIDES="${WINEDLLOVERRIDES};gameinput=n,b"
+ENV=env WINEDLLOVERRIDES="winemenubuilder.exe=;dxgi,d3d8,d3d9,d3d10core,d3d11,d3d12,d3d12core=n;nvapi64,nvapi=;gameinput=n"
 ```
 
-Optional: append `GAMEINPUT2XINPUT_LOG=0` to that line. Do not overwrite any existing DLL overrides needed by DXVK or VKD3D.
+This is an example of the RENNSPORT configuration used with upstream 1.0.3. Keep the actual overrides required by your own game and Batocera runner; merge the existing ENV settings rather than replacing them blindly. Optional: append `GAMEINPUT2XINPUT_LOG=0` to that line.
 
 ### Tests
 
@@ -44,3 +44,13 @@ dll_smoke_tests.exe "%CD%\x64\Release\gameinput2xinput.dll"
 ```
 
 Adjust the DLL path for x86. This verifies loading, the named export, basic API calls and the legacy one-shot virtual-device callback; it does not validate game compatibility or physical controller behavior. Full COM lifetime and real hotplug notifications remain future work.
+
+### Branch policy
+
+- `master`: stable source, updated only after runtime validation.
+- `dev`: low-regression-risk XInput fixes for 1.1.0, with x86/x64 builds and automated tests.
+- `gameinput2sdl3`: separate experimental SDL3 work. SDL3 is not a dependency of the XInput build.
+
+Multiplayer, real hotplug notifications, a redesign of COM object lifetime and reading snapshots, and new GameInput ABI versions are intentionally outside the 1.1.0 stabilization scope. Successful CI tests are not a substitute for tests with physical controllers under Wine/Proton.
+
+Download the architecture-specific CI artifact and, on Linux, run `sha256sum -c SHA256.txt` from its extracted directory to verify the DLL.

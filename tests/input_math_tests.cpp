@@ -19,10 +19,15 @@ int main()
     static_assert(CounterToMicroseconds(1, 0) == 0, "invalid frequency");
     static_assert(CounterToMicroseconds(10000001, 10000000) == 1000000, "fraction");
     assert(MotorSpeed(std::numeric_limits<float>::quiet_NaN(), 0.0f) == 0);
+    assert(MotorSpeed(std::numeric_limits<float>::infinity(), 0.0f) == 65535);
+    assert(MotorSpeed(-std::numeric_limits<float>::infinity(), 0.0f) == 0);
+    float previous = -1.0f;
     for (int i = -32768; i <= 32767; ++i)
     {
         const auto axis = NormalizeAxis(static_cast<std::int16_t>(i));
         assert(axis >= -1.0f && axis <= 1.0f);
+        assert(axis >= previous);
+        previous = axis;
     }
     return 0;
 }

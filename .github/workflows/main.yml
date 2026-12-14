@@ -63,12 +63,12 @@ jobs:
         run: |
           $dll = Get-Item artifacts/gameinput2xinput.dll -ErrorAction Stop
           Write-Host "File version: $($dll.VersionInfo.FileVersion)"
-          if ($dll.VersionInfo.FileMajorPart -lt 1) { throw "Missing file version resource" }
+          if ($dll.VersionInfo.FileMajorPart -ne 1 -or $dll.VersionInfo.FileMinorPart -ne 1 -or $dll.VersionInfo.FileBuildPart -ne 0 -or $dll.VersionInfo.FilePrivatePart -ne 0) { throw "Expected file version 1.1.0.0" }
           New-Item -ItemType Directory -Path package -Force | Out-Null
           Copy-Item $dll.FullName package/gameinput.dll
           Copy-Item LICENSE,README.md,CHANGELOG.md package/
-          Get-FileHash package/gameinput.dll -Algorithm SHA256 |
-            Format-List | Out-String | Set-Content package/SHA256.txt
+          $hash = (Get-FileHash package/gameinput.dll -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  gameinput.dll" | Set-Content -Encoding ascii package/SHA256.txt
 
       - name: Upload DLL
         uses: actions/upload-artifact@v4
