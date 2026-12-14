@@ -54,3 +54,7 @@ CI builds and runs help/list/watch against the development DLL without requiring
 ## Multidevice prototype / Prototype multimanette (dev)
 
 Before launching the diagnostic or a test game, set `GAMEINPUT2XINPUT_MULTIPAD=1` (cmd: `set GAMEINPUT2XINPUT_MULTIPAD=1`; PowerShell: `$env:GAMEINPUT2XINPUT_MULTIPAD='1'`; Wine/Steam: add it to the existing environment). On Batocera add the variable to the existing ENV line without replacing overrides. Default 0 preserves one-device behavior. Restart after changing the setting or connecting additional controllers: the current implementation only enumerates connected slots at explicit registration, not live hotplug. `--list` and `--watch` should show up to four GameInput devices, each with a separate reading. `--rumble` indices are one-based enumeration order, not physical IDs. Compare with the stable DLL, which ignores this setting. See [MULTIDEVICE_ARCHITECTURE.md](MULTIDEVICE_ARCHITECTURE.md).
+
+## Reading snapshots (latest dev milestone)
+
+In opt-in multidevice mode, the DLL now returns immutable, reference-counted samples. The tool acquires and releases a reading for each displayed device at each poll. The displayed timestamps/sequence identify the captured sample, not the time of printing. A device may have disconnected after its sample was captured. A future diagnostic mode will traverse the unfiltered stream; current list/watch use explicit devices. The DLL's bounded observed journal is not a guarantee of lossless hardware event history.

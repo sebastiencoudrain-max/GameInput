@@ -42,6 +42,7 @@ int main()
         assert(bank.Get(i)->sequence == 1 && bank.Get(i)->connected);
         assert(bank.Get(i)->sample.Gamepad.sThumbLX == 100 * (i + 1));
         assert(bank.Get(i)->timestamp == 101u + i);
+        assert(bank.Get(i)->order == 1u + i && bank.Get(i)->generation == 1);
     }
     const auto t = bank.Get(1)->timestamp;
     assert(bank.Poll(1, poll, clock) == ERROR_SUCCESS);
@@ -61,6 +62,15 @@ int main()
     connected[1] = true;
     assert(bank.Poll(1, poll, clock) == ERROR_SUCCESS);
     assert(bank.Get(1)->sequence == 4); // same packet after reconnect is a new sample
+    assert(bank.Get(1)->generation == 2 && bank.Get(1)->order == 7);
+    // Distinct changes observed at the same clock tick remain ordered.
+    const auto frozenClock = []() noexcept -> std::uint64_t { return 200; };
+    ++physical[0].dwPacketNumber;
+    ++physical[3].dwPacketNumber;
+    assert(bank.Poll(0, poll, frozenClock) == ERROR_SUCCESS);
+    assert(bank.Poll(3, poll, frozenClock) == ERROR_SUCCESS);
+    assert(bank.Get(0)->timestamp == bank.Get(3)->timestamp);
+    assert(bank.Get(0)->order < bank.Get(3)->order);
     for (int i = 0; i < 4; ++i)
     {
         assert(bank.Rumble(i, {static_cast<WORD>(1000 + i), static_cast<WORD>(2000 + i)}, rumble) == ERROR_SUCCESS);

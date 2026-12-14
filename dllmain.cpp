@@ -9,6 +9,7 @@
 #include <mutex>
 #include <utility>
 #include <cstring>
+#include <new>
 #include "input_math.h"
 #include "gamepad_conversion.h"
 #include "xinput_slots.h"
@@ -356,6 +357,11 @@ public:
 
 class GameInputReading : public IGameInputReading {
 private:
+	const bool _immutable = false;
+	std::atomic<ULONG> _references{1};
+	GameInputGamepadState _captured{};
+	uint64_t _order = 0;
+	uint64_t _generation = 0;
 	std::atomic<uint64_t> _timestamp{0};
 	std::atomic<uint64_t> _sequence{0};
 	int _lastObservedSlot = -1;
@@ -372,25 +378,51 @@ public:
 		LOG_FUNCTION_CALL;
 	}
 
+	// Immutable snapshots are allocated only for newly captured multi-mode samples.
+	GameInputReading(GameInputDeviceState* state, IGameInputDevice* device,
+		const xinput_slots::State& sample) noexcept
+		: _immutable(true), _order(sample.order), _generation(sample.generation),
+		  _timestamp(sample.timestamp), _sequence(sample.sequence),
+		  _deviceState(state), _device(device)
+	{
+		ConvertXInputToGameInput(sample.sample, &_captured);
+	}
+
+	uint64_t Order() const noexcept { return _order; }
+	uint64_t Generation() const noexcept { return _generation; }
+	int Slot() const noexcept { return _deviceState->fixedSlot; }
+
 	HRESULT STDMETHODCALLTYPE QueryInterface(const IID& riid, void** ppvObj) noexcept override
 	{
 		LOG_FUNCTION_CALL;
 		if (ppvObj == nullptr)
 			return E_POINTER;
 		*ppvObj = nullptr;
+		if (_immutable && (IsEqualIID(riid, __uuidof(IUnknown)) ||
+			IsEqualIID(riid, __uuidof(IGameInputReading))))
+		{
+			*ppvObj = static_cast<IGameInputReading*>(this);
+			AddRef();
+			return S_OK;
+		}
 		return E_NOINTERFACE;
 	}
 
 	ULONG STDMETHODCALLTYPE AddRef() noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		return 0;
+		return _immutable ? _references.fetch_add(1, std::memory_order_relaxed) + 1 : 0;
 	}
 
 	ULONG STDMETHODCALLTYPE Release() noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		return 0;
+		if (!_immutable)
+			return 0;
+		const ULONG remaining = _references.fetch_sub(1, std::memory_order_acq_rel) - 1;
+		if (!remaining)
+			delete this;
+		return remaining;
 	}
 
 	GameInputKind STDMETHODCALLTYPE GetInputKind() noexcept override
@@ -519,6 +551,12 @@ public:
 		if (state == nullptr)
 			return false;
 
+		if (_immutable)
+		{
+			*state = _captured; // Never poll hardware while reading a retained snapshot.
+			return true;
+		}
+
 		std::lock_guard<std::mutex> lock(_deviceState->backend.ioMutex);
 		bool xinputSuccess = false;
 		ZeroMemory(state, sizeof(GameInputGamepadState));
@@ -621,12 +659,14 @@ struct DeviceBinding
 {
 	GameInputDeviceState state;
 	GameInputDevice device;
-	GameInputReading reading;
+	GameInputReading reading; // legacy mutable reading
+	GameInputReading* latest = nullptr; // owning reference; protected by backend.ioMutex
 	uint64_t lastSequence = 0;
 	std::mutex nextMutex;
 
 	DeviceBinding(XInputBackend& backend, int slot)
 		: state(backend, slot), device(&state), reading(&state, &device) {}
+	~DeviceBinding() { if (latest) latest->Release(); }
 };
 
 class GameInput : public IGameInput {
@@ -640,6 +680,10 @@ private:
 	DeviceBinding _slot3{ _backend, 3 };
 	std::array<DeviceBinding*, XUSER_MAX_COUNT> _fixed{{ &_slot0, &_slot1, &_slot2, &_slot3 }};
 	std::atomic<GameInputCallbackToken> _nextCallbackToken{1};
+	// Bounded observed-sample journal, not the native asynchronous 500 ms stream.
+	static constexpr unsigned HistoryCapacity = 64;
+	std::array<GameInputReading*, HistoryCapacity> _history{};
+	unsigned _historyNext = 0;
 
 	DeviceBinding* FindBinding(IGameInputDevice* device) noexcept
 	{
@@ -651,10 +695,113 @@ private:
 		return nullptr;
 	}
 
+	// All helpers below run under the same backend lock as connection and rumble.
+	GameInputReading* FindReference(IGameInputReading* reading) noexcept
+	{
+		// Validate by pointer equality only: never downcast or dereference a
+		// foreign COM implementation. Cached latest readings remain valid.
+		for (auto* binding : _fixed)
+			if (binding->latest && binding->latest == reading)
+				return binding->latest;
+		for (auto* saved : _history)
+			if (saved && saved == reading)
+				return saved;
+		return nullptr;
+	}
+
+	HRESULT Capture(DeviceBinding& binding) noexcept
+	{
+		const int slot = binding.state.fixedSlot;
+		if (_backend.slots.Poll(slot, _backend.poll, TimestampMicroseconds) != ERROR_SUCCESS)
+			return GAMEINPUT_E_DEVICE_DISCONNECTED;
+		const auto& sample = *_backend.slots.Get(slot);
+		if (binding.latest && binding.latest->Order() == sample.order)
+			return S_OK;
+		auto* captured = new (std::nothrow) GameInputReading(&binding.state, &binding.device, sample);
+		if (!captured)
+			return E_OUTOFMEMORY;
+		if (binding.latest)
+			binding.latest->Release();
+		binding.latest = captured;
+		captured->AddRef(); // journal holds an independent reference
+		if (_history[_historyNext])
+			_history[_historyNext]->Release();
+		_history[_historyNext] = captured;
+		_historyNext = (_historyNext + 1) % HistoryCapacity;
+		return S_OK;
+	}
+
+	HRESULT MultiReading(bool next, IGameInputReading* referenceReading,
+		GameInputKind kind, IGameInputDevice* device, IGameInputReading** result) noexcept
+	{
+		if ((kind & GameInputKindGamepad) == 0)
+			return GAMEINPUT_E_READING_NOT_FOUND;
+		DeviceBinding* filter = device ? FindBinding(device) : nullptr;
+		if (device && !filter)
+			return GAMEINPUT_E_DEVICE_NOT_FOUND;
+		if (next && !referenceReading)
+			return E_POINTER;
+		std::lock_guard<std::mutex> lock(_backend.ioMutex);
+		uint64_t referenceOrder = 0;
+		if (next)
+		{
+			auto* reference = FindReference(referenceReading);
+			if (!reference)
+				return GAMEINPUT_E_REFERENCE_READING_TOO_OLD;
+			referenceOrder = reference->Order(); // capture before possible journal eviction
+		}
+
+		for (auto* binding : _fixed)
+		{
+			if (filter && binding != filter)
+				continue;
+			const HRESULT hr = Capture(*binding);
+			if (FAILED(hr) && (hr != GAMEINPUT_E_DEVICE_DISCONNECTED || filter))
+				return hr;
+		}
+
+		GameInputReading* best = nullptr;
+		auto consider = [&](GameInputReading* candidate) noexcept {
+			if (!candidate)
+				return;
+			const int slot = candidate->Slot();
+			if (filter && slot != filter->state.fixedSlot)
+				return;
+			const auto* current = _backend.slots.Get(slot);
+			// Never replay old samples from a disconnected/replaced slot.
+			if (!current || !current->connected || candidate->Generation() != current->generation)
+				return;
+			if (next)
+			{
+				if (candidate->Order() > referenceOrder &&
+					(!best || candidate->Order() < best->Order()))
+					best = candidate;
+			}
+			else if (!best || candidate->Order() > best->Order())
+				best = candidate;
+		};
+		for (auto* binding : _fixed)
+			consider(binding->latest);
+		if (next)
+			for (auto* saved : _history)
+				consider(saved);
+		if (!best)
+			return GAMEINPUT_E_READING_NOT_FOUND;
+		best->AddRef();
+		*result = best;
+		return S_OK;
+	}
+
 public:
 	explicit GameInput(bool multi = false, XInputBackend::PollFn poll = XInputGetState,
 		XInputBackend::OutputFn output = XInputSetState)
 		: _backend(poll, output), _multi(multi) {}
+
+	~GameInput()
+	{
+		for (auto* saved : _history)
+			if (saved) saved->Release();
+	}
 
 	HRESULT STDMETHODCALLTYPE QueryInterface(const IID& riid, void** ppvObj) noexcept override
 	{
@@ -689,6 +836,8 @@ public:
 		if (reading == nullptr)
 			return E_POINTER;
 		*reading = nullptr;
+		if (_multi)
+			return MultiReading(false, nullptr, inputKind, device, reading);
 
 		if (auto* binding = FindBinding(device))
 		{
@@ -705,11 +854,12 @@ public:
 		if (reading == nullptr)
 			return E_POINTER;
 		*reading = nullptr;
+		if (_multi)
+			return MultiReading(true, referenceReading, inputKind, device, reading);
 
 		if (auto* binding = FindBinding(device))
 		{
-			// Preserve the legacy latest-reading behavior, with an independent
-			// cursor per device. This is not a historical snapshot API.
+			// Keep the legacy latest-reading behavior unchanged.
 			std::lock_guard<std::mutex> lock(binding->nextMutex);
 			GameInputGamepadState gamepad_state = {};
 			if (binding->reading.GetGamepadState(&gamepad_state))

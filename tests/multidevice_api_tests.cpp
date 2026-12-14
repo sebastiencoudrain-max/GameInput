@@ -3,6 +3,7 @@
 #include "../dllmain.cpp"
 #include <cassert>
 #include <cstdio>
+#include <thread>
 
 namespace
 {
@@ -100,10 +101,17 @@ int main()
         assert(state.leftThumbstickX == input_math::NormalizeAxis(physical[i].Gamepad.sThumbLX));
         assert(readings[i]->GetSequenceNumber(GameInputKindGamepad) == 1);
         IGameInputReading* next = nullptr;
-        assert(SUCCEEDED(multi.GetNextReading(readings[i], GameInputKindGamepad, device, &next)));
-        assert(next == readings[i]);
+        assert(SUCCEEDED(multi.GetCurrentReading(GameInputKindGamepad, device, &next)));
+        assert(next == readings[i]); // same sample, same reference-counted object
+        next->Release();
         assert(multi.GetNextReading(readings[i], GameInputKindGamepad, device, &next) == GAMEINPUT_E_READING_NOT_FOUND);
         assert(next == nullptr);
+        void* queried = nullptr;
+        assert(SUCCEEDED(readings[i]->QueryInterface(__uuidof(IGameInputReading), &queried)));
+        assert(queried == readings[i]);
+        static_cast<IGameInputReading*>(queried)->Release();
+        owner->Release();
+        found->Release();
         GameInputRumbleParams vibration{};
         vibration.lowFrequency = static_cast<float>(i + 1) / 4.0f;
         device->SetRumbleState(&vibration);
@@ -111,17 +119,70 @@ int main()
         assert(motors[i].wLeftMotorSpeed == input_math::MotorSpeed(vibration.lowFrequency, 0));
         assert(motors[i].wRightMotorSpeed == 0);
     }
+    IGameInputReading* latest = nullptr;
+    assert(SUCCEEDED(multi.GetCurrentReading(GameInputKindGamepad, nullptr, &latest)));
+    assert(latest == readings[3]); // initial scan order
     physical[2].dwPacketNumber++;
     physical[2].Gamepad.sThumbLX = -12000;
-    assert(readings[2]->GetGamepadState(&state));
-    assert(readings[2]->GetSequenceNumber(GameInputKindGamepad) == 2);
-    for (unsigned i : {0u, 1u, 3u})
-    {
-        assert(readings[i]->GetGamepadState(&state));
-        assert(readings[i]->GetSequenceNumber(GameInputKindGamepad) == 1);
-    }
+    IGameInputReading* changed = nullptr;
+    assert(SUCCEEDED(multi.GetCurrentReading(GameInputKindGamepad, nullptr, &changed)));
+    assert(changed != readings[2]);
+    assert(changed->GetGamepadState(&state) && state.leftThumbstickX == input_math::NormalizeAxis(-12000));
+    assert(changed->GetSequenceNumber(GameInputKindGamepad) == 2);
+    assert(readings[2]->GetGamepadState(&state) && state.leftThumbstickX == input_math::NormalizeAxis(12000));
+    assert(readings[2]->GetSequenceNumber(GameInputKindGamepad) == 1);
+    assert(changed->GetTimestamp() >= readings[2]->GetTimestamp());
+    IGameInputReading* next = nullptr;
+    assert(SUCCEEDED(multi.GetNextReading(latest, GameInputKindGamepad, nullptr, &next)));
+    assert(next == changed);
+    next->Release();
+    // Two consumers with the same reference must not steal readings from each other.
+    assert(SUCCEEDED(multi.GetNextReading(latest, GameInputKindGamepad, nullptr, &next)));
+    assert(next == changed);
+    next->Release();
+    assert(multi.GetNextReading(changed, GameInputKindGamepad, nullptr, &next) == GAMEINPUT_E_READING_NOT_FOUND);
+    assert(next == nullptr);
+    assert(multi.GetNextReading(nullptr, GameInputKindGamepad, nullptr, &next) == E_POINTER);
+    assert(multi.GetNextReading(legacyReading, GameInputKindGamepad, nullptr, &next) == GAMEINPUT_E_REFERENCE_READING_TOO_OLD);
+    assert(multi.GetCurrentReading(GameInputKindKeyboard, nullptr, &next) == GAMEINPUT_E_READING_NOT_FOUND);
+    // Simultaneous changes are traversed in deterministic observation order.
+    ++physical[0].dwPacketNumber;
+    ++physical[3].dwPacketNumber;
+    IGameInputReading* newest = nullptr;
+    assert(SUCCEEDED(multi.GetCurrentReading(GameInputKindGamepad, nullptr, &newest)));
+    IGameInputDevice* selected = nullptr;
+    newest->GetDevice(&selected);
+    assert(selected == devices.devices[3]);
+    selected->Release();
+    assert(SUCCEEDED(multi.GetNextReading(changed, GameInputKindGamepad, nullptr, &next)));
+    next->GetDevice(&selected);
+    assert(selected == devices.devices[0]);
+    selected->Release();
+    IGameInputReading* following = nullptr;
+    assert(SUCCEEDED(multi.GetNextReading(next, GameInputKindGamepad, nullptr, &following)));
+    assert(following == newest);
+    following->Release();
+    next->Release();
+    // Concurrent callers reuse the same immutable latest snapshot safely.
+    std::thread readers[4];
+    for (auto& worker : readers)
+        worker = std::thread([&] {
+            for (unsigned i = 0; i < 100; ++i)
+            {
+                IGameInputReading* current = nullptr;
+                assert(SUCCEEDED(multi.GetCurrentReading(GameInputKindGamepad, nullptr, &current)));
+                assert(current == newest);
+                GameInputGamepadState sample{};
+                assert(current->GetGamepadState(&sample));
+                current->Release();
+            }
+        });
+    for (auto& worker : readers) worker.join();
     online[1] = false;
-    assert(!readings[1]->GetGamepadState(&state));
+    IGameInputReading* absent = nullptr;
+    assert(multi.GetCurrentReading(GameInputKindGamepad, devices.devices[1], &absent) == GAMEINPUT_E_DEVICE_DISCONNECTED);
+    assert(absent == nullptr);
+    assert(readings[1]->GetGamepadState(&state)); // old snapshot remains valid
     assert(devices.devices[1]->GetDeviceStatus() == GameInputDeviceNoStatus);
     devices.devices[1]->SetRumbleState(nullptr);
     assert(outputCalls[1] == 1);
@@ -130,20 +191,42 @@ int main()
     online[1] = true;
     const auto again = Enumerate(multi);
     assert(again.count == 4 && again.devices[1] == devices.devices[1]);
-    assert(readings[1]->GetGamepadState(&state));
-    assert(readings[1]->GetSequenceNumber(GameInputKindGamepad) == 2);
+    IGameInputReading* reconnected = nullptr;
+    assert(SUCCEEDED(multi.GetCurrentReading(GameInputKindGamepad, devices.devices[1], &reconnected)));
+    assert(reconnected != readings[1] && reconnected->GetSequenceNumber(GameInputKindGamepad) == 2);
+    assert(readings[1]->GetSequenceNumber(GameInputKindGamepad) == 1);
+    reconnected->Release();
     devices.devices[2]->SetRumbleState(nullptr);
     assert(outputCalls[2] == 2 && motors[2].wLeftMotorSpeed == 0 && motors[2].wRightMotorSpeed == 0);
     assert(outputCalls[0] == 1 && outputCalls[1] == 1 && outputCalls[3] == 1);
     assert(motors[0].wLeftMotorSpeed != 0 && motors[3].wLeftMotorSpeed != 0);
     IGameInputReading* invalid = readings[0];
-    assert(multi.GetCurrentReading(GameInputKindGamepad, single.devices[0], &invalid) == E_NOTIMPL);
+    assert(multi.GetCurrentReading(GameInputKindGamepad, single.devices[0], &invalid) == GAMEINPUT_E_DEVICE_NOT_FOUND);
     assert(!invalid);
     APP_LOCAL_DEVICE_ID unknown{};
     IGameInputDevice* found = devices.devices[0];
     assert(multi.FindDeviceFromId(&unknown, &found) == GAMEINPUT_E_DEVICE_NOT_FOUND && !found);
+    // A held snapshot is still readable after eviction, but no longer
+    // necessarily usable as a stream reference.
+    for (unsigned i = 0; i < 80; ++i)
+    {
+        ++physical[2].dwPacketNumber;
+        IGameInputReading* sample = nullptr;
+        assert(SUCCEEDED(multi.GetCurrentReading(GameInputKindGamepad, devices.devices[2], &sample)));
+        sample->Release();
+    }
+    assert(readings[2]->GetGamepadState(&state));
+    assert(multi.GetNextReading(readings[2], GameInputKindGamepad, nullptr, &next) == GAMEINPUT_E_REFERENCE_READING_TOO_OLD);
+    assert(next == nullptr);
     for (auto& connected : online) connected = false;
     assert(Enumerate(multi).count == 0);
     assert(Enumerate(legacy).count == 1);
-    std::puts("Legacy and four-device GameInput enumeration, IDs, readings, routing and reconnect tests passed");
+    assert(multi.GetCurrentReading(GameInputKindGamepad, nullptr, &next) == GAMEINPUT_E_READING_NOT_FOUND);
+    assert(next == nullptr);
+    for (auto* reading : readings) reading->Release();
+    latest->Release();
+    changed->Release();
+    newest->Release();
+    legacyReading->Release();
+    std::puts("Legacy and multidevice API, immutable snapshots, ordered reads, reconnect and concurrent readers passed");
 }

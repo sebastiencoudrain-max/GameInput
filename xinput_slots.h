@@ -14,11 +14,14 @@ namespace xinput_slots
         bool connected = false;
         std::uint64_t sequence = 0;
         std::uint64_t timestamp = 0;
+        std::uint64_t order = 0; // total observation order, including equal QPC timestamps
+        std::uint64_t generation = 0; // changes on each observed connection
     };
 
     class Bank
     {
         std::array<State, XUSER_MAX_COUNT> slots_{};
+        std::uint64_t nextOrder_ = 0;
 
     public:
         static constexpr bool Valid(int slot) noexcept
@@ -48,10 +51,13 @@ namespace xinput_slots
             }
 
             // First sample, reconnect, packet changes and counter wraparound.
+            if (!current.connected)
+                ++current.generation;
             if (!current.connected || current.sample.dwPacketNumber != sample.dwPacketNumber)
             {
                 ++current.sequence;
                 current.timestamp = clock();
+                current.order = ++nextOrder_;
             }
             current.sample = sample;
             current.connected = true;

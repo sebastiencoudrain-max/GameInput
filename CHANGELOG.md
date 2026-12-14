@@ -9,7 +9,10 @@
 - Fix diagnostic CI exit status after expected invalid-argument rejection.
 - Add opt-in fixed-slot GameInput devices, separate device IDs, reading objects and per-device next-reading cursors; enumerate connected slots and route classic rumble independently.
 - Retain the legacy single-device default; add simulated GameInput API regression tests.
-- No asynchronous hotplug, full COM ownership, unfiltered aggregate readings or immutable reading history yet.
+- Add immutable, reference-counted multi-mode snapshots, cached per slot, and a bounded journal of 64 observed samples; preserve the legacy reading path.
+- Support unfiltered latest reading and reference-based next reading with deterministic ordering, independent consumers, kind filtering and disconnect/error handling.
+- Add mock tests for snapshot stability, repeated acquisition, cross-device traversal, same-timestamp ordering, concurrency and eviction.
+- No asynchronous hotplug, native full input stream, aggregate-device creation or full device/GameInput COM ownership yet.
 
 
 ## 1.1.0 — 2026-12-14 (stable release)
