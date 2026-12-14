@@ -24,4 +24,8 @@
 - Validate the exact DLL file version in CI and write a portable SHA-256 checksum file.
 - Separate SDL3 experimentation from conservative XInput maintenance; clarify Batocera DLL override instructions.
 
+- Configure /MT for Release x86 and x64 to eliminate dynamic MSVC CRT imports; retain the previous /MD revision as a comparison reference.
+- Audit direct and delay-loaded PE imports with DUMPBIN and reject unexpected dependencies; attach reports to CI artifacts.
+- Include third-party notices, the complete AixLog MIT license, and the matching source revision in build packages; document outstanding Microsoft redistribution checks.
+
 Game-level runtime validation on Batocera and Windows is pending. No new GameInput ABI or multiplayer support is claimed.

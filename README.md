@@ -54,3 +54,21 @@ Adjust the DLL path for x86. This verifies loading, the named export, basic API 
 Multiplayer, real hotplug notifications, a redesign of COM object lifetime and reading snapshots, and new GameInput ABI versions are intentionally outside the 1.1.0 stabilization scope. Successful CI tests are not a substitute for tests with physical controllers under Wine/Proton.
 
 Download the architecture-specific CI artifact and, on Linux, run `sha256sum -c SHA256.txt` from its extracted directory to verify the DLL.
+
+### Runtime dependencies and licenses / Dépendances et licences
+
+Release x86 and x64 are configured for **static MSVC runtime linking (/MT)**. Debug configurations are unchanged and are not intended for distribution. The Release DLL is still a Windows DLL and requires the system XInput implementation (XINPUT1_4.dll) and Windows system APIs, including the corresponding implementations in Wine/Proton. The game itself can still require Visual C++ Redistributables.
+
+CI checks direct and delay-loaded imports using DUMPBIN, rejects unexpected DLLs and dynamic CRT imports, and attaches DEPENDENCIES.txt and IMPORTS.txt to the output package. The initial strict allowlist (KERNEL32.dll and XINPUT1_4.dll) is a target that must be confirmed by the first successful static build. This audit does not enumerate transitive dependencies or libraries resolved dynamically at runtime.
+
+To audit a local Release x64 build, run from a Visual Studio Developer Command Prompt at the repository root:
+
+```bat
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts\audit-dependencies.ps1 -DllPath x64\Release\gameinput2xinput.dll -ReportDirectory dependency-audit
+```
+
+The earlier dynamic-runtime (/MD) reference is the tested CI build of commit da51e9e; it remains available in Git history. Check both architectures and test the static DLL under Wine/Proton before promoting it to master.
+
+Le runtime C++ est lié statiquement dans les versions Release. L'audit automatique vérifie les imports directs et différés, et refuse toute nouvelle dépendance non approuvée. Le jeu peut néanmoins nécessiter ses propres bibliothèques Visual C++. Voir [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) pour les licences tierces et les points de redistribution Microsoft encore à vérifier. Les notices et la référence exacte du code source sont incluses dans les archives CI.
+
+Project license: [GPL-3.0](LICENSE). Third-party licenses and outstanding provenance checks: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
