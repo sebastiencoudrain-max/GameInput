@@ -1,17 +1,19 @@
 #pragma once
+#include "center_theme.h"
 #include "config_report.h"
 #include <commdlg.h>
 
 namespace config_editor {
 struct Dialog {
+    center_theme::Palette palette;
     std::wstring path;
     HWND multi{},hotplug{},interval{},logging{},level{},size{},archives{},console{},report{};
-    HFONT font{};
+
     HWND Add(HWND parent,const wchar_t* cls,const wchar_t* title,DWORD style,
              int x,int y,int w,int h,int id=0) {
-        HWND child=CreateWindowExW(0,cls,title,WS_CHILD|WS_VISIBLE|style,x,y,w,h,parent,
+        HWND child=CreateWindowExW(0,cls,title,WS_CHILD|WS_VISIBLE|center_theme::ButtonStyle(cls,style),x,y,w,h,parent,
             reinterpret_cast<HMENU>(static_cast<INT_PTR>(id)),GetModuleHandleW(nullptr),nullptr);
-        SendMessageW(child,WM_SETFONT,reinterpret_cast<WPARAM>(font),TRUE);
+        palette.Apply(child);
         return child;
     }
     void Check(HWND h,bool v){SendMessageW(h,BM_SETCHECK,v?BST_CHECKED:BST_UNCHECKED,0);}
@@ -46,7 +48,8 @@ struct Dialog {
         if(!d)return DefWindowProcW(h,m,w,l);
         switch(m){
         case WM_CREATE:
-            d->font=static_cast<HFONT>(GetStockObject(DEFAULT_GUI_FONT));
+            if(!d->palette.Ready())return -1;
+
             d->Add(h,L"STATIC",L"GAME CONFIGURATION  |  Local DLL / INI",SS_LEFT,20,16,540,24);
             d->Add(h,L"EDIT",d->path.c_str(),ES_READONLY|ES_AUTOHSCROLL|WS_BORDER,20,45,540,24);
             d->multi=d->Add(h,L"BUTTON",L"Enable four controllers",BS_AUTOCHECKBOX|WS_TABSTOP,20,82,250,25);
@@ -72,6 +75,13 @@ struct Dialog {
             if(!d->multi||!d->hotplug||!d->interval||!d->logging||!d->level||!d->size||!d->archives||!d->console||!d->report)return -1;
             d->Fill(configuration::Load(d->path.c_str(),false));
             return 0;
+        case WM_ERASEBKGND:
+            d->palette.Erase(h,reinterpret_cast<HDC>(w));return 1;
+        case WM_CTLCOLORSTATIC:case WM_CTLCOLOREDIT:case WM_CTLCOLORLISTBOX:case WM_CTLCOLORBTN:
+            return d->palette.Color(m,reinterpret_cast<HDC>(w),reinterpret_cast<HWND>(l));
+        case WM_DRAWITEM:
+            if(center_theme::DrawButton(reinterpret_cast<DRAWITEMSTRUCT*>(l),d->palette.font,LOWORD(w)==104))return TRUE;
+            break;
         case WM_COMMAND:
             switch(LOWORD(w)){
             case 101:d->Fill(configuration::Settings{});return 0;
@@ -93,7 +103,7 @@ inline bool Show(HWND owner,const std::wstring& path,bool smoke=false){
     Dialog d;d.path=path;
     WNDCLASSW cls{};cls.hInstance=GetModuleHandleW(nullptr);cls.lpfnWndProc=Dialog::Proc;
     cls.lpszClassName=L"GameInputLocalConfiguration";cls.hCursor=LoadCursorW(nullptr,IDC_ARROW);
-    cls.hbrBackground=reinterpret_cast<HBRUSH>(COLOR_WINDOW+1);
+    cls.hbrBackground=nullptr;
     if(!RegisterClassW(&cls)&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS)return false;
     HWND h=CreateWindowExW(WS_EX_DLGMODALFRAME,cls.lpszClassName,L"GameInput Test Center - Configuration",
         WS_CAPTION|WS_SYSMENU, CW_USEDEFAULT,CW_USEDEFAULT,610,690,owner,nullptr,cls.hInstance,&d);
