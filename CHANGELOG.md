@@ -1,10 +1,10 @@
 # Changelog
 
-## 1.3.0-dev (unreleased)
+## 1.3.0-RC1 (candidate preparation; publication gated by CI)
 
 - Add local INI settings, bounded rotating logs and explicit severity/console controls per game installation.
 - Expand Test Center with configuration/provenance, performance, logs, static compatibility diagnostics and seven-page navigation. Add shared dark styling, optional severity colors and resizable scrollable main viewport.
-- Pre-RC hardening: isolate log records and remove persistent per-thread logger buffers; add concurrent log stress and actual DLL configuration/unload tests. See docs/AUDIT_1.3.0.md; exact-revision CI pending.
+- Pre-RC hardening: isolate log records and remove persistent per-thread logger buffers; add concurrent log stress and actual DLL configuration/unload tests. See docs/AUDIT_1.3.0.md; runtime baseline passed CI 49327650685; named candidate CI required.
 
 - Open the hotplug/reconnect development cycle from published 1.2.0-RC1.
 - Track confirmed logical slot presence independently of readable input; suppress duplicate connection events and preserve presence across unexpected XInput failures. Add deterministic transition order, connection generation and 10,000-cycle regression tests. No callback delivery yet.
