@@ -1,36 +1,72 @@
-# 1.1.0 — Validation checklist / Plan de recette
+# 1.3.0 — stable release validation
 
-## Scope
+- [x] Base RC1 published with x86/x64 CI, ABI and import gates (b29b6db, run 49303988963).
+- [x] Separate release/1.2.0 maintenance and open 1.3.0-dev metadata and CI publication.
+- [x] 1.3.0-dev baseline build and pre-release publication passed at 44bf4f9 (run 49305323345).
+- [x] Define proposed callback contract and implement confirmed connection model integrated in the slot bank.
+- [x] Transition regression and existing benchmark/ABI gates passed x86/x64 at 5a81bbc (run 49308805937).
+- [x] Implement bounded subscription registry, gated enumeration, stop/unregister and timeout semantics in opt-in multi mode.
+- [x] Lifecycle and regression gates passed x86/x64 at 63c4b22 (run 49309745129).
+- [x] Integrate call-driven dynamic transition delivery and bounded subscriber FIFO.
+- [x] Dynamic delivery, overflow and regression gates passed x86/x64 at 70ff6c3 (49311060053).
+- [x] Implement opt-in autonomous monitor and explicit process-lifetime DLL pinning; default remains unloadable.
+- [x] Autonomous discovery, idle park/restart, shutdown and real module pin/unload smoke tests passed x86/x64 at 0b3ac97 (49312489485).
+- [x] Implement graphical topology dashboard, live subscription, reconnect counters and bounded journal.
+- [x] GUI/journal tests, preview rendering, smoke and publication passed x86/x64 at a495a22 (49314029089); real visual interaction remains pending.
+- [x] Compare existing RC1/dev synthetic reports; implement same-process three-mode CPU/polling/latency benchmark and inactive-subscriber fast path.
+- [x] Benchmark reviewed; see docs/HOTPLUG_PERFORMANCE.md and docs/AUDIT_1.3.0.md. CPU granularity and physical latency remain unresolved.
+- [x] Runtime baseline 2c760d2 passed both architecture jobs and publication (49327650685), including logger concurrency, 41 real DLL load/unload cycles, GDI ownership, GUI smoke and ABI/import audits.
+- [x] Corrected Test Center flicker and click crash: reusable GDI frame, guarded viewport, heap-backed paths and isolated command dispatch. Dev 03a036af1de8 passed x86/x64 CI and publication (49330618127); maintenance 99cc74d3fe97 passed both builds and GUI interaction smoke (49330628473).
+- [x] Maintainer's limited Windows 11 x64 retest reported the issue apparently resolved on corrected dev build (2026-12-14). Extended GUI, hardware and Wine testing remains deferred.
+- [x] Prepare named 1.3.0-RC1 metadata and separate maintenance branch, preserving stable.
+- [x] Exact RC1 revision bc860945d3a3 passed x86/x64 CI and publication (49333019646).
+- [x] 2026-12-14: maintainer accepts 1.3.0 in RENNSPORT with Xbox One controllers, both arcade controllers and Oniverse Walli XHD-9017. Reconnect and replacement by another controller successful; one controller used in-game at a time. See docs/COMPATIBILITY.md.
+- [x] Explicit maintainer approval for stable Latest 1.3.0; runtime unchanged from RC1, only stable metadata, UI labels, documentation and publishing workflow updated.
+- [ ] Exact stable revision CI and publication (see Actions).
+- [ ] Additional physical simultaneous multiplayer, rumble, latency, other games and extended runner acceptance.
 
-Conservative XInput release, one emulated gamepad. No SDL3, new ABI, multiple controllers or COM lifetime redesign. The original working DLL remains the rollback reference.
+Historical 1.2.0 evidence follows; it does not certify 1.3.0 runtime changes.
 
-## Automated checks (both x86 and x64)
+# 1.2.0 — development validation
 
-- [x] Latest tested 1.1.0 build compiles in Release with MSVC v143 and /MT.
-- [x] Input math tests pass (axes, both rumble channels, saturation, stops, clock).
-- [x] All 65,536 XInput button masks and 256 values of each trigger pass.
-- [x] DLL loads, exports GameInputCreate, handles supported API/error paths, and unloads with logging both on and off.
-- [x] DUMPBIN import audit passes: KERNEL32.dll and XINPUT1_4.dll only, no dynamic CRT or unexpected imports.
-- [x] File version 1.1.0.0, checksum, source link and notices present in packages.
+This version starts from the 1.1.0 stable baseline. The historical 1.1.0 validation and release decision remain on the [v1.1.0 tag](https://github.com/sebastiencoudrain-max/gameinput2xinput/blob/v1.1.0/VALIDATION.md). New physical compatibility results must identify the tested version and commit; do not extrapolate 1.1.0 results to 1.2.0.
 
-The baseline static build, commit 26161d185edcebd00d8b66d294dd602bf2e35fb3, passed all then-existing CI checks on both architectures: https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49276754005 . The final pre-promotion 1.1.0 build at 7f4cc00aed44b271c0b8f5f5d3736d483ac8747d passed the complete x86/x64 suite: https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49282925923 .
+## Planned gates
 
-## Post-release controlled tests / Recette contrôlée après publication
+- [x] Previous milestone 7293a06 passed x86/x64 CI and two-import audit.
+- [x] Multidevice candidate 423a70a passed x86/x64 CI.
+- [x] Reading-semantics candidate 17cbfb9 passed x86/x64 CI.
+- [x] Extended diagnostic CI passed at 2972f1e on x86/x64.
+- [x] Implement standalone GameInput test utility (source and documentation).
+- [x] Diagnostic build/list/watch passed CI at 7293a06.
+- [ ] Physical diagnostic testing.
+- [x] Implement separate logical XInput slot state, timestamps, sequences and output routing.
+- [x] Mocked four-slot regression tests passed CI at 7293a06.
+- [x] Implement separate GameInput device identities and reading objects in opt-in mode.
+- [x] Implement opt-in enumeration and explicit-device routing for up to four connected XInput slots, preserving legacy default.
+- [x] Simulated multidevice GameInput API tests passed at 423a70a.
+- [x] Implement immutable reference-counted readings in opt-in mode; current/next can omit device filter.
+- [x] Ordered observed history, retained snapshots, expiration and concurrent consumers passed CI at 17cbfb9.
+- [x] Implement unfiltered diagnostic stream, rate metrics and CSV export.
+- [x] Static runtime/diagnostic audit documented in docs/AUDIT_1.2.0.md.
+- [x] Implement optimized synthetic service-time benchmark and real API timing modes.
+- [x] Benchmark/CLI CI passed at 0a77c7f and bae9f0e; baseline reviewed in audit.
+- [x] Implement empty-slot polling budget, no-new-sample fast path, history eviction and backend error fixes.
+- [x] Optimization/expiry/error regression tests and benchmark passed x86/x64 at 60d0168.
+- [x] Implement native graphical controller test center and test-only snapshot lifetime stress suite.
+- [x] GUI build/demo smoke, memory stress, regression tests and pre-release publication passed x86/x64 at 3712825 (run 49298480606).
+- [x] Reduce shared I/O lock work; add mixed read/output/status contention tests.
+- [x] Latest lock-scope changes and mixed contention passed x86/x64 CI at 20aba04 (run 49300823885).
+- [x] Scoped pre-RC review and benchmark comparison documented in docs/PRE_RC_REVIEW.md.
+- [x] Add PE architecture/exports and pinned stable ABI header checks; redesign native controller panel.
+- [x] ABI gate, PNG render, GUI smoke and publication passed x86/x64 at b29b6db (run 49303988963).
+- [x] Prepare named RC1 metadata, immutable publication workflow and release notes; no runtime changes from reviewed dev engine.
+- [x] Full RC1 CI passed and all six v1.2.0-rc1 assets published at b29b6db.
+- [ ] Validate graphical interaction and hardware under Windows/Wine later.
+- [x] Address scoped software audit findings A01/A03/A05/A06 and snapshot ownership stress; physical identity, full COM and hotplug remain outside this milestone.
+- [ ] Physical acceptance of routing and identity limitations (A04).
+- [ ] Measure real API latency with USB/Bluetooth hardware and controlled physical input-to-display lag.
+- [ ] Verify device enumeration, simultaneous inputs and independent vibration with real controllers.
+- [ ] Compare against stable 1.1.0 in controlled games and record regressions.
 
-Record the tested commit, Wine/Proton version, game, controller and result. Never overwrite the only working DLL.
-
-- [ ] Back up the existing working gameinput.dll and preserve the game's existing Wine DLL overrides.
-- [ ] Install the candidate matching the game architecture and verify SHA256.txt.
-- [ ] RENNSPORT: start game and confirm controller input in menus and while driving (all buttons, sticks, triggers).
-- [ ] Test classic low/high motor vibration, trigger effects folded into the corresponding main motors, simultaneous effects and stopping vibration when the game requests it. Confirm no vibration is routed to a different slot during disconnect/reconnect.
-- [ ] Disconnect and reconnect a controller; verify polling resumes. This does not imply real hotplug callbacks or persistent device identity.
-- [ ] Test USB and Bluetooth controllers separately; one controller at a time is supported.
-- [ ] Start with no controller, then connect one during play; record whether the game's existing virtual-device discovery permits input.
-- [ ] Verify game launch, normal exit and repeated launches with logging enabled and disabled.
-- [ ] Compare with upstream 1.0.3 in RENNSPORT; test Stalker 2 and Kingdom Come: Deliverance II if available.
-- [ ] Verify behavior in a clean compatible Wine prefix if possible; games may still require their own dependencies.
-- [ ] Record any failures and restore the old DLL if needed.
-
-## Release decision
-
-On 14 December 2026 the maintainer explicitly accepted 1.1.0 as functional and authorized stable release on master. Controlled physical tests are intentionally deferred, not waived or reported as passed. Record each game/controller/transport/runner result in docs/COMPATIBILITY.md as supplied by the maintainer. Stable fixes require review; new features belong in dev.
+The DLL exposes one legacy virtual device by default, or up to four connected fixed-slot devices when GAMEINPUT2XINPUT_MULTIPAD=1. The previous milestone passed CI: https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49287856532 . Slot indices are not physical identities. Tests must verify the legacy selection behavior and subsequent multidevice API changes. See [GAMEINPUT_TEST.md](docs/GAMEINPUT_TEST.md).

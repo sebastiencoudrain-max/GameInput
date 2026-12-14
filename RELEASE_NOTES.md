@@ -1,15 +1,18 @@
-# GameInput2XInput 1.1.0
+# GameInput2XInput 1.3.0 — stable
 
-Stable release accepted by the maintainer on 14 December 2026.
+Maintainer accepted 14 December 2026. Runtime engine unchanged from RC1 bc860945d3a3, which passed x86/x64 CI and publication. This stable release is rebuilt with final metadata and full CI. Previous v1.1.0 remains available for rollback.
 
-- Classic XInput, one virtual controller, x86 and x64.
-- Static MSVC runtime, two verified direct/delay-loaded imports (KERNEL32.dll and XINPUT1_4.dll).
-- Improved axes, timestamps, sequence tracking, rumble, pointer handling and optional logging.
-- Automated builds, regression tests, dependency audit and bilingual documentation.
-- No SDL3, Steam Input advanced rumble or direct HID backend in this release.
+## Physical test report / Recette physique
 
-**Compatibility:** automated tests passed; controlled physical game and controller testing continues after release. Individual results are recorded in [the compatibility register](https://github.com/sebastiencoudrain-max/gameinput2xinput/blob/master/docs/COMPATIBILITY.md). The release decision does not imply all games or controllers have been tested.
+RENNSPORT: Xbox One controllers, both arcade controllers, and Oniverse Walli XHD-9017 Wireless Controller correctly detected and usable. Disconnect/reconnect restores assignment; replacing a disconnected controller with another works. One controller in use at a time; multiplayer was not tested. See docs/COMPATIBILITY.md for scope and missing details.
 
-Install only the DLL matching your game architecture, back up the original, and consult the French or English guide in the archive. See CHANGELOG.md, LICENSE, THIRD_PARTY_NOTICES.md and SOURCE.txt. The former master is preserved as original.
+## Changes
 
-Version stable acceptée par le mainteneur le 14 décembre 2026. Les essais physiques seront documentés au fur et à mesure ; aucune compatibilité universelle n'est revendiquée.
+- Opt-in support for up to four XInput slots; legacy behavior default.
+- Hotplug/reconnect callbacks; optional autonomous monitoring.
+- Per-game INI, rotating logging and graphical Test Center (configuration, topology, performance, logs, compatibility and integrity checks).
+- Windows 11 rendering and click-crash fixes; new regression tests.
+
+## Known limits
+
+Partial GameInput API/COM implementation. Logical slots are not persistent physical identity. Autonomous mode intentionally pins the DLL until process exit. Physical simultaneous multiplayer, vibration, latency and additional games remain to be tested. No HID correlation or calibration engine is included. See validation and audit documents. Choose package according to executable architecture, back up existing DLL and verify SHA-256. Stable promotion approved within documented scope, not a universal compatibility guarantee.

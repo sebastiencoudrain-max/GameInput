@@ -5,6 +5,7 @@
 #include <windows.h>
 #include <cstdio>
 #include <cwchar>
+#include <string>
 
 using CreateFn = HRESULT (WINAPI*)(IGameInput**);
 
@@ -112,11 +113,19 @@ int wmain(int argc, wchar_t** argv)
     readingDevice->Release();
     reading->Release();
     input->Release();
+    wchar_t modulePath[32768]{};
+    const DWORD pathLength=GetModuleFileNameW(dll,modulePath,32768);
+    CHECK(pathLength && pathLength<32768);
+    std::wstring logPath(modulePath,pathLength);
+    const auto separator=logPath.find_last_of(L"\\/");
+    CHECK(separator!=std::wstring::npos);
+    logPath.resize(separator+1);
+    logPath+=L"gameinput.log";
     CHECK(FreeLibrary(dll) != FALSE);
     if (logging)
     {
         WIN32_FILE_ATTRIBUTE_DATA logInfo = {};
-        CHECK(GetFileAttributesExW(L"gameinput.log", GetFileExInfoStandard, &logInfo));
+        CHECK(GetFileAttributesExW(logPath.c_str(), GetFileExInfoStandard, &logInfo));
         CHECK(logInfo.nFileSizeHigh != 0 || logInfo.nFileSizeLow != 0);
     }
     std::puts(logging ? "DLL smoke test passed (logging enabled)" : "DLL smoke test passed (logging disabled)");

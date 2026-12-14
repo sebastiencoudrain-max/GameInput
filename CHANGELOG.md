@@ -1,5 +1,53 @@
 # Changelog
 
+## 1.3.0 (stable; maintainer accepted 2026-12-14)
+
+- RENNSPORT physical acceptance: Xbox One controllers, both arcade controllers and Oniverse Walli XHD-9017; hot reconnect and replacement by another controller work in single-controller gameplay. Simultaneous multiplayer not tested.
+- Promote accepted RC1 engine unchanged; stable resource metadata and Test Center labels, documentation and packaging updated.
+
+- Add local INI settings, bounded rotating logs and explicit severity/console controls per game installation.
+- Expand Test Center with configuration/provenance, performance, logs, static compatibility diagnostics and seven-page navigation. Add shared dark styling, optional severity colors and resizable scrollable main viewport.
+- Pre-RC hardening: isolate log records and remove persistent per-thread logger buffers; add concurrent log stress and actual DLL configuration/unload tests. See docs/AUDIT_1.3.0.md; runtime baseline passed CI 49327650685; named candidate CI required.
+
+- Open the hotplug/reconnect development cycle from published 1.2.0-RC1.
+- Track confirmed logical slot presence independently of readable input; suppress duplicate connection events and preserve presence across unexpected XInput failures. Add deterministic transition order, connection generation and 10,000-cycle regression tests. No callback delivery yet.
+- Add bounded multi-mode device callback subscriptions (64), unique tokens, gated initial enumeration, StopCallback and timeout-aware UnregisterCallback. Test self-cancellation, reentrant status calls, exhaustion, timeout and 50,000 lifecycle cycles. Legacy mode unchanged; dynamic notification delivery deferred.
+- Deliver confirmed connect/disconnect/reconnect notifications during observed XInput calls in multi mode, with 32-event FIFO per subscriber, ordered initial enumeration and nonrecursive dynamic dispatch. Stop on overflow; no background worker yet.
+- Add opt-in autonomous monitoring (MULTIPAD=1 and HOTPLUG=1): lazy 100 ms scans, idle parking, busy-lock skip, explicit process-lifetime module pin. Default remains unloadable and call-driven. Add monitor lifecycle and real DLL lifetime tests.
+- Update graphical Test Center with live XInput port cards, independent GameInput inventory and reconnect counts, 64-event journal, optional autonomous toggle, stable selection and legacy manual fallback. Add deterministic journal tests and expanded preview.
+- Add hotplug_benchmark.exe and packaged hotplug-performance.txt for same-process legacy/multi/autonomous comparison, mock paced reads, real read-only idle XInput, process CPU, per-slot probe counts and latency percentiles. Skip legacy callback dispatch and transition enqueue without active subscribers.
+- Publish commit-specific x86/x64 development pre-releases independently of release/1.2.0 maintenance.
+
+
+## 1.2.0-RC1 (published; 2026-12-14)
+
+- Open the next development cycle from the 1.1.0 stable baseline.
+- Add standalone GameInput controller diagnostic for enumeration, live readings and explicit bounded rumble pulses, with x86/x64 CI and documentation.
+- Introduce a four-slot XInput state bank with isolated samples, connection flags, timestamps, packet sequences and output routing; preserve the legacy single virtual device externally.
+- Add mock tests for all four slots, wraparound, reconnect and independent rumble/stop routing.
+- Fix diagnostic CI exit status after expected invalid-argument rejection.
+- Add opt-in fixed-slot GameInput devices, separate device IDs, reading objects and per-device next-reading cursors; enumerate connected slots and route classic rumble independently.
+- Retain the legacy single-device default; add simulated GameInput API regression tests.
+- Add immutable, reference-counted multi-mode snapshots, cached per slot, and a bounded journal of 64 observed samples; preserve the legacy reading path.
+- Support unfiltered latest reading and reference-based next reading with deterministic ordering, independent consumers, kind filtering and disconnect/error handling.
+- Add mock tests for snapshot stability, repeated acquisition, cross-device traversal, same-timestamp ordering, concurrency and eviction.
+- Extend standalone diagnostic with unfiltered current/next traversal, source attribution, observed sample and request rates, expiration recovery and optional non-overwriting CSV export.
+- Add simulated diagnostic tests and real-DLL CLI checks without hardware or vibration.
+- Document static audit findings and stabilization priorities.
+- Add optimized synthetic input API benchmark and standalone real XInput/GameInput service-time measurements (mean, p50, p95, p99, max); publish reports in CI. No physical input lag claim or hard timing threshold.
+- Limit unfiltered multi-mode probes of known-disconnected XInput slots to one per 100 ms; keep active slots and explicit device requests immediate.
+- Skip journal search when no newer sample is available; detect known history gaps with conservative per-slot eviction watermarks.
+- Distinguish unexpected XInput errors from disconnect and preserve healthy slots in unfiltered scans. Add deterministic polling/expiry/error tests and benchmark poll counts.
+- Add native Win32 GameInput Test Center with live controller visualization, device selection, bounded rumble and API latency display; retain CLI tools.
+- Add 200,000 concurrent snapshot acquisitions and teardown stress with test-only live object counts; remove internal cache reference logging and avoid repeated atomic exchange after first log.
+- Move legacy state conversion, connection/error logging and evicted snapshot destruction outside the shared I/O mutex, preserving synchronized routing and cache updates.
+- Add mixed contention regression covering 80,000 reads, 40,000 vibration requests/stops, 20,000 status checks and lifetime bounds with four simulated controllers.
+- Redesign the Test Center with an original anti-aliased Xbox Series-inspired Carbon Black controller, faceted D-pad, colored ABXY, asymmetric sticks, animated triggers and side axis cards. Guide and Share are visual only.
+- Add deterministic PNG visual preview to CI and archives; add PE/ABI/export audit and scoped pre-RC review.
+- Freeze RC1 metadata and named pre-release packaging; replace the faulty export-report parser with line-by-line validation and exact export/count checks.
+- No asynchronous hotplug, native full input stream, aggregate-device creation or full device/GameInput COM ownership yet.
+
+
 ## 1.1.0 — 2026-12-14 (stable release)
 
 - Fix NOMINMAX placement with precompiled headers.

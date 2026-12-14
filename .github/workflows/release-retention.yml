@@ -9,7 +9,7 @@ on:
       - 'scripts/test_prune_prereleases.py'
   workflow_dispatch:
   workflow_run:
-    workflows: ['Build and test DLL', 'Experimental Steam Input build', 'Direct HID research probe']
+    workflows: ['Build and test DLL', 'Experimental Steam Input build', 'Direct HID research probe', 'HID and XInput correlation research']
     types: [completed]
     branches: [master, dev, 'release/**', gameinput2steaminput, gameinput2hid, gameinput2sdl3]
 

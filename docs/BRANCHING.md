@@ -2,9 +2,10 @@
 
 | Branch | Purpose |
 |---|---|
-| master | Stable, maintainer-approved production version. Currently v1.1.0. |
+| master | Stable, maintainer-approved production version. Currently 1.3.0, accepted by maintainer; publication gated by stable CI. |
 | release/1.2.0 | Maintenance and controlled acceptance of 1.2.0. RC1 was published from b29b6db1c2a8aab1c0331970ebfdcaf41cc825ea after successful x86/x64 CI (run 49303988963). |
-| dev | Next version: 1.3.0-dev, hotplug/reconnect. Automatic commit-specific pre-releases after successful x86/x64 tests. |
+| release/1.3.0 | Maintenance of 1.3.0; RC1 tag retained, physical acceptance recorded. |
+| dev | Paused before 1.4.0 pending independent HID/XInput correlation research. |
 | original | Archived original upstream baseline. |
 | gameinput2steaminput, gameinput2hid, gameinput2sdl3 | Independent experimental branches. |
 
