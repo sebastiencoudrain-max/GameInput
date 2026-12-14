@@ -52,7 +52,7 @@ inline unsigned Interval(const wchar_t* value, unsigned fallback) noexcept {
     }
     return n>=25?n:fallback;
 }
-inline Settings Load(const wchar_t* absolutePath) noexcept {
+inline Settings Load(const wchar_t* absolutePath, bool environment = true) noexcept {
     Settings s;
     wchar_t value[32]{};
     if (absolutePath && *absolutePath) {
@@ -71,6 +71,7 @@ inline Settings Load(const wchar_t* absolutePath) noexcept {
         s.maxFiles=Bounded(read(L"Logging",L"MaxFiles"),s.maxFiles,0,9);
         s.console=Boolean(read(L"Logging",L"Console"),s.console);
     }
+    if (!environment) return s;
     // Preserve the original exact 1/0 environment conventions.
     // An explicitly present invalid value keeps the previous legacy behavior.
     auto overrideFlag=[&](const wchar_t* key,bool fallback,bool invalid) {
