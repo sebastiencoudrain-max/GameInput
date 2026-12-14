@@ -89,6 +89,11 @@ int main(){
     double norm=0;assert(analog::Normalize(0,0,255,norm)&&norm==-1);
     assert(analog::Normalize(255,0,255,norm)&&norm==1);
     assert(!analog::Normalize(256,0,255,norm)&&!analog::Normalize(0,1,1,norm));
+    analog::Axis gradual;gradual.Set(0,0,0);assert(!gradual.DetectMotion());
+    gradual.Set(0.06,0,20);assert(!gradual.DetectMotion());
+    gradual.Set(0.13,0,40);assert(gradual.DetectMotion());
+    gradual.valid=false;assert(!gradual.DetectMotion());
+    gradual.Set(-1,0,60);assert(!gradual.DetectMotion());
     analog::Axis ax,ay,az,idle;
     for(unsigned i=0;i<80;++i){
         const double v=std::sin(double(i)*0.33);

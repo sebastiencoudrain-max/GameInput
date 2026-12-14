@@ -19,7 +19,6 @@ struct App {
     std::wstring pendingSignature;
     std::vector<correlation::Observation> history;
     uint64_t nextAudit=0,nextAnalog=0;
-    bool analogActive=false;
     HWND live{};
     std::wstring liveText;
     unsigned maxBurstDelay=750;
@@ -87,7 +86,7 @@ struct App {
         if(autoStart&&(!AutoEnabled()||GetTickCount64()<cooldown))return;
         for(auto& s:slots){s.trace.clear();s.changes.clear();for(auto& a:s.axes)a.ResetCapture();}
         for(auto& d:hid){d.trace.clear();d.changes.clear();d.reports=0;d.analogReports=0;for(auto& f:d.values){f.axis.ResetCapture();f.invalid=0;}}
-        results.clear();completed=false;partial=false;capturing=true;captureStart=GetTickCount64();deadline=captureStart+15000;nextAnalog=captureStart;analogActive=false;
+        results.clear();completed=false;partial=false;capturing=true;captureStart=GetTickCount64();deadline=captureStart+15000;nextAnalog=captureStart;
         outcome=L"Capture all slots: test one button or move ONE stick axis/trigger repeatedly for 15s.";
         ButtonsState();Render();Record(autoStart?L"AUTO CAPTURE STARTED":L"CAPTURE STARTED");
     }
@@ -111,14 +110,14 @@ struct App {
                 if(old==ERROR_SUCCESS&&(prior.vid!=current.vid||prior.pid!=current.pid||
                     prior.revision!=current.revision||priorEx!=s.exResult)){changed=true;s.baseline=false;}
             }
-            if(!s.Connected()){s.baseline=false;s.mask=0;s.pressed=false;for(auto& a:s.axes)a.valid=false;continue;}
+            if(!s.Connected()){s.baseline=false;s.mask=0;s.pressed=false;for(auto& a:s.axes){a.valid=false;a.anchorValid=false;}continue;}
             const auto& g=state.Gamepad;
             const std::array<int,6> raw{g.sThumbLX,g.sThumbLY,g.sThumbRX,g.sThumbRY,g.bLeftTrigger,g.bRightTrigger};
             for(unsigned k=0;k<6;++k){
                 double v=0;analog::Normalize(raw[k],k<4?-32768:0,k<4?32767:255,v);
                 auto& a=s.axes[k];
-                if(a.valid&&std::abs(v-a.value)>=analog::Motion)axisMotion=true;
                 a.Set(v,raw[k],now);
+                if(a.DetectMotion())axisMotion=true;
             }
             if(old==ERROR_SUCCESS&&state.dwPacketNumber<oldPacket){changed=true;s.baseline=false;}
             const WORD mask=state.Gamepad.wButtons&Buttons;
@@ -195,7 +194,7 @@ struct App {
             Schedule(L"Periodic HID inventory differs; capture evidence invalidated.");
     }
     void SampleAnalog(uint64_t now){
-        if(!capturing||gate.pending||now<nextAnalog)return;
+        if(!capturing||gate.pending||now<captureStart||now<nextAnalog)return;
         const auto ms=now-captureStart;
         nextAnalog=now+analog::GridMs;
         for(auto& s:slots)for(auto& a:s.axes)a.Sample(ms,now,false);
@@ -248,7 +247,7 @@ struct App {
             }else ++ambiguous;
         }
         if(ambiguous)o<<L"AMBIGUOUS "<<ambiguous<<L" candidate pair(s); ";
-        if(!unique&&!ambiguous)o<<L"NO MATCH: insufficient or inconsistent evidence. ";
+        if(!unique&&!ambiguous)o<<L"NO BUTTON MATCH: insufficient or inconsistent evidence. ";
         const bool xActivity=XActivity();
         for(size_t i=0;i<hid.size();++i)
             if(correlation::HidActivity(results,i,HidActivityCount(hid[i]),xActivity)==correlation::Activity::HidOnly)
@@ -276,12 +275,9 @@ struct App {
         const auto now=GetTickCount64();
         Poll(true);if(gate.pending)return;
         for(DWORD i=0;i<data.dwCount;++i){
-            std::vector<double> old;
-            for(const auto& f:it->values)old.push_back(f.axis.valid?f.axis.value:3.0);
             const bool values=research::DecodeValues(*it,data.bRawData+size_t(i)*data.dwSizeHid,data.dwSizeHid,now);
             bool motion=false;
-            for(size_t k=0;k<it->values.size();++k)if(it->values[k].axis.valid&&old[k]<=1.0&&
-                std::abs(old[k]-it->values[k].axis.value)>=analog::Motion)motion=true;
+            for(auto& f:it->values)if(f.axis.DetectMotion())motion=true;
             if(motion&&!capturing)Begin(true);
             if(capturing&&values)++it->analogReports;
             std::vector<USAGE> usages;
@@ -302,7 +298,7 @@ struct App {
     }
     std::wstring Snapshot() const {
         std::wostringstream o;
-        o<<L"Research 0.4.0 | architecture "<<sizeof(void*)*8<<L"-bit | all XInput slots | capture "<<(capturing?L"active":L"inactive")<<L" | epoch "<<epoch<<L" | topology notifications "<<topologyEvents<<L" | settling "<<(gate.pending?L"yes":L"no")<<L" | quiet interval "<<gate.Delay()<<L"ms"<<L" | partial "<<(partial?L"yes":L"no")<<L"\r\n";
+        o<<L"Research 0.4.0 | architecture "<<sizeof(void*)*8<<L"-bit | all XInput slots | capture "<<(capturing?L"active":L"inactive")<<L" | epoch "<<epoch<<L" | topology notifications "<<topologyEvents<<L" | settling "<<(gate.pending?L"yes":L"no")<<L" | quiet interval "<<gate.Delay()<<L"ms"<<L" | max burst delay "<<maxBurstDelay<<L"ms | partial "<<(partial?L"yes":L"no")<<L"\r\n";
         using WineVersion=const char* (__cdecl*)();
         auto ntdll=GetModuleHandleW(L"ntdll.dll");
         auto wine=ntdll?reinterpret_cast<WineVersion>(GetProcAddress(ntdll,"wine_get_version")):nullptr;

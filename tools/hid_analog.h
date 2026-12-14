@@ -33,8 +33,15 @@ struct Point {uint64_t ms=0;double v=0;bool valid=false;};
 using Trace=std::vector<Point>;
 struct Axis {
     bool valid=false;double value=0;int64_t raw=0;uint64_t seenAt=0;
+    bool anchorValid=false;double anchor=0;
     Range range;Trace trace;
     void Set(double v,int64_t r,uint64_t now){valid=true;value=v;raw=r;seenAt=now;}
+    bool DetectMotion(){
+        if(!valid){anchorValid=false;return false;}
+        if(!anchorValid){anchorValid=true;anchor=value;return false;}
+        if(std::abs(value-anchor)<Motion)return false;
+        anchor=value;return true;
+    }
     void ResetCapture(){range={};trace.clear();}
     void Sample(uint64_t ms,uint64_t now,bool fresh){
         const bool ok=valid&&(!fresh||(now>=seenAt&&now-seenAt<=FreshMs));
