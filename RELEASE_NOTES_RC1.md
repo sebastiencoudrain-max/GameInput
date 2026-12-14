@@ -1,25 +1,26 @@
-# GameInput2XInput 1.2.0-RC1
+# GameInput2XInput 1.3.0-RC1
 
-Release candidate / version candidate — not stable. Publication is gated by successful x86 and x64 jobs. The existing stable v1.1.0 remains the recommended default and is not modified.
+Release candidate, not stable. The runtime baseline at 2c760d2 passed both Windows builds, all tests and development publication (CI 49327650685); the named candidate must pass its own CI after metadata and documentation changes. Stable v1.1.0 remains unchanged.
 
-## Changes since 1.1.0
+## Changes since 1.2.0-RC1
 
-- Optional four-slot logical XInput support with independent GameInput device IDs and input/output routing. Default behavior is the legacy one-device mode.
-- Immutable reference-counted gamepad readings in multi mode, bounded 64-sample observed journal, current/next traversal and conservative expiry detection.
-- Known-empty slot probing limited to one retry per 100 ms in global scans; active devices are not intentionally throttled.
-- Snapshot lifetime, mixed contention and API regression suites; audited PE imports, architecture and public exports.
-- Native graphical GameInput Test Center (Xbox Series-inspired original artwork), console diagnostic with CSV and API timing, synthetic benchmark and generated controller preview.
+- Confirmed logical-slot hotplug/reconnect transitions, bounded device subscription registry, stop/unregister and call-driven notifications in multi mode.
+- Optional autonomous monitoring, lazy worker, configurable interval, idle parking and explicit module pin until process exit.
+- Per-game DLL-local INI, environment precedence, logging levels and rotation, independent logs. Isolated concurrent log records.
+- Seven-module native Test Center with Xbox Series-inspired controller visualization, hotplug history, graphical INI editor and resolved settings preview, API percentile charts, severity-filtered logs, PE/architecture/export/import/version/SHA-256 diagnostics and exportable report.
+- Resizable scrollable main workspace, dark palette, optional Rich Edit log colors with plain fallback.
+- Expanded lifecycle, snapshot, concurrent logger, actual per-game DLL load/unload, GDI resource and ABI/import tests. See docs/AUDIT_1.3.0.md.
 
-## Packages
+## Installation and testing
 
-The named tag v1.2.0-rc1 is created only after both build jobs succeed. Full x86/x64 archives include gameinput.dll, three test executables, docs, benchmark report, ABI/import reports, SHA256.txt and SOURCE.txt. Tools-only archives are provided separately, plus exact source and archive checksums. The candidate is immutable once published; further fixes require a new candidate or development identifier.
+Select the actual game EXE architecture (x86 or x64), verify SHA256.txt in the full extracted package and preserve the original DLL. Copy gameinput.dll beside the executable that loads it. Optionally copy SHA256.txt and create gameinput2xinput.ini next to this DLL. Each game has its own DLL/INI/logs; no global installation or registry changes.
 
-## How to test
+Default remains one legacy virtual controller, logging enabled, autonomous mode off. To test multiple controllers, enable MultiPad in the local INI; autonomous hotplug requires both MultiPad and Hotplug.Enabled. Restart the game after changes. Under Wine/Proton merge gameinput=n,b into existing overrides without removing others. See the French and English user guides. Test Center can inspect the DLL and edit configuration without loading it.
 
-Choose the architecture of the game executable. Back up the existing DLL. For opt-in multidevice testing, set GAMEINPUT2XINPUT_MULTIPAD=1 before process start; set GAMEINPUT2XINPUT_LOG=0 for timing. Default mode preserves the legacy one-device model. Double-click tools/gameinput_test_center.exe to test direct XInput or select a trusted matching project DLL. See the French and English guides.
+## Package and validation policy
 
-## Outstanding limitations
+The named tag v1.3.0-rc1 is created only after both candidate architecture jobs pass and checksums are verified. Full x86/x64 packages, tools-only x86/x64 packages, exact source archive and archive checksum manifest are published as a pre-release, never Latest. No existing release or tag is overwritten. No stable merge. Subsequent named candidates require a version bump and manual dispatch, not ordinary maintenance pushes.
 
-No full native GameInput implementation, no persistent hotplug callbacks, no complete COM lifetime management, no lossless asynchronous reading history, no physical identity guarantee across logical slot reuse. Classic rumble mixes four requested channels into two physical XInput channels. Guide and Share are decorative. No claim of physical input lag, Wine UI compatibility, or game/controller acceptance. Controlled physical testing is deferred to a separate phase at the maintainer's request. CI cannot replace it.
+## Remaining limitations
 
-Do not promote to stable until the maintainer makes a separate release decision after reviewing evidence. Record individual test results in docs/COMPATIBILITY.md.
+Partial legacy GameInput ABI; incomplete COM lifetime and API coverage; async enumeration approximated synchronously; bounded history and callback queues; XInput indices are logical slots, not physical identity. Autonomous mode intentionally pins the DLL until process exit. Client context/code must survive successful unregister. Console/file log writes are synchronous. API benchmarks do not measure physical input-to-display latency. The GUI uses a scrollable canvas, not full responsive or per-monitor DPI support. Physical Windows/Batocera/Proton acceptance and long-running process memory measurements remain pending. A candidate is not a stable recommendation; controlled physical tests are deferred to the maintainer's separate acceptance phase.
