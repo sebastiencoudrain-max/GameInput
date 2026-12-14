@@ -59,6 +59,43 @@ inline std::wstring Severity(const std::wstring& line) {
     auto end=line.find(L']',pos+2);
     return end==std::wstring::npos?L"":Lower(line.substr(pos+2,end-pos-2));
 }
+enum class Tone { Normal, Error, Warning, Info, Detail };
+inline Tone LineTone(const std::wstring& line) {
+    const auto severity=Severity(line);
+    if(severity==L"error"||severity==L"fatal")return Tone::Error;
+    if(severity==L"warning")return Tone::Warning;
+    if(severity==L"info"||severity==L"notice")return Tone::Info;
+    if(severity==L"debug"||severity==L"trace")return Tone::Detail;
+    return Tone::Normal;
+}
+struct ColorRun { long begin=0,end=0; Tone tone=Tone::Normal; };
+struct StyledText { std::wstring text; std::vector<ColorRun> runs; };
+// Rich Edit uses one character position per paragraph break (CR).
+// Keep the full bounded snapshot, but limit formatting operations.
+inline StyledText Style(const std::wstring& input) {
+    StyledText result;
+    size_t start=0;
+    while(start<input.size()){
+        auto end=input.find(L'\n',start);
+        if(end==std::wstring::npos)end=input.size();
+        auto line=input.substr(start,end-start);
+        if(!line.empty()&&line.back()==L'\r')line.pop_back();
+        // Embedded CR characters must not change the character offsets.
+        for(auto& c:line)if(c==L'\r')c=L' ';
+        const long begin=static_cast<long>(result.text.size());
+        result.text+=line;
+        const long finish=static_cast<long>(result.text.size());
+        if(end<input.size())result.text+=L'\r';
+        const auto tone=LineTone(line);
+        if(tone!=Tone::Normal&&finish>begin&&result.runs.size()<4096){
+            if(!result.runs.empty()&&result.runs.back().tone==tone&&result.runs.back().end+1==begin)
+                result.runs.back().end=finish;
+            else result.runs.push_back({begin,finish,tone});
+        }
+        start=end+1;
+    }
+    return result;
+}
 inline std::wstring Filter(const std::wstring& text,const std::wstring& severity,const std::wstring& query) {
     const auto level=Lower(severity),needle=Lower(query);
     std::wstring result;
