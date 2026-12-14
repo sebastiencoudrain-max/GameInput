@@ -40,3 +40,55 @@ jobs:
             docs/
             LICENSE
           if-no-files-found: error
+
+  publish-prerelease:
+    name: Publish tested hid binaries
+    needs: probe
+    if: github.ref == 'refs/heads/gameinput2hid' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: prerelease-gameinput2hid-${{ github.sha }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: research-hid-probe-x64
+          path: release-x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: research-hid-probe-x86
+          path: release-x86
+      - name: Verify, package and publish exact tested revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="hid-research-${GITHUB_SHA:0:12}"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag already exists; not overwriting it."
+            exit 0
+          fi
+          if git ls-remote --exit-code origin "refs/tags/$tag" >/dev/null 2>&1; then
+            echo "Tag $tag already exists without a release; manual review required."
+            exit 1
+          fi
+          assets=()
+          for arch in x64 x86; do
+            dir="release-$arch"
+            (cd "$dir" && sha256sum hid_probe.exe > SHA256.txt)
+            printf 'Source commit: %s\n%s/%s/tree/%s\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA" > "$dir/SOURCE.txt"
+            (cd "$dir" && zip -qr "../$tag-$arch.zip" .)
+            assets+=("$tag-$arch.zip")
+          done
+          git archive --format=zip --prefix="gameinput2xinput-$tag/" -o "$tag-source.zip" "$GITHUB_SHA"
+          assets+=("$tag-source.zip")
+          sha256sum "${assets[@]}" > "$tag-SHA256.txt"
+          assets+=("$tag-SHA256.txt")
+          printf '%s\n\nSource commit: %s\n\nCI run: %s/%s/actions/runs/%s\n\nBoth x86 and x64 jobs passed. Check the packaged documentation and SHA-256 checksums. This is a pre-release, not the stable Latest release.\n' "Research-only metadata probe. No HID output, no direct rumble implementation and no GameInput DLL included." "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > release-notes.txt
+          gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Direct HID research probe (${GITHUB_SHA:0:12})" --notes-file release-notes.txt --prerelease --latest=false
