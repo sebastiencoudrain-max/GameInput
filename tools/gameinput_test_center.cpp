@@ -8,17 +8,38 @@
 #include <string>
 #include <vector>
 #include "controller_visual.h"
+#include "topology_view.h"
 
 namespace {
-constexpr int W=1000, H=740;
-enum { Browse=101, Load, Multi, Source, Refresh, Low, High, Left, Right, Stop, Latency, Report };
-HWND window, pathBox, multiBox, sourceBox, statusBox, latencyBox, loadButton, browseButton, refreshButton;
+constexpr int W=1000, H=900;
+enum { Browse=101, Load, Multi, Source, Refresh, Low, High, Left, Right, Stop, Latency, Report, Hotplug, ClearEvents };
+HWND window, pathBox, multiBox, hotplugBox, sourceBox, statusBox, latencyBox, loadButton, browseButton, refreshButton, clearButton;
 HFONT font, headingFont;
 HBRUSH panelBrush;
 HMODULE module=nullptr;
 IGameInput* api=nullptr;
-Inventory* inventory=nullptr; // process lifetime if callback unregister is unsupported
+using topology_view::State;
+using topology_view::Kind;
+struct GuiInventory
+{
+    std::mutex mutex;
+    Entry entries[MaxDevices]{};
+    unsigned count=0;
+    bool overflow=false;
+    topology_view::Journal journal;
+    bool enumerating=false;
+    std::array<bool,MaxDevices> seen{};
+};
+// Process-lifetime context: older project DLLs cannot guarantee unregister.
+// Callback threads never access HWNDs or objects destroyed on window close.
+GuiInventory* inventory=nullptr;
+topology_view::Journal displayed;
 std::vector<IGameInputDevice*> devices;
+GameInputCallbackToken subscription=0;
+bool persistent=false, multiRequested=true, autonomousRequested=false;
+ULONGLONG sessionStart=0, nextTopology=0;
+uint64_t sourceRevision=UINT64_MAX;
+unsigned displayedCount=0;
 GameInputGamepadState state{};
 bool valid=false, demo=false, smoke=false;
 uint64_t sequence=0, stamp=0, lastSequence=0;
@@ -88,46 +109,184 @@ void PollSelected()
     const auto now=GetTickCount64();
     if(now-rateStart>=1000){observed=static_cast<unsigned>(changes*1000ULL/(now-rateStart));changes=0;rateStart=now;}
 }
-void RebuildSources()
+const wchar_t* StateText(State s)
 {
-    StopRumble();
-    devices.clear();
-    SendMessageW(sourceBox,CB_RESETCONTENT,0,0);
-    for(unsigned i=0;i<4;++i)
+    switch(s){case State::Present:return L"connected";case State::Absent:return L"disconnected";
+        case State::Error:return L"read error";default:return L"unknown";}
+}
+const wchar_t* EventText(Kind k)
+{
+    switch(k){case Kind::Connected:return L"connected";case Kind::Disconnected:return L"disconnected";
+        case Kind::Reconnected:return L"reconnected";case Kind::Error:return L"read error";
+        default:return L"read recovered";}
+}
+void CALLBACK GuiDevice(GameInputCallbackToken,void* context,IGameInputDevice* device,
+    uint64_t,GameInputDeviceStatus current,GameInputDeviceStatus)
+{
+    if(!context || !device)return;
+    auto& inv=*static_cast<GuiInventory*>(context);
+    const bool present=(current&GameInputDeviceConnected)!=0;
+    std::lock_guard<std::mutex> lock(inv.mutex);
+    unsigned i=0;
+    for(;i<inv.count;++i)if(inv.entries[i].device==device)break;
+    if(i==inv.count)
     {
-        wchar_t text[100];XINPUT_STATE raw{};
-        swprintf_s(text,L"XInput %u - %ls",i,XInputGetState(i,&raw)==ERROR_SUCCESS?L"connected":L"empty");
+        if(!present)return;
+        if(i==MaxDevices){inv.overflow=true;return;}
+        device->AddRef();
+        inv.entries[i].device=device;
+        ++inv.count;
+    }
+    inv.entries[i].connected=present;
+    if(inv.enumerating)inv.seen[i]=true;
+    inv.journal.Observe(4+i,present?State::Present:State::Absent,GetTickCount64());
+}
+void ResetRate()
+{
+    lastSequence=0;changes=observed=0;rateStart=GetTickCount64();
+}
+// Rebuild only when topology changes, retaining the chosen logical source.
+// Disconnected GameInput entries stay visible and keep their stable UI number.
+void SyncSources(bool chooseGameInput=false)
+{
+    if(SendMessageW(sourceBox,CB_GETDROPPEDSTATE,0,0))return;
+    std::array<IGameInputDevice*,MaxDevices> known{};
+    {
+        std::lock_guard<std::mutex> lock(inventory->mutex);
+        displayed=inventory->journal;
+        displayedCount=inventory->count;
+        for(unsigned i=0;i<displayedCount;++i)known[i]=inventory->entries[i].device;
+    }
+    if(!chooseGameInput && sourceRevision==displayed.Revision())return;
+    sourceRevision=displayed.Revision();
+    const int old=selected;
+    devices.assign(known.begin(),known.begin()+displayedCount);
+    SendMessageW(sourceBox,CB_RESETCONTENT,0,0);
+    for(unsigned i=0;i<4+displayedCount;++i)
+    {
+        wchar_t text[110];
+        if(i<4)swprintf_s(text,L"XInput %u - %ls",i,StateText(displayed.Get(i).shown));
+        else swprintf_s(text,L"GameInput #%u - %ls",i-3,StateText(displayed.Get(i).shown));
         SendMessageW(sourceBox,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(text));
     }
-    if(api)
+    if(chooseGameInput && !devices.empty())
     {
-        // Fresh one-shot enumeration: context stays alive for the project ABI.
-        // Do not repeatedly register on the timer.
-        if(!inventory)inventory=new Inventory{};
-        {std::lock_guard<std::mutex> lock(inventory->mutex);
-         for(unsigned i=0;i<inventory->count;++i)inventory->entries[i].connected=false;}
-        GameInputCallbackToken token=0;
-        HRESULT hr=api->RegisterDeviceCallback(nullptr,GameInputKindGamepad,GameInputDeviceConnected,
-            GameInputBlockingEnumeration,inventory,OnDevice,&token);
-        Entry entries[MaxDevices]{};
-        if(SUCCEEDED(hr))
-            for(unsigned i=0,n=Snapshot(*inventory,entries);i<n;++i)
-            {
-                if(!entries[i].connected)continue;
-                devices.push_back(entries[i].device);
-                wchar_t text[100];swprintf_s(text,L"GameInput #%u",static_cast<unsigned>(devices.size()));
-                SendMessageW(sourceBox,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(text));
-            }
-        api->StopCallback(token);
-        api->UnregisterCallback(token,1000000);
-        // Retain at most MaxDevices unique objects and one callback context for
-        // the process, including legacy DLLs with unsupported unregister.
-        // Refresh is explicit, never on the timer.
-        selected=devices.empty()?0:4;
-        Label(statusBox,FAILED(hr)?L"Enumeration failed. XInput direct remains available.":L"DLL loaded. Refresh after changing controllers.");
-    } else selected=0;
+        selected=4;
+        for(unsigned i=0;i<displayedCount;++i)
+            if(displayed.Get(4+i).shown==State::Present){selected=4+static_cast<int>(i);break;}
+    }
+    if(selected<0 || selected>=static_cast<int>(4+displayedCount))selected=0;
     SendMessageW(sourceBox,CB_SETCURSEL,selected,0);
-    lastSequence=0;changes=observed=0;rateStart=GetTickCount64();
+    if(selected!=old){StopRumble();ResetRate();}
+}
+void PumpGameInput()
+{
+    if(!api || !multiRequested)return;
+    IGameInputReading* reading=nullptr;
+    api->GetCurrentReading(GameInputKindGamepad,nullptr,&reading);
+    if(reading)reading->Release();
+}
+// Old project DLLs only implement one-shot enumeration. Retain the context
+// even if unregister is unsupported. Successful unregister is our capability
+// probe for a cancellable subscription; no timer-driven re-registration.
+bool EnumerateOnce(bool& removed)
+{
+    removed=false;
+    {
+        std::lock_guard<std::mutex> lock(inventory->mutex);
+        inventory->enumerating=true;inventory->seen.fill(false);
+    }
+    GameInputCallbackToken token=0;
+    const HRESULT hr=api->RegisterDeviceCallback(nullptr,GameInputKindGamepad,GameInputDeviceConnected,
+        GameInputBlockingEnumeration,inventory,GuiDevice,&token);
+    if(token){api->StopCallback(token);removed=api->UnregisterCallback(token,1000000);}
+    {
+        std::lock_guard<std::mutex> lock(inventory->mutex);
+        inventory->enumerating=false;
+        if(SUCCEEDED(hr))
+            for(unsigned i=0;i<inventory->count;++i)
+                if(!inventory->seen[i])
+                {
+                    inventory->entries[i].connected=false;
+                    inventory->journal.Observe(4+i,State::Absent,GetTickCount64());
+                }
+    }
+    return SUCCEEDED(hr);
+}
+void StartSubscription()
+{
+    bool removed=false;
+    if(!EnumerateOnce(removed))
+    {Label(statusBox,L"Enumeration failed. Direct XInput remains available.");return;}
+    if(multiRequested && removed)
+    {
+        const HRESULT hr=api->RegisterDeviceCallback(nullptr,GameInputKindGamepad,GameInputDeviceConnected,
+            GameInputBlockingEnumeration,inventory,GuiDevice,&subscription);
+        persistent=SUCCEEDED(hr) && subscription!=0;
+    }
+    if(persistent)
+        Label(statusBox,autonomousRequested
+            ?L"Live callbacks | autonomous requested; DLL may stay loaded until exit."
+            :L"Live callbacks | UI scans all ports every 250 ms.");
+    else
+        Label(statusBox,L"Legacy / one-shot enumeration. Refresh devices manually for GameInput.");
+    SyncSources(true);
+}
+void StopSubscription()
+{
+    if(api && subscription)
+    {
+        api->StopCallback(subscription);
+        api->UnregisterCallback(subscription,1000000);
+        subscription=0;
+    }
+    persistent=false;
+}
+void UpdateTopology(bool force=false)
+{
+    const auto now=GetTickCount64();
+    if(!force && now<nextTopology)return;
+    nextTopology=now+250;
+    if(demo)
+    {
+        // Deterministic simulated connection timeline, independent of hardware.
+        const auto phase=((now-sessionStart)/1000)%8;
+        std::lock_guard<std::mutex> lock(inventory->mutex);
+        inventory->journal.Observe(0,State::Present,now);
+        inventory->journal.Observe(1,phase>=2 && phase!=4?State::Present:State::Absent,now);
+        inventory->journal.Observe(2,phase==6?State::Error:State::Absent,now);
+        inventory->journal.Observe(3,State::Absent,now);
+        inventory->journal.Observe(4,State::Present,now);
+        inventory->journal.Observe(5,phase>=3 && phase!=5?State::Present:State::Absent,now);
+    }
+    else
+    {
+        std::array<DWORD,4> results{};
+        for(unsigned i=0;i<4;++i){XINPUT_STATE raw{};results[i]=XInputGetState(i,&raw);}
+        {
+            std::lock_guard<std::mutex> lock(inventory->mutex);
+            for(unsigned i=0;i<4;++i)
+                inventory->journal.Observe(i,results[i]==ERROR_SUCCESS?State::Present:
+                    results[i]==ERROR_DEVICE_NOT_CONNECTED?State::Absent:State::Error,now);
+        }
+        // In autonomous mode, selecting direct XInput leaves GameInput idle:
+        // its notifications then come from the DLL's own monitor, if supported.
+        if(persistent && (!autonomousRequested || force))PumpGameInput();
+    }
+    SyncSources();
+    // Stop any outstanding pulse if its source was lost.
+    if(rumbleSlot>=0 && displayed.Get(static_cast<unsigned>(rumbleSlot)).shown!=State::Present)StopRumble();
+    if(rumbleDevice && selected>=4 && displayed.Get(static_cast<unsigned>(selected)).shown!=State::Present)StopRumble();
+}
+void RefreshSources()
+{
+    StopRumble();
+    if(api && !persistent)
+    {
+        bool removed=false;
+        if(!EnumerateOnce(removed))Label(statusBox,L"Enumeration failed.");
+    }
+    UpdateTopology(true);
 }
 void BrowseDll()
 {
@@ -148,7 +307,10 @@ void LoadDll()
     DWORD n=GetFullPathNameW(raw,_countof(absolute),absolute,nullptr);
     if(!n || n>=_countof(absolute)){Label(statusBox,L"Invalid DLL path.");return;}
     SetEnvironmentVariableW(L"GAMEINPUT2XINPUT_LOG",L"0");
-    SetEnvironmentVariableW(L"GAMEINPUT2XINPUT_MULTIPAD",SendMessageW(multiBox,BM_GETCHECK,0,0)==BST_CHECKED?L"1":L"0");
+    multiRequested=SendMessageW(multiBox,BM_GETCHECK,0,0)==BST_CHECKED;
+    autonomousRequested=multiRequested && SendMessageW(hotplugBox,BM_GETCHECK,0,0)==BST_CHECKED;
+    SetEnvironmentVariableW(L"GAMEINPUT2XINPUT_MULTIPAD",multiRequested?L"1":L"0");
+    SetEnvironmentVariableW(L"GAMEINPUT2XINPUT_HOTPLUG",autonomousRequested?L"1":L"0");
     module=LoadLibraryExW(absolute,nullptr,LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_SYSTEM32);
     if(!module){Label(statusBox,L"Cannot load DLL. Check architecture and file.");return;}
     auto create=reinterpret_cast<CreateFn>(GetProcAddress(module,"GameInputCreate"));
@@ -158,7 +320,8 @@ void LoadDll()
         api=nullptr;
     }
     EnableWindow(loadButton,FALSE);EnableWindow(browseButton,FALSE);EnableWindow(pathBox,FALSE);EnableWindow(multiBox,FALSE);
-    if(api)RebuildSources();
+    EnableWindow(hotplugBox,FALSE);
+    if(api){StartSubscription();UpdateTopology(true);}
 }
 void Pulse(int id)
 {
@@ -203,6 +366,61 @@ void Text(HDC dc,int x,int y,const wchar_t* s,COLORREF color=RGB(224,233,245))
 {
     SetTextColor(dc,color);SetBkMode(dc,TRANSPARENT);TextOutW(dc,x,y,s,static_cast<int>(wcslen(s)));
 }
+void DrawTopology(Gdiplus::Graphics& g,const topology_view::Journal& j,unsigned count,
+                  int selectedSource,ULONGLONG start,bool simulated)
+{
+    using namespace controller_visual;
+    using Gdiplus::RectF;
+    g.SetSmoothingMode(Gdiplus::SmoothingModeAntiAlias);
+    g.SetTextRenderingHint(Gdiplus::TextRenderingHintAntiAliasGridFit);
+    const auto statusColor=[](State s){
+        return s==State::Present?Green():s==State::Error?C(251,187,86):C(145,160,177);
+    };
+    wchar_t text[160];
+    for(unsigned i=0;i<4;++i)
+    {
+        const auto& p=j.Get(i);
+        const float x=24.f+240.f*i;
+        const auto color=statusColor(p.shown);
+        Round(g,RectF(x,559,230,62),10,C(32,44,58),C(24,34,47),
+            selectedSource==static_cast<int>(i)?color:C(54,69,85));
+        Ell(g,x+11,570,10,10,color);
+        swprintf_s(text,L"XINPUT %u  |  %ls",i,StateText(p.shown));
+        controller_visual::Text(g,text,RectF(x+27,564,194,24),14,color,false,true);
+        swprintf_s(text,L"Reconnects: %u",p.reconnects);
+        controller_visual::Text(g,text,RectF(x+12,590,206,23),14,Dim());
+    }
+    unsigned active=0, totalReconnects=0;
+    const unsigned visible=simulated?2:count;
+    for(unsigned i=0;i<visible;++i)
+    {
+        if(j.Get(4+i).shown==State::Present)++active;
+        totalReconnects+=j.Get(4+i).reconnects;
+    }
+    swprintf_s(text,L"GAMEINPUT  |  %u connected / %u known  |  Reconnects: %u   (independent logical inventory)",active,visible,totalReconnects);
+    controller_visual::Text(g,text,RectF(24,623,952,26),15,C(191,213,233),false,true);
+    if(selectedSource>=4 && selectedSource<static_cast<int>(4+visible))
+    {
+        swprintf_s(text,L"Selected GameInput #%u: %ls  |  Reconnects: %u",selectedSource-3,
+            StateText(j.Get(static_cast<unsigned>(selectedSource)).shown),j.Get(static_cast<unsigned>(selectedSource)).reconnects);
+        controller_visual::Text(g,text,RectF(24,649,952,21),13,statusColor(j.Get(static_cast<unsigned>(selectedSource)).shown));
+    }
+    Round(g,RectF(24,760,952,128),10,C(27,39,53),C(20,29,41),C(53,70,88));
+    swprintf_s(text,L"CONNECTION JOURNAL  |  %u retained / %llu total",j.Count(),static_cast<unsigned long long>(j.Total()));
+    controller_visual::Text(g,text,RectF(36,765,740,23),14,C(210,226,240),false,true);
+    if(!j.Count())
+        controller_visual::Text(g,L"No connection transitions observed yet.",RectF(36,792,850,20),14,Dim());
+    for(unsigned i=0;i<j.Count() && i<4;++i)
+    {
+        const auto e=j.Newest(i);
+        const auto elapsed=e.time>=start?e.time-start:0;
+        const auto color=(e.kind==Kind::Connected || e.kind==Kind::Reconnected)?Green():
+            e.kind==Kind::Error?C(251,187,86):Dim();
+        swprintf_s(text,L"%6.2f s    %ls %u    %ls",double(elapsed)/1000.0,
+            e.index<4?L"XInput":L"GameInput #",e.index<4?e.index:e.index-3,EventText(e.kind));
+        controller_visual::Text(g,text,RectF(38,791.f+22.f*i,915,21),14,color);
+    }
+}
 void Draw(HDC dc)
 {
     RECT r{0,0,W,H};HBRUSH bg=CreateSolidBrush(RGB(16,24,36));FillRect(dc,&r,bg);DeleteObject(bg);
@@ -214,19 +432,19 @@ void Draw(HDC dc)
     {
         Gdiplus::Graphics graphics(dc);
         controller_visual::Draw(graphics,state,valid);
+        DrawTopology(graphics,displayed,displayedCount,selected,sessionStart,demo);
     }
     wchar_t raw[250];swprintf_s(raw,L"Mask 0x%04X   |   Sequence / packet %llu   |   Timestamp %llu us   |   Observed changes/s %u",
         static_cast<unsigned>(state.buttons),static_cast<unsigned long long>(sequence),static_cast<unsigned long long>(stamp),observed);
-    Text(dc,24,575,raw);
-    Text(dc,24,600,L"Active buttons light up. Guide and Share: visual only (not available through this ABI).",RGB(154,174,191));
-    Text(dc,24,684,L"Latency = API service time, not physical button-to-display lag.",RGB(154,174,191));
+    Text(dc,24,670,raw);
+    Text(dc,24,741,L"Guide / Share visual only. Latency = API service time, not physical lag.",RGB(154,174,191));
     SelectObject(dc,old);
 }
 // Render deterministic sample artwork in CI without a controller or window.
 // This is the visual panel only, not a screenshot of the native controls.
 int RenderPreview()
 {
-    Gdiplus::Bitmap bitmap(1000,400,PixelFormat32bppARGB);
+    Gdiplus::Bitmap bitmap(1000,730,PixelFormat32bppARGB);
     {
         Gdiplus::Graphics graphics(&bitmap);
         graphics.Clear(Gdiplus::Color(255,16,24,36));
@@ -237,6 +455,13 @@ int RenderPreview()
         example.rightThumbstickX=.27f;example.rightThumbstickY=-.33f;
         example.leftTrigger=.72f;example.rightTrigger=.23f;
         controller_visual::Draw(graphics,example,true);
+        topology_view::Journal sample;
+        sample.Observe(0,State::Present,1000);sample.Observe(1,State::Present,2000);
+        sample.Observe(2,State::Absent,1000);sample.Observe(3,State::Error,3000);
+        sample.Observe(4,State::Present,1100);sample.Observe(5,State::Present,2100);
+        sample.Observe(1,State::Absent,4000);sample.Observe(1,State::Present,5200);
+        sample.Observe(5,State::Absent,4200);sample.Observe(5,State::Present,5400);
+        DrawTopology(graphics,sample,2,0,1000,true);
     }
     const CLSID png={0x557cf406,0x1a04,0x11d3,{0x9a,0x73,0x00,0x00,0xf8,0x1e,0xf3,0x2e}};
     return bitmap.Save(L"controller-preview.png",&png,nullptr)==Gdiplus::Ok?0:1;
@@ -253,23 +478,28 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
         pathBox=Control(L"EDIT",L"",WS_BORDER|ES_AUTOHSCROLL,24,46,690,30);
         browseButton=Control(L"BUTTON",L"Browse...",BS_PUSHBUTTON,726,46,110,30,Browse);
         loadButton=Control(L"BUTTON",L"Load DLL",BS_PUSHBUTTON,848,46,126,30,Load);
-        multiBox=Control(L"BUTTON",L"Multi mode",BS_AUTOCHECKBOX,24,86,145,30,Multi);
+        multiBox=Control(L"BUTTON",L"Multi mode",BS_AUTOCHECKBOX,24,86,125,30,Multi);
         SendMessageW(multiBox,BM_SETCHECK,BST_CHECKED,0);
-        sourceBox=Control(L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_VSCROLL,180,86,375,220,Source);
-        refreshButton=Control(L"BUTTON",L"Refresh devices",BS_PUSHBUTTON,568,86,155,30,Refresh);
+        hotplugBox=Control(L"BUTTON",L"Autonomous",BS_AUTOCHECKBOX,155,86,145,30,Hotplug);
+        sourceBox=Control(L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_VSCROLL,310,86,470,220,Source);
+        refreshButton=Control(L"BUTTON",L"Refresh devices",BS_PUSHBUTTON,794,86,180,30,Refresh);
+        clearButton=Control(L"BUTTON",L"Clear journal",BS_PUSHBUTTON,822,765,142,24,ClearEvents);
         statusBox=Control(L"STATIC",L"Direct XInput available. Choose a trusted project DLL to test GameInput.",SS_LEFT,24,122,950,25);
-        Control(L"BUTTON",L"Low motor",BS_PUSHBUTTON,24,632,112,32,Low);
-        Control(L"BUTTON",L"High motor",BS_PUSHBUTTON,143,632,112,32,High);
-        Control(L"BUTTON",L"LT rumble",BS_PUSHBUTTON,262,632,112,32,Left);
-        Control(L"BUTTON",L"RT rumble",BS_PUSHBUTTON,381,632,112,32,Right);
-        Control(L"BUTTON",L"Stop",BS_PUSHBUTTON,500,632,80,32,Stop);
-        Control(L"BUTTON",L"API latency",BS_PUSHBUTTON,590,632,150,32,Latency);
-        Control(L"BUTTON",L"CI benchmark report",BS_PUSHBUTTON,750,632,224,32,Report);
-        latencyBox=Control(L"STATIC",L"Select a device and click API latency.",SS_LEFT,24,710,950,24);
+        Control(L"BUTTON",L"Low motor",BS_PUSHBUTTON,24,696,112,32,Low);
+        Control(L"BUTTON",L"High motor",BS_PUSHBUTTON,143,696,112,32,High);
+        Control(L"BUTTON",L"LT rumble",BS_PUSHBUTTON,262,696,112,32,Left);
+        Control(L"BUTTON",L"RT rumble",BS_PUSHBUTTON,381,696,112,32,Right);
+        Control(L"BUTTON",L"Stop",BS_PUSHBUTTON,500,696,80,32,Stop);
+        Control(L"BUTTON",L"API latency",BS_PUSHBUTTON,590,696,150,32,Latency);
+        Control(L"BUTTON",L"CI benchmark report",BS_PUSHBUTTON,750,696,224,32,Report);
+        latencyBox=Control(L"STATIC",L"Select a device and click API latency.",SS_LEFT,24,723,950,17);
         {auto p=exeDir+L"\\..\\gameinput.dll";if(!Exists(p))p=exeDir+L"\\gameinput.dll";if(Exists(p))Label(pathBox,p.c_str());}
-        if(!font || !pathBox || !browseButton || !loadButton || !multiBox || !sourceBox || !refreshButton || !statusBox || !latencyBox)
+        if(!font || !pathBox || !browseButton || !loadButton || !multiBox || !hotplugBox || !sourceBox || !refreshButton || !statusBox || !latencyBox || !clearButton)
             return -1;
-        RebuildSources();
+        inventory=new (std::nothrow) GuiInventory{};
+        if(!inventory)return -1;
+        sessionStart=GetTickCount64();
+        UpdateTopology(true);
         if(!SetTimer(h,1,16,nullptr))return -1;
         if(smoke && !SetTimer(h,2,400,nullptr))return -1;
         return 0;
@@ -281,7 +511,9 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
             switch(LOWORD(wp)){
             case Browse:BrowseDll();break;
             case Load:LoadDll();break;
-            case Refresh:RebuildSources();break;
+            case Refresh:RefreshSources();break;
+            case Multi:EnableWindow(hotplugBox,SendMessageW(multiBox,BM_GETCHECK,0,0)==BST_CHECKED);break;
+            case ClearEvents:{std::lock_guard<std::mutex> lock(inventory->mutex);inventory->journal.ClearEvents();displayed=inventory->journal;break;}
             case Low:case High:case Left:case Right:Pulse(LOWORD(wp));break;
             case Stop:StopRumble();break;
             case Latency:MeasureSelected();break;
@@ -296,14 +528,16 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
     case WM_TIMER:
         if(wp==2){DestroyWindow(h);return 0;}
         if(stopAt && GetTickCount64()>=stopAt)StopRumble();
-        PollSelected();InvalidateRect(h,nullptr,FALSE);return 0;
+        UpdateTopology();PollSelected();
+        if(!valid && (rumbleSlot>=0 || rumbleDevice))StopRumble();
+        InvalidateRect(h,nullptr,FALSE);return 0;
     case WM_PAINT:{
         PAINTSTRUCT ps;HDC dc=BeginPaint(h,&ps);HDC mem=CreateCompatibleDC(dc);
         HBITMAP bmp=CreateCompatibleBitmap(dc,W,H);
         if(mem && bmp){auto old=SelectObject(mem,bmp);Draw(mem);BitBlt(dc,0,0,W,H,mem,0,0,SRCCOPY);SelectObject(mem,old);}
         else Draw(dc);
         if(bmp)DeleteObject(bmp);if(mem)DeleteDC(mem);EndPaint(h,&ps);return 0;}
-    case WM_DESTROY:KillTimer(h,1);KillTimer(h,2);StopRumble();if(font)DeleteObject(font);if(headingFont)DeleteObject(headingFont);if(panelBrush)DeleteObject(panelBrush);PostQuitMessage(0);return 0;
+    case WM_DESTROY:KillTimer(h,1);KillTimer(h,2);StopRumble();StopSubscription();if(font)DeleteObject(font);if(headingFont)DeleteObject(headingFont);if(panelBrush)DeleteObject(panelBrush);PostQuitMessage(0);return 0;
     }
     return DefWindowProcW(h,msg,wp,lp);
 }

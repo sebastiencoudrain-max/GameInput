@@ -57,3 +57,5 @@ Double-click `gameinput_test_center.exe` in the development tools archives. See 
 See [PRE_RC_REVIEW.md](docs/PRE_RC_REVIEW.md). The Test Center now uses an Xbox Series-inspired original vector panel; `docs/controller-preview.png` is included in compiled archives. The stable DLL remains independent of GDI+.
 
 [Branch and release policy / Organisation des branches](docs/BRANCHING.md)
+
+The graphical Test Center includes automatic XInput status cards, GameInput live subscription and reconnect counts, a bounded connection journal and optional autonomous mode. See [GAMEINPUT_TEST_CENTER.md](docs/GAMEINPUT_TEST_CENTER.md).

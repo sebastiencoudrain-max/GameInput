@@ -10,7 +10,9 @@
 - [x] Integrate call-driven dynamic transition delivery and bounded subscriber FIFO.
 - [x] Dynamic delivery, overflow and regression gates passed x86/x64 at 70ff6c3 (49311060053).
 - [x] Implement opt-in autonomous monitor and explicit process-lifetime DLL pinning; default remains unloadable.
-- [ ] Validate autonomous discovery, idle park/restart, shutdown and real module pin/unload smoke tests in CI.
+- [x] Autonomous discovery, idle park/restart, shutdown and real module pin/unload smoke tests passed x86/x64 at 0b3ac97 (49312489485).
+- [x] Implement graphical topology dashboard, live subscription, reconnect counters and bounded journal.
+- [ ] Validate GUI/journal CI and visual preview.
 - [ ] Measure active/idle CPU and service-time overhead; review safer unloadable lifecycle for later full COM work.
 - [ ] Test concurrency, reconnect, shutdown and legacy non-regression.
 - [ ] Validate real controllers and Wine separately.
