@@ -182,6 +182,14 @@ struct App {
     }
     void End(bool interrupted=false){
         if(!capturing)return;
+        // Final topology check before accepting any association. This is
+        // observational, not an atomic guarantee against silent reassignment.
+        Poll(false);
+        if(!capturing||gate.pending)return;
+        std::vector<research::Hid> fresh;
+        if(!research::Inventory(fresh)||Signature(fresh)!=Signature(hid)){
+            Schedule(L"Final HID inventory differs; capture discarded.");return;
+        }
         capturing=false;cooldown=GetTickCount64()+1000;ButtonsState();
         std::vector<correlation::Trace> xs,hs;
         std::vector<correlation::Channels> xc,hc;
@@ -254,7 +262,7 @@ struct App {
     }
     std::wstring Snapshot() const {
         std::wostringstream o;
-        o<<L"Research 0.3.0 | architecture "<<sizeof(void*)*8<<L"-bit | all XInput slots | capture "<<(capturing?L"active":L"inactive")<<L" | epoch "<<epoch<<L" | topology notifications "<<topologyEvents<<L" | settling "<<(gate.pending?L"yes":L"no")<<L" | quiet interval "<<gate.Delay()<<L"ms"<<L"\r\n";
+        o<<L"Research 0.3.0 | architecture "<<sizeof(void*)*8<<L"-bit | all XInput slots | capture "<<(capturing?L"active":L"inactive")<<L" | epoch "<<epoch<<L" | topology notifications "<<topologyEvents<<L" | settling "<<(gate.pending?L"yes":L"no")<<L" | quiet interval "<<gate.Delay()<<L"ms"<<L" | partial "<<(partial?L"yes":L"no")<<L"\r\n";
         using WineVersion=const char* (__cdecl*)();
         auto ntdll=GetModuleHandleW(L"ntdll.dll");
         auto wine=ntdll?reinterpret_cast<WineVersion>(GetProcAddress(ntdll,"wine_get_version")):nullptr;

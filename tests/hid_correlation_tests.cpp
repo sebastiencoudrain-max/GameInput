@@ -70,6 +70,19 @@ int main(){
     assert(!ag.pending&&ag.Delay()==750);
     std::vector<Observation> history;for(unsigned i=0;i<40;++i)Remember(history,{i,0,L"path",L"",90,1});
     assert(history.size()==32&&history.front().epoch==8&&history.back().epoch==39);
+    // Regression shapes from the physical 0.2.0 session (synthetic timing,
+    // not replay of identifying device paths or real hardware).
+    for(unsigned n:{16u,28u}){
+        Trace x,h;for(unsigned i=0;i<n;++i)Append(x,1000+i*350,i%2==0);
+        h=x;h.erase(h.begin());
+        auto r=DetailedPairs({x,{}},{h,{}},{{},{}},{{},{}});
+        assert(r.size()==1&&r[0].unique&&r[0].aggregate.pairs==n-1);
+        assert(r[0].aggregate.coverage==(n==16?93u:96u));
+    }
+    Trace hidOnly;for(unsigned i=0;i<38;++i)Append(hidOnly,1000+i*250,i%2==0);
+    assert(DetailedPairs({{},{},{},{}},{hidOnly},{{},{},{},{}},{{}}).empty());
+    assert(HidActivity({},0,hidOnly.size(),false)==Activity::HidOnly);
+    std::puts("Physical report regression shapes: 15/16, 27/28, 38 HID-only passed.");
     std::puts("Individual buttons, chord ambiguity, HID-only activity, adaptive settle and bounded history passed.");
     std::puts("All-slot mutual uniqueness, held idle source, revision and topology debounce passed.");
     std::puts("Correlation: timing, polarity, missing baseline, ambiguity, idle, bounds and model hints passed.");
