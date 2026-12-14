@@ -12,10 +12,11 @@
 #include "config_dialog.h"
 #include "performance_view.h"
 #include "log_dialog.h"
+#include "compatibility_view.h"
 
 namespace {
 constexpr int W=1000, H=900;
-enum { Browse=101, Load, Multi, Source, Refresh, Low, High, Left, Right, Stop, Latency, Report, Hotplug, ClearEvents, OlderEvents, NewerEvents, EditConfig, Performance, Logs };
+enum { Browse=101, Load, Multi, Source, Refresh, Low, High, Left, Right, Stop, Latency, Report, Hotplug, ClearEvents, OlderEvents, NewerEvents, EditConfig, Performance, Logs, Compatibility };
 HWND window, pathBox, multiBox, hotplugBox, sourceBox, statusBox, latencyBox, loadButton, browseButton, refreshButton, clearButton;
 HFONT font, headingFont;
 HBRUSH panelBrush;
@@ -572,7 +573,8 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
         Control(L"BUTTON",L"Performance",BS_PUSHBUTTON,750,692,110,28,Performance);
         Control(L"BUTTON",L"CI report",BS_PUSHBUTTON,866,692,108,28,Report);
         Control(L"BUTTON",L"Logs",BS_PUSHBUTTON,866,726,108,24,Logs);
-        latencyBox=Control(L"STATIC",L"Select a device and click API latency.",SS_LEFT,24,726,830,24);
+        Control(L"BUTTON",L"Compatibility",BS_PUSHBUTTON,710,726,146,24,Compatibility);
+        latencyBox=Control(L"STATIC",L"Select a device and click API latency.",SS_LEFT,24,726,680,24);
         {auto p=exeDir+L"\\..\\gameinput.dll";if(!Exists(p))p=exeDir+L"\\gameinput.dll";if(Exists(p))Label(pathBox,p.c_str());}
         if(!font || !pathBox || !browseButton || !loadButton || !multiBox || !hotplugBox || !sourceBox || !refreshButton || !statusBox || !latencyBox || !clearButton)
             return -1;
@@ -613,6 +615,28 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
             case Stop:StopRumble();break;
             case Latency:MeasureSelected();break;
             case Performance:ShowPerformance();break;
+            case Compatibility:{
+                StopRumble();
+                wchar_t raw[32768]{};
+                GetWindowTextW(pathBox,raw,_countof(raw));
+                if(!*raw){BrowseDll();GetWindowTextW(pathBox,raw,_countof(raw));}
+                auto ini=config_editor::IniPath(raw);
+                if(ini.empty()){Label(statusBox,L"Select an existing DLL for compatibility diagnostics.");break;}
+                auto dll=compatibility_view::Read(raw);
+                wchar_t exe[32768]{};
+                OPENFILENAMEW of{};of.lStructSize=sizeof(of);of.hwndOwner=h;
+                of.lpstrFile=exe;of.nMaxFile=_countof(exe);
+                of.lpstrFilter=L"Game executable (*.exe)\0*.exe\0All files\0*.*\0";
+                of.Flags=OFN_FILEMUSTEXIST|OFN_NOCHANGEDIR;
+                of.lpstrTitle=L"Optional: select the executable that loads GameInput (Cancel to skip)";
+                compatibility_view::Image game{};
+                const bool hasGame=GetOpenFileNameW(&of)!=FALSE;
+                if(hasGame)game=compatibility_view::Read(exe);
+                auto report=compatibility_view::Report(dll,hasGame?&game:nullptr);
+                report+=L"\r\n\r\n"+config_editor::Report(ini);
+                MessageBoxW(h,report.c_str(),L"Static compatibility diagnostics",MB_OK|MB_ICONINFORMATION);
+                break;
+            }
             case Logs:{
                 StopRumble();
                 wchar_t raw[32768]{};
