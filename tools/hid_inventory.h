@@ -77,7 +77,8 @@ struct Hid {
     bool valuesPartial=false;
     std::wstring descriptor;
     std::vector<std::pair<uint64_t,std::vector<BYTE>>> rawSamples;
-    unsigned rawReports=0,rawOmitted=0;
+    unsigned rawReports=0,rawOmitted=0,rawTruncated=0;
+    DWORD lastRawLength=0;
     LONG buttonStatus=0;
     std::vector<USAGE> usages;
     std::vector<std::pair<uint64_t,std::vector<USAGE>>> changes;
@@ -178,11 +179,14 @@ inline void RememberRaw(Hid& d,const BYTE* report,DWORD length,uint64_t now){
     constexpr size_t limit=64,bytes=128;
     const size_t n=(std::min)(size_t(length),bytes);
     if(!n)return;
+    d.lastRawLength=length;if(length>bytes)++d.rawTruncated;
     if(!d.rawSamples.empty()){
         const auto& last=d.rawSamples.back().second;
         if(last.size()==n&&std::equal(last.begin(),last.end(),report))return;
     }
-    if(d.rawSamples.size()>=limit){++d.rawOmitted;return;}
+    // Retain the first half and the most recent half, so later controls
+    // are not entirely lost to earlier stick noise.
+    if(d.rawSamples.size()>=limit){++d.rawOmitted;d.rawSamples.erase(d.rawSamples.begin()+limit/2);}
     d.rawSamples.emplace_back(now,std::vector<BYTE>(report,report+n));
 }
 inline void Enrich(std::vector<Hid>& list){
@@ -247,9 +251,13 @@ inline bool DecodeValues(Hid& d,const BYTE* report,DWORD length,uint64_t now){
         const auto status=HidP_GetUsageValue(HidP_Input,f.page,f.link,f.usage,&raw,d.Data(),
             reinterpret_cast<PCHAR>(const_cast<BYTE*>(report)),length);
         f.lastStatus=status;f.isNeutral=false;
-        if(status!=HIDP_STATUS_SUCCESS){f.axis.valid=false;++f.invalid;continue;}
+        if(status!=HIDP_STATUS_SUCCESS){
+            f.axis.valid=false;
+            if(f.hat&&f.nullable&&status==HIDP_STATUS_NULL){f.isNeutral=true;++f.neutral;any=true;}
+            else ++f.invalid;
+            continue;
+        }
         const auto value=analog::SignedValue(raw,f.bits,f.logicalMin<0);
-        f.lastStatus=status;f.isNeutral=false;
         double normalized=0;
         if(!analog::Normalize(value,f.logicalMin,f.logicalMax,normalized)){
             f.axis.valid=false;f.axis.raw=value;

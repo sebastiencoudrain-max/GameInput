@@ -25,6 +25,7 @@ struct App {
     unsigned maxBurstDelay=750;
     uint64_t nextBackend=0;
     std::wstring backendSnapshot;
+    bool directInputEnabled=true;
     std::vector<std::wstring> topologyTrace;
     unsigned topologyOmitted=0;
     uint64_t epoch=0,captureStart=0,nextMeta=0,cooldown=0;
@@ -165,6 +166,9 @@ struct App {
         for(const auto& k:keys)o<<k.size()<<L":"<<k;
         return o.str();
     }
+    std::wstring ReadBackends()const{
+        return research::SetupInventory()+(directInputEnabled?research::DirectInputInventory():L"  DirectInput enumeration disabled (--no-directinput)\r\n");
+    }
     void Rescan(){
         if(rescanning||closing)return;
         rescanning=true;
@@ -177,7 +181,7 @@ struct App {
         const auto now=GetTickCount64();
         const auto signature=Signature(hid);
         if(!initialized){
-            backendSnapshot=research::SetupInventory()+research::DirectInputInventory();nextBackend=now+5000;
+            backendSnapshot=ReadBackends();nextBackend=now+5000;
             ++epoch;initialized=true;
             outcome=L"Initial inventory; waiting for confirmation.";
             gate.Change(now);confirming=inventoryOk;pendingSignature=signature;
@@ -190,7 +194,7 @@ struct App {
             ButtonsState();Render();return;
         }
         confirming=false;pendingSignature.clear();gate.Clear();++epoch;
-        backendSnapshot=research::SetupInventory()+research::DirectInputInventory();nextBackend=GetTickCount64()+5000;
+        backendSnapshot=ReadBackends();nextBackend=GetTickCount64()+5000;
         outcome=L"Inventory ready. Tap one controller repeatedly; automatic capture enabled by default.";
         ButtonsState();Render();Record(L"SETTLED INVENTORY");nextAudit=now+3000;
         topologyTrace.clear();topologyOmitted=0;
@@ -202,7 +206,7 @@ struct App {
         if(capturing)return;
         if(now>=nextBackend){
             nextBackend=now+5000;
-            auto current=research::SetupInventory()+research::DirectInputInventory();
+            auto current=ReadBackends();
             const bool empty=hid.empty()&&std::none_of(slots.begin(),slots.end(),[](const research::Slot& v){return v.Connected();});
             if(current!=backendSnapshot||empty){backendSnapshot=std::move(current);Record(L"BACKEND INVENTORY AUDIT");}
         }
@@ -439,7 +443,7 @@ struct App {
             const auto& d=hid[i];
             o<<L"HID #"<<i+1<<L" | "<<d.path<<L"\r\n"<<d.descriptor
              <<L"  Last button HidP status=0x"<<std::hex<<static_cast<ULONG>(d.buttonStatus)<<std::dec
-             <<L" raw reports="<<d.rawReports<<L" stored samples="<<d.rawSamples.size()<<L" omitted="<<d.rawOmitted<<L"\r\n";
+             <<L" raw reports="<<d.rawReports<<L" last report bytes="<<d.lastRawLength<<L" truncated reports="<<d.rawTruncated<<L" stored samples="<<d.rawSamples.size()<<L" omitted="<<d.rawOmitted<<L"\r\n";
             for(const auto& sample:d.rawSamples){
                 o<<L"  RAW "<<sample.first<<L"ms ";
                 for(auto b:sample.second)o<<std::hex<<std::setw(2)<<std::setfill(L'0')<<unsigned(b)<<L" ";
@@ -536,6 +540,7 @@ struct App {
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR cmd,int show){
     App app;app.smoke=!wcscmp(cmd,L"--smoke");
+    app.directInputEnabled=wcscmp(cmd,L"--no-directinput")!=0;
     WNDCLASSW cls{};cls.hInstance=instance;cls.lpfnWndProc=App::Proc;cls.lpszClassName=L"HidCorrelationResearch";
     cls.hCursor=LoadCursorW(nullptr,IDC_ARROW);cls.hbrBackground=GetSysColorBrush(COLOR_BTNFACE);
     if(!RegisterClassW(&cls))return 1;
