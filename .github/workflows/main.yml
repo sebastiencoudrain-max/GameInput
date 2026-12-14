@@ -48,6 +48,16 @@ jobs:
           configuration_tests.exe
           if errorlevel 1 exit /b 1
 
+      - name: Test bounded rotating log sink
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++14 /MT /W4 tests\rotating_log_tests.cpp /Fe:rotating_log_tests.exe
+          if errorlevel 1 exit /b 1
+          rotating_log_tests.exe
+          if errorlevel 1 exit /b 1
+
       - name: Compile and run input math tests
         shell: cmd
         run: |
@@ -211,10 +221,10 @@ jobs:
           cl /nologo /EHsc /std:c++14 tests\dll_smoke_tests.cpp /Fe:dll_smoke_tests.exe
           if errorlevel 1 exit /b 1
           set GAMEINPUT2XINPUT_MULTIPAD=0
-          if exist gameinput.log del gameinput.log
+          if exist artifacts\gameinput.log del artifacts\gameinput.log
           dll_smoke_tests.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll"
           if errorlevel 1 exit /b 1
-          if exist gameinput.log exit /b 1
+          if exist artifacts\gameinput.log exit /b 1
           dll_smoke_tests.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --logging
           if errorlevel 1 exit /b 1
 
