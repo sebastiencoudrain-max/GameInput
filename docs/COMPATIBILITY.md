@@ -29,14 +29,14 @@ Maintainer-reported physical test of the 1.3 series; accepted for stable promoti
 | Controller / périphérique | Detection and in-game use |
 |---|---|
 | Xbox One controllers (exact submodels and count not specified) | PASS — detected and usable |
-| Two arcade controllers (GP2040-CE setup; exact mode/firmware not recorded) | PASS — both detected and usable individually |
+| Two GP2040-CE arcade controllers on RP2040; latest firmware available at the time of testing (14 December 2026), as reported by the maintainer; exact firmware version and input mode not recorded | PASS — both detected and usable individually |
 | Oniverse Walli, model XHD-9017 Wireless Controller | PASS — detected and usable |
 
 Disconnecting and reconnecting a controller restored its assignment and operation. Disconnecting one controller and connecting a different one was also handled correctly: the replacement controller was recognized and usable. The maintainer reports that 1.3 works perfectly in the defined test scope. Connection transport per device, rumble, trigger effects, precise latency, long-duration testing and simultaneous multiplayer input/routing were not separately reported or verified. The observation does not establish a persistent physical identity or the correctness of every logical-slot configuration.
 
 ### Rapport français
 
-Essais réels sur RENNSPORT le 14/12/2026 : version 1.3 jugée parfaitement fonctionnelle dans le périmètre défini. Manettes Xbox One, les deux contrôleurs de la borne et une manette Oniverse Walli XHD-9017 Wireless Controller correctement détectés et utilisables individuellement. Une manette déconnectée puis reconnectée est correctement réattribuée. Le remplacement à chaud par une autre manette est également pris en compte. Une seule manette utilisée en jeu à la fois, le jeu ne permettant pas de valider le multijoueur local. Les vibrations, la latence et les autres jeux n'ont pas fait l'objet de résultats distincts dans ce rapport. Le mainteneur autorise explicitement la promotion de la 1.3.0 en stable Latest.
+Essais réels sur RENNSPORT le 14/12/2026 : version 1.3 jugée parfaitement fonctionnelle dans le périmètre défini. Manettes Xbox One, les deux contrôleurs GP2040-CE de la borne sur RP2040 (firmware à la dernière version disponible au 14/12/2026, selon le mainteneur ; numéro de version exact et mode d’entrée non précisés) et une manette Oniverse Walli XHD-9017 Wireless Controller correctement détectés et utilisables individuellement. Une manette déconnectée puis reconnectée est correctement réattribuée. Le remplacement à chaud par une autre manette est également pris en compte. Une seule manette utilisée en jeu à la fois, le jeu ne permettant pas de valider le multijoueur local. Les vibrations, la latence et les autres jeux n'ont pas fait l'objet de résultats distincts dans ce rapport. Le mainteneur autorise explicitement la promotion de la 1.3.0 en stable Latest.
 
 ## Report template / Modèle de rapport
 
