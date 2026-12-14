@@ -46,3 +46,7 @@ Choisir l'architecture de l'exécutable du jeu, sauvegarder la DLL existante, ex
 ### Stabilization and input latency
 
 See [AUDIT_1.2.0.md](docs/AUDIT_1.2.0.md) for static review findings and [INPUT_LATENCY.md](docs/INPUT_LATENCY.md) for synthetic CI timing and real API measurements. Physical input-to-display lag requires controlled hardware testing.
+
+### Graphical test center / Centre de test graphique
+
+Double-click `gameinput_test_center.exe` in the development tools archives. See [GAMEINPUT_TEST_CENTER.md](docs/GAMEINPUT_TEST_CENTER.md) for native live controller visualization, selection, vibration and latency. CLI remains available for automated tests and CSV.

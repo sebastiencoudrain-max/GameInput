@@ -30,3 +30,7 @@ Baseline benchmark run [49291960732](https://github.com/sebastiencoudrain-max/ga
 - A03: per-slot conservative eviction watermark checked after capture; a retained quiet reference no longer silently crosses a known evicted newer sample. Filtered requests ignore other slots' watermark. A cached-but-evicted sample may conservatively cause resync. Uncaptured intermediate packets and late capture after status/output polls remain limitations, not a lossless history guarantee.
 - A06: explicit reads distinguish unplugging from other Win32 errors. Unfiltered reads continue with healthy slots; if none can be read, propagate the first unexpected backend error. Allocation failures always propagate.
 - A02/A04/A05 remain open (memory stress, hardware identity limits, lock/log scope). No physical tests are required to continue development; record them later in the controlled validation phase. No change to stable 1.1.0 or default legacy reading path.
+
+## Stabilization iteration 2
+
+60d0168 passed x86/x64 CI. Added test-only snapshot lifetime instrumentation and a 200,000-acquisition four-thread stress test with bounded cache ownership and 100 teardown cycles. Internal cache retains/releases no longer invoke logging, and one-time log flags avoid atomic exchange once set. This reduces unnecessary work under the shared lock; external API logging and hardware I/O remain potential contention sources. No full COM lifetime or sanitizer proof is claimed. GUI added for later controlled hardware tests. New CI pending.

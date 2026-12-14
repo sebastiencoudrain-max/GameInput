@@ -23,7 +23,10 @@ This version starts from the 1.1.0 stable baseline. The historical 1.1.0 validat
 - [x] Implement optimized synthetic service-time benchmark and real API timing modes.
 - [x] Benchmark/CLI CI passed at 0a77c7f and bae9f0e; baseline reviewed in audit.
 - [x] Implement empty-slot polling budget, no-new-sample fast path, history eviction and backend error fixes.
-- [ ] Validate optimization/expiry/error regression tests and updated benchmark in CI.
+- [x] Optimization/expiry/error regression tests and benchmark passed x86/x64 at 60d0168.
+- [x] Implement native graphical controller test center and test-only snapshot lifetime stress suite.
+- [ ] Validate new GUI build/demo smoke, memory stress and regression tests in CI.
+- [ ] Validate graphical interaction and hardware under Windows/Wine later.
 - [ ] Resolve high-priority in-scope audit findings.
 - [ ] Measure real API latency with USB/Bluetooth hardware and controlled physical input-to-display lag.
 - [ ] Verify device enumeration, simultaneous inputs and independent vibration with real controllers.

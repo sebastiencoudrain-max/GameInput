@@ -46,7 +46,7 @@ static bool LoggingEnabled() noexcept
 
 #define LOG_FUNCTION_CALL do { \
     static std::atomic<bool> emitted{false}; \
-    if (!emitted.exchange(true, std::memory_order_relaxed)) \
+    if (!emitted.load(std::memory_order_relaxed) && !emitted.exchange(true, std::memory_order_relaxed)) \
         LOG_SAFE(AixLog::Severity::info, "function invoked"); \
 } while (0)
 
@@ -355,6 +355,10 @@ public:
 	}
 };
 
+#ifdef GAMEINPUT_SNAPSHOT_TEST
+// Test-only lifetime instrumentation; no exported symbols or release overhead.
+static std::atomic<unsigned> liveSnapshots{0};
+#endif
 class GameInputReading final : public IGameInputReading {
 private:
 	const bool _immutable = false;
@@ -386,6 +390,16 @@ public:
 		  _deviceState(state), _device(device)
 	{
 		ConvertXInputToGameInput(sample.sample, &_captured);
+#ifdef GAMEINPUT_SNAPSHOT_TEST
+		++liveSnapshots;
+#endif
+	}
+
+	~GameInputReading()
+	{
+#ifdef GAMEINPUT_SNAPSHOT_TEST
+		if (_immutable) --liveSnapshots;
+#endif
 	}
 
 	uint64_t Order() const noexcept { return _order; }
@@ -411,6 +425,11 @@ public:
 	ULONG STDMETHODCALLTYPE AddRef() noexcept override
 	{
 		LOG_FUNCTION_CALL;
+		return RetainSnapshot();
+	}
+
+	ULONG RetainSnapshot() noexcept
+	{
 		return _immutable ? _references.fetch_add(1, std::memory_order_relaxed) + 1 : 0;
 	}
 
@@ -743,14 +762,14 @@ private:
 		if (!captured)
 			return E_OUTOFMEMORY;
 		if (binding.latest)
-			binding.latest->Release();
+			binding.latest->DropSnapshot();
 		binding.latest = captured;
-		captured->AddRef(); // journal holds an independent reference
+		captured->RetainSnapshot(); // journal holds an independent reference
 		if (auto* evicted = _history[_historyNext])
 		{
 			auto& floor = _evictedThrough[static_cast<unsigned>(evicted->Slot())];
 			floor = (std::max)(floor, evicted->Order());
-			evicted->Release();
+			evicted->DropSnapshot();
 		}
 		_history[_historyNext] = captured;
 		_historyNext = (_historyNext + 1) % HistoryCapacity;
@@ -836,7 +855,7 @@ private:
 				consider(saved);
 		if (!best)
 			return GAMEINPUT_E_READING_NOT_FOUND;
-		best->AddRef();
+		best->RetainSnapshot();
 		*result = best;
 		return S_OK;
 	}

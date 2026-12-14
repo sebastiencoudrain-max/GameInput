@@ -19,6 +19,8 @@
 - Limit unfiltered multi-mode probes of known-disconnected XInput slots to one per 100 ms; keep active slots and explicit device requests immediate.
 - Skip journal search when no newer sample is available; detect known history gaps with conservative per-slot eviction watermarks.
 - Distinguish unexpected XInput errors from disconnect and preserve healthy slots in unfiltered scans. Add deterministic polling/expiry/error tests and benchmark poll counts.
+- Add native Win32 GameInput Test Center with live controller visualization, device selection, bounded rumble and API latency display; retain CLI tools.
+- Add 200,000 concurrent snapshot acquisitions and teardown stress with test-only live object counts; remove internal cache reference logging and avoid repeated atomic exchange after first log.
 - No asynchronous hotplug, native full input stream, aggregate-device creation or full device/GameInput COM ownership yet.
 
 

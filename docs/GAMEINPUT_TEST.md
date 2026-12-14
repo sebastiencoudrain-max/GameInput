@@ -87,3 +87,7 @@ CI exercises cursor traversal, device attribution, CSV rows and expired referenc
 ## API latency / Latence des appels
 
 Use `gameinput_test.exe --xinput-latency 0 20000` for direct XInput and `gameinput_test.exe gameinput.dll --latency 1 20000` for filtered GameInput (device 0 for unfiltered multi mode). Results separate successful and unavailable calls and report QPC timing in microseconds. See [INPUT_LATENCY.md](INPUT_LATENCY.md) for controlled comparisons with 1.1.0 and camera-based physical input-lag testing. No controller-to-display latency is inferred from API service times.
+
+## Graphical alternative / Interface graphique
+
+Double-click `gameinput_test_center.exe` for interactive controller visualization, selection, vibration and API timing. See [GAMEINPUT_TEST_CENTER.md](GAMEINPUT_TEST_CENTER.md). The console interface remains available for scripted tests and CSV.
