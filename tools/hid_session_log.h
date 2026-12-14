@@ -4,6 +4,7 @@
 #include <vector>
 #include <sstream>
 #include <iomanip>
+#include <cstdint>
 
 namespace research_log {
 inline std::wstring ModuleDirectory(){
@@ -54,7 +55,7 @@ public:
                 +L"-"+std::to_wstring(GetCurrentProcessId())+L"-"+std::to_wstring(attempt)+L".log";
             handle=CreateFileW(path.c_str(),GENERIC_WRITE,FILE_SHARE_READ,nullptr,CREATE_NEW,
                 FILE_ATTRIBUTE_NORMAL,nullptr);
-            if(handle!=INVALID_HANDLE_VALUE)return Write("\xef\xbb\xbf");
+            if(handle!=INVALID_HANDLE_VALUE){error=ERROR_SUCCESS;return Write("\xef\xbb\xbf");}
             error=GetLastError();
             if(error!=ERROR_FILE_EXISTS&&error!=ERROR_ALREADY_EXISTS)break;
         }
