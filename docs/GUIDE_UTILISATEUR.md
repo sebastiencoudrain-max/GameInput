@@ -3,7 +3,7 @@
 ## 1. Choisir la version
 
 - **original / amont 1.0.4** : référence historique XInput, principalement pour le retour arrière. La 1.0.3 amont a été signalée fonctionnelle sur RENNSPORT avec Batocera 44. La 1.0.4 amont inclut les corrections de vibration KCD2.
-- **master / 1.1.0 stable** : version de référence à utiliser en priorité hors Steam. Une manette virtuelle, boutons, axes, deux moteurs de vibration. Runtime C++ statique en Release x86/x64 ; seuls KERNEL32.dll et XINPUT1_4.dll sont importés directement ou en différé dans la build vérifiée. Le jeu peut avoir d'autres dépendances. Version acceptée par le mainteneur ; les essais physiques contrôlés seront ajoutés progressivement à la matrice de compatibilité. **dev** prépare la 1.2.0 et ne constitue pas une version stable.
+- **master / 1.1.0 stable** : version de référence à utiliser en priorité hors Steam. Une manette virtuelle, boutons, axes, deux moteurs de vibration. Runtime C++ statique en Release x86/x64 ; seuls KERNEL32.dll et XINPUT1_4.dll sont importés directement ou en différé dans la build vérifiée. Le jeu peut avoir d'autres dépendances. Version acceptée par le mainteneur ; les essais physiques contrôlés seront ajoutés progressivement à la matrice de compatibilité. **release/1.3.0** prépare la RC1 de la version 1.3.0 et ne constitue pas une version stable.
 - **gameinput2steaminput** : version expérimentale XInput avec option de vibration Steam Input à quatre canaux. N'ajoute ni support multimanette ni gâchettes adaptatives DualSense.
 - **gameinput2hid** : outil de diagnostic HID autonome. Ne pas le copier à la place de gameinput.dll ; il n'envoie aucune vibration.
 - **gameinput2sdl3** : branche réservée au futur backend SDL3. Aucun backend SDL3 utilisable à ce stade.
@@ -134,3 +134,23 @@ La RC1 est une préversion, pas la version stable. Le mode historique reste le d
 ## Surveillance autonome expérimentale (1.3.0-dev)
 
 Définir `GAMEINPUT2XINPUT_MULTIPAD=1` et `GAMEINPUT2XINPUT_HOTPLUG=1` avant le premier appel GameInputCreate. Une surveillance est démarrée uniquement après un abonnement de périphérique et effectue une tentative environ toutes les 100 ms (sans garantie de délai). Elle cesse les interrogations sans abonnement actif. **Attention : ce mode facultatif épingle la DLL jusqu'à la fin du processus ; impossible de la décharger ou de la remplacer à chaud.** Le mode par défaut ne change pas. Redémarrer le jeu pour changer de mode. Les callbacks peuvent être exécutés sur le thread de surveillance : désinscrire avec succès avant de libérer leur contexte. Les essais physiques et la compatibilité Wine restent à valider.
+
+## Configuration locale (1.3.0)
+
+Placer `gameinput2xinput.ini` à côté de la DLL de chaque jeu. Le Test Center permet de le modifier sans charger la DLL. Exemple (multimanette et surveillance autonome désactivées par défaut) :
+
+```ini
+[General]
+MultiPad=false
+[Hotplug]
+Enabled=false
+PollingInterval=100
+[Logging]
+Enabled=true
+Level=Info
+MaxFileSizeMB=5
+MaxFiles=3
+Console=true
+```
+
+Pour le multijoueur, passer MultiPad à true. Hotplug.Enabled=true avec MultiPad=true active le mode autonome qui conserve la DLL chargée jusqu'à la fin du processus. Les variables d'environnement documentées priment sur l'INI ; redémarrer le jeu après une modification. Les journaux sont propres à la DLL du jeu. Le Test Center ne mesure pas la latence physique. Les essais Windows/Batocera/Proton restent à réaliser séparément.
