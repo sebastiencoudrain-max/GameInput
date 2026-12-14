@@ -65,6 +65,7 @@ jobs:
             hid_probe.exe
             hid_correlation_tester.exe
             hid-probe.txt
+            tools/batocera_hid_inventory.sh
             HID_RESEARCH.md
             README.md
             docs/
@@ -108,10 +109,11 @@ jobs:
             echo "Tag $tag already exists without a release; manual review required."
             exit 1
           fi
+          bash -n tools/batocera_hid_inventory.sh
           assets=()
           for arch in x64 x86; do
             dir="release-$arch"
-            (cd "$dir" && sha256sum hid_probe.exe hid_correlation_tester.exe > SHA256.txt)
+            (cd "$dir" && sha256sum hid_probe.exe hid_correlation_tester.exe tools/batocera_hid_inventory.sh > SHA256.txt)
             printf 'Source commit: %s\n%s/%s/tree/%s\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA" > "$dir/SOURCE.txt"
             (cd "$dir" && zip -qr "../$tag-$arch.zip" .)
             assets+=("$tag-$arch.zip")

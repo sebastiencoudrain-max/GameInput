@@ -62,10 +62,14 @@ struct App {
         capturing=false;results.clear();outcome=reason;ButtonsState();Record(L"CAPTURE CANCELLED");
     }
     void Schedule(const wchar_t* reason){
+        const bool first=!gate.pending;
         ++topologyEvents;
         gate.Change(GetTickCount64());
         if(capturing)Cancel(reason);
         results.clear();outcome=L"Topology changing; waiting for quiet inventory.";
+        for(auto& s:slots){s.trace.clear();s.changes.clear();}
+        for(auto& d:hid){d.trace.clear();d.changes.clear();}
+        if(first){outcome=reason;Record(L"TOPOLOGY CHANGE DETECTED");outcome=L"Topology changing; waiting for quiet inventory.";}
         ButtonsState();
     }
     void Begin(bool autoStart=false){
@@ -219,7 +223,7 @@ struct App {
                 }
             }
             o<<L" | edges "<<s.trace.size()<<L"\r\n";
-            if(!capturing)for(const auto& change:s.changes)o<<L"  X event +"<<(change.first>=captureStart?change.first-captureStart:0)<<L"ms mask=0x"<<std::hex<<change.second<<std::dec<<L"\r\n";
+            if(!capturing&&!gate.pending)for(const auto& change:s.changes)o<<L"  X event +"<<(change.first>=captureStart?change.first-captureStart:0)<<L"ms mask=0x"<<std::hex<<change.second<<std::dec<<L"\r\n";
         }
         o<<L"\r\nRAW INPUT HID COLLECTIONS ("<<hid.size()<<L")\r\n";
         for(size_t i=0;i<hid.size();++i){
@@ -230,8 +234,9 @@ struct App {
               <<L" | edges "<<d.trace.size()<<L"\r\n  ContainerID: "<<(d.container.empty()?L"unavailable":d.container)
               <<L"\r\n  Serial: "<<(d.serial.empty()?L"unavailable":d.serial)
               <<L"\r\n  Path: "<<d.path<<L"\r\n";
+            if(correlation::ObservedSyntheticPattern(d.serial))o<<L"  Serial warning: observed Wine-like synthetic pattern; do not use as persistent ID.\r\n";
             o<<L"  Active HID usages:";for(auto u:d.usages)o<<L" "<<u;o<<L"\r\n";
-            if(!capturing){
+            if(!capturing&&!gate.pending){
                 for(size_t k=0;k<slots.size();++k)if(!slots[k].trace.empty()||!d.trace.empty()){
                     const auto m=correlation::Compare(slots[k].trace,d.trace);
                     o<<L"  XInput "<<k<<L" evidence: "<<m.pairs<<L" pairs, "<<m.presses<<L" presses, "<<m.releases

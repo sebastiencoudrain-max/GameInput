@@ -37,6 +37,9 @@ int main(){
     assert(SameRevision({0x45e,0x28e,0x114},{0x45e,0x28e,0x114}));
     assert(!SameRevision({0x45e,0x28e,0x114},{0x45e,0x28e,0x1130}));
     assert(!SameRevision({0x45e,0x28e,0},{0x45e,0x28e,0}));
+    assert(ObservedSyntheticPattern(L"0001FFFFFFFF028E045E"));
+    assert(!ObservedSyntheticPattern(L"ABC123"));
+    assert(!ObservedSyntheticPattern(L"0001ffffffff028e045g"));
     QuietGate gate; assert(!gate.Due(10000));
     gate.Change(100);assert(!gate.Due(849));gate.Change(500);
     assert(!gate.Due(1249)&&gate.Due(1250));gate.Clear();assert(!gate.Due(2000));

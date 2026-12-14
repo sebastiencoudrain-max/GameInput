@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <cstddef>
 #include <algorithm>
+#include <string>
 
 namespace correlation {
 struct Edge { uint64_t ms; bool pressed; };
@@ -64,6 +65,16 @@ struct QuietGate {
     bool Due(uint64_t now)const{return pending&&now>=until;}
     void Clear(){pending=false;}
 };
+// Pattern observed on Wine 11.0: four hex digits, ffffffff, eight hex digits.
+// Only a warning: this is not a general Wine serial format contract.
+inline bool ObservedSyntheticPattern(std::wstring s){
+    if(s.size()!=20)return false;
+    for(auto& c:s){
+        if(c>=L'A'&&c<=L'F')c+=L'a'-L'A';
+        if(!((c>=L'0'&&c<=L'9')||(c>=L'a'&&c<=L'f')))return false;
+    }
+    return s.compare(4,8,L"ffffffff")==0;
+}
 struct Model { uint16_t vid=0,pid=0; uint32_t revision=0; };
 inline bool SameModel(Model a,Model b){return a.vid&&a.pid&&a.vid==b.vid&&a.pid==b.pid;}
 inline bool SameRevision(Model a,Model b){return SameModel(a,b)&&a.revision&&a.revision==b.revision;}
