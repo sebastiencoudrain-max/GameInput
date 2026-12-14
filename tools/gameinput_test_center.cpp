@@ -623,7 +623,10 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
                 if(!*raw){BrowseDll();GetWindowTextW(pathBox,raw,_countof(raw));}
                 auto ini=config_editor::IniPath(raw);
                 if(ini.empty()){Label(statusBox,L"Select an existing DLL for compatibility diagnostics.");break;}
-                auto dll=compatibility_view::Read(raw);
+                wchar_t full[32768]{};
+                const DWORD fullLength=GetFullPathNameW(raw,_countof(full),full,nullptr);
+                if(!fullLength||fullLength>=_countof(full)){Label(statusBox,L"Invalid DLL path.");break;}
+                auto dll=compatibility_view::Read(full);
                 wchar_t exe[32768]{};
                 OPENFILENAMEW of{};of.lStructSize=sizeof(of);of.hwndOwner=h;
                 of.lpstrFile=exe;of.nMaxFile=_countof(exe);
@@ -634,7 +637,7 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
                 const bool hasGame=GetOpenFileNameW(&of)!=FALSE;
                 if(hasGame)game=compatibility_view::Read(exe);
                 auto report=compatibility_view::Report(dll,hasGame?&game:nullptr);
-                report+=compatibility_view::Details(raw);
+                report+=compatibility_view::Details(full);
                 report+=L"\r\n\r\n"+config_editor::Report(ini);
                 if(MessageBoxW(h,(report+L"\r\n\r\nSave diagnostic report?").c_str(),
                     L"Static compatibility diagnostics",MB_YESNO|MB_ICONINFORMATION)==IDYES){
@@ -642,7 +645,7 @@ LRESULT CALLBACK Wnd(HWND h,UINT msg,WPARAM wp,LPARAM lp)
                     OPENFILENAMEW save{};save.lStructSize=sizeof(save);save.hwndOwner=h;
                     save.lpstrFile=output;save.nMaxFile=_countof(output);
                     save.lpstrFilter=L"Text report (*.txt)\0*.txt\0";save.lpstrDefExt=L"txt";
-                    save.Flags=OFN_OVERWRITEPROMPT|OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST;
+                    save.Flags=OFN_NOCHANGEDIR|OFN_PATHMUSTEXIST;
                     if(GetSaveFileNameW(&save)){
                         HANDLE file=CreateFileW(output,GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
                         bool ok=false;
