@@ -15,15 +15,14 @@
 #include "xinput_slots.h"
 #include "device_callbacks.h"
 #include "idle_monitor.h"
+#include "configuration.h"
 
 // Initialize logging on first API use, not under the Windows loader lock.
 // The setting is read once per process; 0 disables all logging.
 static bool LoggingEnabled() noexcept
 {
     static const bool enabled = []() noexcept {
-        wchar_t value[8] = {};
-        if (GetEnvironmentVariableW(L"GAMEINPUT2XINPUT_LOG", value, 8) == 1
-            && value[0] == L'0')
+        if (!configuration::Effective().logging)
             return false;
         try
         {
@@ -1287,11 +1286,7 @@ extern "C" __declspec(dllexport) HRESULT __stdcall GameInputCreate(_COM_Outptr_ 
 
 	// Keep the default compatible with games expecting one virtual controller.
 	// Opt in before the first GameInputCreate call; restart to change modes.
-	static const bool multi = [] {
-		wchar_t value[2] = {};
-		return GetEnvironmentVariableW(L"GAMEINPUT2XINPUT_MULTIPAD", value, 2) == 1
-			&& value[0] == L'1';
-	}();
+	static const bool multi = configuration::Effective().multi;
 
 	// COM ownership and explicit shutdown are not yet implemented. Therefore
 	// autonomous monitoring is opt-in and pins this DLL for the entire process.
@@ -1299,11 +1294,9 @@ extern "C" __declspec(dllexport) HRESULT __stdcall GameInputCreate(_COM_Outptr_ 
 	// process-lifetime instance so CRT DLL teardown cannot join it under the
 	// loader lock. The default call-driven singleton remains unloadable.
 	static GameInput* autonomous = []() noexcept -> GameInput* {
-		wchar_t value[2] = {};
-		if (!multi || GetEnvironmentVariableW(L"GAMEINPUT2XINPUT_HOTPLUG", value, 2) != 1
-			|| value[0] != L'1') return nullptr;
+		if (!multi || !configuration::Effective().hotplug) return nullptr;
 		GameInput* instance = nullptr;
-		try { instance = new GameInput(true, XInputGetState, XInputSetState, GetTickCount64, true); }
+		try { instance = new GameInput(true, XInputGetState, XInputSetState, GetTickCount64, true, configuration::Effective().interval); }
 		catch (...) { return nullptr; }
 		static int moduleAnchor;
 		HMODULE module = nullptr;
