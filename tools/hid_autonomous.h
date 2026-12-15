@@ -2,6 +2,7 @@
 #include "hid_replay.h"
 #include "hid_analog.h"
 #include "hid_catalog_tests.h"
+#include "hid_timeline_tests.h"
 #include <chrono>
 #include <iomanip>
 #include <cmath>
@@ -9,11 +10,11 @@
 #include <functional>
 namespace autonomous {
 constexpr unsigned Seed=0x4252026u, Repeats=100;
-constexpr unsigned GroupCount=10, TotalChecks=609+catalog::ChecksPerProfile*(catalog::Count+catalog::FamilyCount);
+constexpr unsigned GroupCount=11, TotalChecks=609+catalog::ChecksPerProfile*(catalog::Count+catalog::FamilyCount)+timeline::Runs*timeline::Checks;
 using Progress=std::function<void(unsigned,bool)>;
-inline unsigned GroupTotal(unsigned i){return i==0?6:i==7?3:i==8?catalog::Count*catalog::ChecksPerProfile:i==9?catalog::FamilyCount*catalog::ChecksPerProfile:Repeats;}
+inline unsigned GroupTotal(unsigned i){return i==0?6:i==7?3:i==8?catalog::Count*catalog::ChecksPerProfile:i==9?catalog::FamilyCount*catalog::ChecksPerProfile:i==10?timeline::Runs*timeline::Checks:Repeats;}
 inline const wchar_t* GroupLabel(unsigned i){
-    static const wchar_t* names[]={L"Standard scenarios",L"Transmission jitter",L"Ambiguous associations",L"HID-only activity",L"XInput reassignment",L"Analog correlation",L"Topology settling",L"Replay regression",L"SDL mapping catalogue",L"Specialist device families"};
+    static const wchar_t* names[]={L"Standard scenarios",L"Transmission jitter",L"Ambiguous associations",L"HID-only activity",L"XInput reassignment",L"Analog correlation",L"Topology settling",L"Replay regression",L"SDL mapping catalogue",L"Specialist device families",L"Hotplug / topology timeline"};
     return i<GroupCount?names[i]:L"Unknown";
 }
 struct Suite {
@@ -37,7 +38,7 @@ inline Report Run(const Progress& progress={}){
     const auto start=Clock::now();
     Suite s;
     auto notify=[&](unsigned group,bool ok){if(progress)progress(group,ok);};
-    s.body<<"Research 0.4.2 | AUTONOMOUS DEVELOPMENT REPORT\n"
+    s.body<<"Research 0.4.3 | AUTONOMOUS DEVELOPMENT REPORT\n"
       <<"Origin: synthetic scenarios and anonymized historical button timing; NOT physical input\n"
       <<"Architecture: "<<sizeof(void*)*8<<" bit | seed: "<<Seed<<" | repetitions per group: "<<Repeats<<"\n";
 #ifdef _WIN32
@@ -137,6 +138,21 @@ inline Report Run(const Progress& progress={}){
     };
     for(unsigned i=0;i<catalog::Count;++i)profile(catalog::Profiles[i],i,8);
     for(unsigned i=0;i<catalog::FamilyCount;++i)profile(catalog::Family(i),i,9);
+    s.body<<"\nCHRONOLOGICAL TOPOLOGY SIMULATION: "<<timeline::Runs<<" runs x "<<timeline::Checks<<" checks\n"
+          <<"Abstract Bluetooth-first policy, synthetic events and IDs; not execution of the real service.\n";
+    std::array<unsigned,timeline::Checks> totals{};
+    for(unsigned n=0;n<timeline::Runs;++n){
+        const unsigned seed=Next(rng);std::ostringstream trace;
+        const auto checks=timeline::Exercise(seed,&trace);
+        unsigned good=0;
+        for(unsigned i=0;i<checks.size();++i){
+            if(checks[i]){++totals[i];++good;++s.passed;}else ++s.failed;
+            notify(10,checks[i]);
+        }
+        s.body<<(good==checks.size()?"PASS ":"FAIL ")<<"timeline "<<n<<" seed="<<seed<<" "<<good<<"/"<<checks.size()<<trace.str()<<"\n";
+        for(unsigned i=0;i<checks.size();++i)if(!checks[i])s.body<<"  FAILED "<<timeline::Label(i)<<"\n";
+    }
+    for(unsigned i=0;i<totals.size();++i)s.body<<"Timeline "<<timeline::Label(i)<<": "<<totals[i]<<"/"<<timeline::Runs<<"\n";
     std::sort(s.timings.begin(),s.timings.end());
     double sum=std::accumulate(s.timings.begin(),s.timings.end(),0.0);
     s.body<<std::fixed<<std::setprecision(3)<<"\nSynthetic Evaluate timing (microseconds, not input latency): mean="
@@ -144,7 +160,7 @@ inline Report Run(const Progress& progress={}){
           <<" max="<<s.timings.back()<<"\n";
     s.body<<"Elapsed ms="<<std::chrono::duration<double,std::milli>(Clock::now()-start).count()<<"\n"
           <<"SUMMARY: passed="<<s.passed<<" failed="<<s.failed<<"\n"
-          <<"LIMITATIONS: no virtual hardware, physical enumeration, driver/service simulation or real input latency.\n";
+          <<"LIMITATIONS: no virtual hardware, physical enumeration, real driver/service execution or real input latency.\n";
     return {s.body.str(),s.failed};
 }
 }

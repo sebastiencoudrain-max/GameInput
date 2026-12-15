@@ -105,14 +105,14 @@ struct Window {
         const int w=int(r.right);
         Fill(dc,r,Bg);
         Text(dc,heading,L"Autonomous Test Center",{24,16,w-24,49},Fg);
-        Text(dc,normal,L"Research 0.4.2 / Offline simulation / No physical controller required",{24,49,w-24,76},Muted);
+        Text(dc,normal,L"Research 0.4.3 / Offline simulation / No physical controller required",{24,49,w-24,76},Muted);
         const auto total=Total();const unsigned pct=100*total.done/autonomous::TotalChecks;
         Fill(dc,{24,86,w-24,176},Panel);
         Text(dc,large,std::to_wstring(pct)+L"%",{40,93,158,143},total.done>total.passed?Red:Green);
         Text(dc,normal,std::to_wstring(total.done)+L" / "+std::to_wstring(autonomous::TotalChecks)+L" checks",{160,96,w-40,119},Fg,DT_RIGHT);
         Text(dc,normal,L"Passed: "+std::to_wstring(total.passed)+L"    Failed: "+std::to_wstring(total.done-total.passed),{160,122,w-40,145},Fg,DT_RIGHT);
         Bar(dc,40,151,w-80,10,total.done,autonomous::TotalChecks,total.done>total.passed?Red:Green);
-        const int rowHeight=27;
+        const int rowHeight=24;
         for(unsigned i=0;i<autonomous::GroupCount;++i){
             const auto v=Read(i);const unsigned max=autonomous::GroupTotal(i);
             const int y=190+int(i)*rowHeight;
@@ -121,14 +121,14 @@ struct Window {
             const COLORREF color=failed?Red:v.done==max?Green:v.done?Blue:Muted;
             Fill(dc,{24,y,w-24,y+rowHeight-3},Panel);
             Text(dc,normal,autonomous::GroupLabel(i),{36,y,w/2,y+rowHeight-3},Fg);
-            Bar(dc,w/2,y+9,w/5-12,7,v.done,max,color);
+            Bar(dc,w/2,y+7,w/5-12,7,v.done,max,color);
             Text(dc,normal,std::to_wstring(v.done)+L"/"+std::to_wstring(max),{7*w/10-6,y,w-105,y+rowHeight-3},Fg,DT_RIGHT);
             Text(dc,normal,state,{w-98,y,w-36,y+rowHeight-3},color,DT_RIGHT);
         }
         Text(dc,normal,status,{24,468,w-24,494},completed?(exitCode?Red:Green):Muted);
         const auto ms=running?GetTickCount64()-began:elapsed;
         Text(dc,normal,L"Elapsed: "+std::to_wstring(ms)+L" ms (not physical input latency)",{24,494,w-24,518},Muted);
-        Text(dc,normal,L"2300 SDL mapping rows + 15 specialist profiles; simulated, not hardware certification.",{24,518,w-24,542},Muted);
+        Text(dc,normal,L"2300 SDL mappings + 15 specialist profiles + 100 timelines; synthetic only.",{24,518,w-24,542},Muted);
     }
     void Paint(){
         if(!firstPaint){firstPaint=true;Trace(L"FIRST PAINT");}
@@ -190,7 +190,7 @@ inline int Run(HINSTANCE instance,int show,bool smoke){
     WNDCLASSW c{};c.hInstance=instance;c.lpfnWndProc=Window::Proc;c.lpszClassName=L"HidAutonomousDashboard";c.hCursor=LoadCursorW(nullptr,IDC_ARROW);
     if(!RegisterClassW(&c)){w.Trace(L"REGISTER CLASS FAILED",std::to_wstring(GetLastError()));return 2;}
     w.Trace(L"CLASS READY");
-    HWND h=CreateWindowW(c.lpszClassName,L"XInput-HID | Autonomous Test Center 0.4.2",
+    HWND h=CreateWindowW(c.lpszClassName,L"XInput-HID | Autonomous Test Center 0.4.3",
         WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,CW_USEDEFAULT,CW_USEDEFAULT,920,710,nullptr,nullptr,instance,&w);
     if(!h){w.Trace(L"CREATE WINDOW FAILED",std::to_wstring(GetLastError()));return 2;}
     w.Trace(L"WINDOW CREATED");
