@@ -45,7 +45,7 @@ fi
 cp "/chemin/vers/archive-extraite/gameinput.dll" gameinput.dll
 ```
 
-Vérifier que la sauvegarde correspond bien à la DLL que l'on souhaite préserver ; utiliser un nom différent si une sauvegarde existe déjà. Pour une DLL amont nommée gameinput2xinput.dll, copier en la renommant gameinput.dll. Ne pas remplacer une DLL dans system32/syswow64 ni changer les pilotes. Sur Windows, Wine DLL overrides ne s'applique pas ; le chargement local dépend du jeu et de ses règles de recherche. Les versions modernes de GameInput et leurs ABI ne sont pas toutes prises en charge.
+Vérifier que la sauvegarde correspond bien à la DLL que l'on souhaite préserver ; utiliser un nom différent si une sauvegarde existe déjà. Les ZIP officiels de notre projet contiennent déjà gameinput.dll : aucun renommage. Ne pas remplacer une DLL dans system32/syswow64 ni changer les pilotes. Sur Windows, Wine DLL overrides ne s'applique pas ; le chargement local dépend du jeu et de ses règles de recherche. Les versions modernes de GameInput et leurs ABI ne sont pas toutes prises en charge.
 
 ## 4. Wine, Proton et Steam
 
@@ -123,7 +123,7 @@ git switch master
 msbuild gameinput2xinput.vcxproj /m /p:Configuration=Release /p:Platform=x64
 ```
 
-Pour x86, utiliser Platform=Win32. Lancer depuis un Developer Command Prompt approprié. Le fichier produit est gameinput2xinput.dll ; vérifier le répertoire de sortie dans le journal MSBuild. Ne pas distribuer les builds Debug. Pour les branches avec audit : `scripts/audit-dependencies.ps1` avec DllPath et ReportDirectory, dans un environnement contenant dumpbin. Les tests et builds CI sont décrits dans le workflow de chaque branche. La validation en jeu reste indispensable.
+Pour x86, utiliser Platform=Win32. Lancer depuis un Developer Command Prompt approprié. Le nom intermédiaire de compilation est gameinput2xinput.dll (usage développeur uniquement). Le workflow de packaging le copie sous le nom gameinput.dll ; les utilisateurs téléchargent directement gameinput.dll dans les ZIP officiels. Vérifier le répertoire de sortie dans le journal MSBuild. Ne pas distribuer les builds Debug. Pour les branches avec audit : `scripts/audit-dependencies.ps1` avec DllPath et ReportDirectory, dans un environnement contenant dumpbin. Les tests et builds CI sont décrits dans le workflow de chaque branche. La validation en jeu reste indispensable.
 
 ## Outil de diagnostic autonome (1.2.0-dev)
 

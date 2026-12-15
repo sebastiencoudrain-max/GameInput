@@ -41,9 +41,9 @@ Les liens pointent vers des compilations vérifiées, pas nécessairement les de
 
 ## Quick installation / Installation rapide
 
-Select the architecture of the **game executable**, not the host OS. Back up the existing DLL. Extract the matching package, verify its checksum when provided, and place only `gameinput.dll` next to the executable that loads GameInput. For upstream archives, rename `gameinput2xinput.dll` to `gameinput.dll`. Preserve the existing Wine DLL overrides; add `gameinput=n,b` without removing DXVK/VKD3D overrides. Follow the detailed guide for Batocera and rollback.
+Select the architecture of the **game executable**, not the host OS. Back up the existing DLL. Extract the matching package, verify its checksum when provided, and place only `gameinput.dll` next to the executable that loads GameInput. The official release already contains `gameinput.dll`; no renaming is needed. The intermediate developer build is named differently (see build documentation). Preserve the existing Wine DLL overrides; add `gameinput=n,b` without removing DXVK/VKD3D overrides. Follow the [beginner Linux installation guide](docs/LINUX_INSTALLATION.md) for copy-and-paste commands, backup and rollback.
 
-Choisir l'architecture de l'exécutable du jeu, sauvegarder la DLL existante, extraire l'archive et vérifier son empreinte si disponible. Copier uniquement `gameinput.dll` auprès de l'exécutable concerné. Ne jamais écraser les autres overrides Wine.
+Choisir l'architecture de l'exécutable du jeu, sauvegarder la DLL existante, extraire l'archive et vérifier son empreinte si disponible. Copier uniquement `gameinput.dll` auprès de l'exécutable concerné, sans la renommer. Voir le [tutoriel débutant](docs/INSTALLATION_LINUX_FR.md). Ne jamais écraser les autres overrides Wine.
 
 ## License / Licence
 
