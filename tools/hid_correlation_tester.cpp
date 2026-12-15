@@ -540,6 +540,7 @@ struct App {
 };
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR cmd,int show){
+    if(!wcscmp(cmd,L"--autotest"))return offline::AutoTest();
     if(!wcscmp(cmd,L"--demo")||!wcscmp(cmd,L"--simulate")||!wcscmp(cmd,L"--offline-smoke"))
         return offline::Run(instance,show,!wcscmp(cmd,L"--offline-smoke"));
     App app;app.smoke=!wcscmp(cmd,L"--smoke");

@@ -1,9 +1,48 @@
 #pragma once
-#include "hid_replay.h"
+#include "hid_autonomous.h"
+#include "hid_session_log.h"
 #include <windows.h>
 #include <commdlg.h>
 #include <fstream>
 namespace offline {
+struct SavedReport {std::wstring path; DWORD error=0;unsigned failures=0;};
+inline SavedReport RunAndSave(){
+    const auto r=autonomous::Run();
+    std::string text=r.text;
+    using WineVersion=const char* (__cdecl*)();
+    const auto ntdll=GetModuleHandleW(L"ntdll.dll");
+    const auto version=ntdll?reinterpret_cast<WineVersion>(GetProcAddress(ntdll,"wine_get_version")):nullptr;
+    text+="Observed runtime (real process metadata only): ";
+    text+=version?version():"native Windows or Wine version unavailable";
+    text+="\n";
+    // No serials, paths, keyboard, controller data or user environment variables.
+    SavedReport saved;saved.failures=r.failures;
+    const auto dir=research_log::ModuleDirectory();
+    if(dir.empty()){saved.error=ERROR_PATH_NOT_FOUND;return saved;}
+    for(unsigned n=0;n<32;++n){
+        const auto path=dir+L"hid-autotest-"+research_log::Stamp(true)+L"-"+
+            std::to_wstring(GetCurrentProcessId())+L"-"+std::to_wstring(n)+L".log";
+        HANDLE h=CreateFileW(path.c_str(),GENERIC_WRITE,FILE_SHARE_READ,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+        if(h==INVALID_HANDLE_VALUE){
+            saved.error=GetLastError();
+            if(saved.error==ERROR_FILE_EXISTS||saved.error==ERROR_ALREADY_EXISTS)continue;
+            return saved;
+        }
+        DWORD wrote=0;
+        bool ok=WriteFile(h,text.data(),static_cast<DWORD>(text.size()),&wrote,nullptr)!=FALSE;
+        saved.error=ok?0:GetLastError();
+        if(ok&&wrote!=text.size())saved.error=ERROR_WRITE_FAULT;
+        if(!saved.error&&!FlushFileBuffers(h))saved.error=GetLastError();
+        CloseHandle(h);saved.path=path;
+        return saved;
+    }
+    return saved;
+}
+inline int AutoTest(){
+    const auto saved=RunAndSave();
+    return saved.error?2:saved.failures?1:0;
+}
+
 inline std::wstring Wide(const std::string& text){
     std::wstring out;out.reserve(text.size());for(unsigned char c:text)out.push_back(wchar_t(c));return out;
 }
@@ -15,6 +54,13 @@ struct Window {
         SetWindowTextW(report,Wide(crlf).c_str());
     }
     void Simulate(){int i=int(SendMessageW(combo,CB_GETCURSEL,0,0));if(i>=0&&i<int(replay::Names().size()))Show(replay::SimulationReport(unsigned(i)));}
+    void All(){
+        const auto r=RunAndSave();
+        std::wstring msg;
+        if(r.error)msg=L"Report write failed, error "+std::to_wstring(r.error);
+        else msg=L"Report saved:\r\n"+r.path+L"\r\nFailed checks: "+std::to_wstring(r.failures)+L"\r\nSend this file to the developer.";
+        SetWindowTextW(report,msg.c_str());
+    }
     void Open(){
         std::vector<wchar_t> path(32768);
         OPENFILENAMEW of{};of.lStructSize=sizeof(of);of.hwndOwner=h;of.lpstrFile=path.data();of.nMaxFile=DWORD(path.size());
@@ -25,6 +71,7 @@ struct Window {
     }
     void Layout(){RECT r{};GetClientRect(h,&r);MoveWindow(combo,12,12,260,200,TRUE);
         MoveWindow(GetDlgItem(h,2),284,12,120,28,TRUE);MoveWindow(GetDlgItem(h,3),416,12,140,28,TRUE);
+        MoveWindow(GetDlgItem(h,5),568,12,165,28,TRUE);
         MoveWindow(report,12,52,(std::max)(1L,r.right-24),(std::max)(1L,r.bottom-64),TRUE);}
     HWND Add(const wchar_t* cls,const wchar_t* label,DWORD style,int id){
         auto w=CreateWindowW(cls,label,WS_CHILD|WS_VISIBLE|style,0,0,1,1,h,
@@ -38,14 +85,15 @@ struct Window {
         case WM_CREATE:
             a->h=h;a->combo=a->Add(L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_VSCROLL,1);
             a->Add(L"BUTTON",L"Run scenario",BS_PUSHBUTTON,2);a->Add(L"BUTTON",L"Open log...",BS_PUSHBUTTON,3);
+            a->Add(L"BUTTON",L"Run all + save",BS_PUSHBUTTON,5);
             a->report=a->Add(L"EDIT",L"",WS_BORDER|WS_VSCROLL|WS_HSCROLL|ES_MULTILINE|ES_READONLY|ES_AUTOHSCROLL,4);
-            if(!a->combo||!a->report||!GetDlgItem(h,2)||!GetDlgItem(h,3))return -1;
+            if(!a->combo||!a->report||!GetDlgItem(h,2)||!GetDlgItem(h,3)||!GetDlgItem(h,5))return -1;
             SendMessageW(a->report,EM_SETLIMITTEXT,1000000,0);
             for(auto name:replay::Names())SendMessageW(a->combo,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(Wide(name).c_str()));
             SendMessageW(a->combo,CB_SETCURSEL,0,0);a->Layout();a->Simulate();
             if(a->smoke&&!SetTimer(h,1,500,nullptr))return -1;return 0;
         case WM_SIZE:if(a->report)a->Layout();return 0;
-        case WM_COMMAND:if(LOWORD(w)==2)a->Simulate();if(LOWORD(w)==3)a->Open();return 0;
+        case WM_COMMAND:if(LOWORD(w)==2)a->Simulate();if(LOWORD(w)==3)a->Open();if(LOWORD(w)==5)a->All();return 0;
         case WM_TIMER:if(a->smoke&&w==1){
             for(unsigned i=0;i<replay::Names().size();++i){SendMessageW(a->combo,CB_SETCURSEL,i,0);a->Simulate();}
             a->exitCode=GetWindowTextLengthW(a->report)>0?0:1;DestroyWindow(h);}return 0;

@@ -63,6 +63,20 @@ jobs:
           if errorlevel 1 exit /b 1
           start "" /wait hid_correlation_tester.exe --offline-smoke
           if errorlevel 1 exit /b 1
+          hid_replay.exe --autotest > autonomous-cli.txt
+          if errorlevel 1 exit /b 1
+          start "" /wait hid_correlation_tester.exe --autotest
+          if errorlevel 1 exit /b 1
+      - name: Verify autonomous report
+        shell: pwsh
+        run: |
+          $reports = @(Get-ChildItem -File hid-autotest-*.log)
+          if ($reports.Count -ne 1) { throw "Expected one autonomous report" }
+          $text = Get-Content -Raw $reports[0].FullName
+          if ($text -notmatch "SUMMARY: passed=609 failed=0" -or $text -notmatch "Observed runtime") { throw "Unexpected autonomous result" }
+          if ((Get-Content -Raw autonomous-cli.txt) -notmatch "SUMMARY: passed=609 failed=0") { throw "Unexpected CLI result" }
+          Write-Host $text
+          Move-Item $reports[0].FullName autonomous-gui.txt
       - name: Verify automatic UTF-8 session log
         shell: pwsh
         run: |
@@ -81,6 +95,8 @@ jobs:
             hid_correlation_tester.exe
             hid_replay.exe
             hid-probe.txt
+            autonomous-cli.txt
+            autonomous-gui.txt
             tools/batocera_hid_inventory.sh
             HID_RESEARCH.md
             README.md
@@ -138,7 +154,7 @@ jobs:
           assets+=("$tag-source.zip")
           sha256sum "${assets[@]}" > "$tag-SHA256.txt"
           assets+=("$tag-SHA256.txt")
-          printf '%s\n\nSource commit: %s\n\nCI run: %s/%s/actions/runs/%s\n\nBoth x86 and x64 jobs passed. Check the packaged documentation and SHA-256 checksums. This is a pre-release, not the stable Latest release.\n' "Research-only metadata probe and graphical guided XInput-HID correlation tester with automatic button correlation, HID descriptor and raw report diagnostics, independent SetupAPI/DirectInput inventories and experimental axis matching and local UTF-8 session logging. Includes offline scenario simulator and bounded button-event log replay. No HID output, no vibration and no GameInput DLL included. Association is provisional; real hardware and Wine testing pending." "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > release-notes.txt
+          printf '%s\n\nSource commit: %s\n\nCI run: %s/%s/actions/runs/%s\n\nBoth x86 and x64 jobs passed. Check the packaged documentation and SHA-256 checksums. This is a pre-release, not the stable Latest release.\n' "Research-only metadata probe and graphical guided XInput-HID correlation tester with automatic button correlation, HID descriptor and raw report diagnostics, independent SetupAPI/DirectInput inventories and experimental axis matching and local UTF-8 session logging. Includes offline scenario simulator, bounded button-event log replay and autonomous development report (609 checks). No HID output, no vibration and no GameInput DLL included. Association is provisional; real hardware and Wine testing pending." "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > release-notes.txt
           gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "XInput-HID correlation research 0.4.2 (${GITHUB_SHA:0:12})" --notes-file release-notes.txt --prerelease --latest=false
 
       - name: Retain verified packages if publication fails
