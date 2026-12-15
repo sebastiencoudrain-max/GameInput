@@ -11,7 +11,7 @@ struct Capture {
     std::vector<StateChanges> h;
     std::array<int,4> xEdges{{-1,-1,-1,-1}};
     std::vector<int> hEdges;
-    bool invalid=false;
+    bool invalid=false,hasFooter=false;
 };
 struct Session {
     std::vector<Capture> captures;
@@ -59,6 +59,7 @@ inline Session Parse(std::istream& in){
     Session s;Capture c;bool reading=false,settled=false;int slot=-1,device=-1;
     auto finish=[&](){
         if(!reading)return;
+        if(!c.hasFooter)c.invalid=true;
         if(s.captures.size()>=MaxCaptures)++s.omitted;
         else s.captures.push_back(std::move(c));
         c=Capture{};reading=false;
@@ -83,6 +84,8 @@ inline Session Parse(std::istream& in){
         }
         if(settled&&line=="INVENTORY COUNTS: XInput 0 / HID 0 (not necessarily one-to-one)")++s.empty;
         if(!reading)continue;
+        if(line.find("Session log is saved beside this executable.")==0)c.hasFooter=true;
+        if(line.find("Research 0.1.")==0)c.invalid=true; // no changed-state evidence in 0.1.x
         if(line.find("Research ")==0&&line.find("partial yes")!=std::string::npos)c.invalid=true;
         if(line.find("XInput ")==0&&line.size()>8&&line[8]==':'){
             uint64_t n=0;if(!Number(line.substr(7,1),10,n)||n>3){c.invalid=true;continue;}
@@ -153,7 +156,7 @@ inline std::string Report(const Session& s){
     unsigned n=0;
     for(const auto& c:s.captures){
         auto r=Evaluate(c);o<<"\nCapture "<<++n<<": ";
-        if(!r.valid){o<<"invalid/incomplete evidence; skipped\n";continue;}
+        if(!r.valid){o<<"invalid, incomplete or unsupported evidence; skipped\n";continue;}
         o<<(r.countsAgree?"recorded aggregate counts agree":"aggregate count mismatch/missing; affected aggregate traces excluded")<<"\n";
         for(const auto& p:r.pairs)o<<"  "<<(p.unique?"PROVISIONAL":"AMBIGUOUS")<<" XInput "<<p.slot<<" -> HID #"<<p.hid+1
             <<" | aggregate "<<p.aggregate.pairs<<" pairs "<<p.aggregate.coverage<<"% | unique buttons "<<p.UniqueButtons()<<"\n";
@@ -179,7 +182,10 @@ inline Session Simulate(unsigned scenario){
     case 3:s.captures.push_back(c);++s.cancelled;++s.settled;
         c.x[1]=c.x[0];c.xEdges[1]=24;c.x[0].clear();c.xEdges[0]=0;break;
     case 4:s.captures.push_back(c);++s.cancelled;++s.settled;++s.empty;return s;
-    case 5:break; // held unrelated slot has no logged changes
+    case 5: // active pair has an unrelated continuously held button on each side
+        for(auto& e:c.x[0])e.second.insert(e.second.begin(),16);
+        for(auto& e:c.h[0])e.second.push_back(9);
+        c.xEdges[0]=0;c.hEdges[0]=0;break;
     default:break;
     }
     s.captures.push_back(std::move(c));return s;
