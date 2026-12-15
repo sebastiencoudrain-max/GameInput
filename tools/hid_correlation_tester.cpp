@@ -1,5 +1,6 @@
 // Standalone read-only research tool. No GameInput DLL loaded, no output reports.
 #include "hid_inventory.h"
+#include "hid_offline_ui.h"
 #include "hid_backend_inventory.h"
 #include "hid_session_log.h"
 #include "hid_detailed_correlation.h"
@@ -320,7 +321,7 @@ struct App {
     }
     std::wstring Snapshot() const {
         std::wostringstream o;
-        o<<L"Research 0.4.1 | architecture "<<sizeof(void*)*8<<L"-bit | all XInput slots | capture "<<(capturing?L"active":L"inactive")<<L" | epoch "<<epoch<<L" | topology notifications "<<topologyEvents<<L" | settling "<<(gate.pending?L"yes":L"no")<<L" | quiet interval "<<gate.Delay()<<L"ms"<<L" | max burst delay "<<maxBurstDelay<<L"ms | partial "<<(partial?L"yes":L"no")<<L"\r\n";
+        o<<L"Research 0.4.2 | architecture "<<sizeof(void*)*8<<L"-bit | all XInput slots | capture "<<(capturing?L"active":L"inactive")<<L" | epoch "<<epoch<<L" | topology notifications "<<topologyEvents<<L" | settling "<<(gate.pending?L"yes":L"no")<<L" | quiet interval "<<gate.Delay()<<L"ms"<<L" | max burst delay "<<maxBurstDelay<<L"ms | partial "<<(partial?L"yes":L"no")<<L"\r\n";
         using WineVersion=const char* (__cdecl*)();
         auto ntdll=GetModuleHandleW(L"ntdll.dll");
         auto wine=ntdll?reinterpret_cast<WineVersion>(GetProcAddress(ntdll,"wine_get_version")):nullptr;
@@ -539,12 +540,14 @@ struct App {
 };
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR cmd,int show){
+    if(!wcscmp(cmd,L"--demo")||!wcscmp(cmd,L"--simulate")||!wcscmp(cmd,L"--offline-smoke"))
+        return offline::Run(instance,show,!wcscmp(cmd,L"--offline-smoke"));
     App app;app.smoke=!wcscmp(cmd,L"--smoke");
     app.directInputEnabled=wcscmp(cmd,L"--no-directinput")!=0;
     WNDCLASSW cls{};cls.hInstance=instance;cls.lpfnWndProc=App::Proc;cls.lpszClassName=L"HidCorrelationResearch";
     cls.hCursor=LoadCursorW(nullptr,IDC_ARROW);cls.hbrBackground=GetSysColorBrush(COLOR_BTNFACE);
     if(!RegisterClassW(&cls))return 1;
-    auto h=CreateWindowW(cls.lpszClassName,L"XInput - HID Correlation Tester | Research 0.4.1",
+    auto h=CreateWindowW(cls.lpszClassName,L"XInput - HID Correlation Tester | Research 0.4.2",
         WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,CW_USEDEFAULT,CW_USEDEFAULT,1050,720,nullptr,nullptr,instance,&app);
     if(!h)return 1;
     ShowWindow(h,app.smoke?SW_SHOWNOACTIVATE:show);UpdateWindow(h);
