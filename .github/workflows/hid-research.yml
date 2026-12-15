@@ -76,10 +76,10 @@ jobs:
           if ($reports.Count -ne 2) { throw "Expected silent and dashboard autonomous reports" }
           foreach ($report in $reports) {
             $text = Get-Content -Raw -Encoding utf8 $report.FullName
-            if ($text -notmatch "SUMMARY: passed=13784 failed=0" -or $text -notmatch "Observed runtime" -or $text -notmatch "2300 SDL mapping rows, 15 specialist" -or $text -notmatch "CHRONOLOGICAL TOPOLOGY SIMULATION: 100 runs x 16 checks") { throw "Unexpected autonomous result" }
+            if ($text -notmatch "SUMMARY: passed=18084 failed=0" -or $text -notmatch "Observed runtime" -or $text -notmatch "2300 SDL mapping rows, 15 specialist" -or $text -notmatch "CHRONOLOGICAL TOPOLOGY SIMULATION: 100 runs x 16 checks" -or $text -notmatch "ORACLE SUMMARY: cases=2000 conform=1300 findings=700 unexpected baseline changes=0") { throw "Unexpected autonomous result" }
             Write-Host ($text -split "\n" | Select-String "SUMMARY:")
           }
-          if ((Get-Content -Raw autonomous-cli.txt) -notmatch "SUMMARY: passed=13784 failed=0") { throw "Unexpected CLI result" }
+          if ((Get-Content -Raw autonomous-cli.txt) -notmatch "SUMMARY: passed=18084 failed=0") { throw "Unexpected CLI result" }
           Move-Item $reports[0].FullName autonomous-report-1.txt
           Move-Item $reports[1].FullName autonomous-report-2.txt
           $startup = @(Get-ChildItem -File hid-dashboard-startup-*.log)
@@ -169,8 +169,8 @@ jobs:
           assets+=("$tag-source.zip")
           sha256sum "${assets[@]}" > "$tag-SHA256.txt"
           assets+=("$tag-SHA256.txt")
-          printf '%s\n\nSource commit: %s\n\nCI run: %s/%s/actions/runs/%s\n\nBoth x86 and x64 jobs passed. Check the packaged documentation and SHA-256 checksums. This is a pre-release, not the stable Latest release.\n' "Research-only metadata probe and graphical guided XInput-HID correlation tester with automatic button correlation, HID descriptor and raw report diagnostics, independent SetupAPI/DirectInput inventories and experimental axis matching and local UTF-8 session logging. Includes offline scenario simulator, bounded button-event log replay and autonomous dashboard (13,784 checks, 2,300 SDL mappings + 15 specialist profiles + 100 hotplug timelines). No HID output, no vibration and no GameInput DLL included. Association is provisional; real hardware and Wine testing pending." "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > release-notes.txt
-          gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "XInput-HID correlation research 0.4.3 (${GITHUB_SHA:0:12})" --notes-file release-notes.txt --prerelease --latest=false
+          printf '%s\n\nSource commit: %s\n\nCI run: %s/%s/actions/runs/%s\n\nBoth x86 and x64 jobs passed. Check the packaged documentation and SHA-256 checksums. This is a pre-release, not the stable Latest release.\n' "Research-only metadata probe and graphical guided XInput-HID correlation tester with automatic button correlation, HID descriptor and raw report diagnostics, independent SetupAPI/DirectInput inventories and experimental axis matching and local UTF-8 session logging. Includes offline scenario simulator, bounded button-event log replay and autonomous dashboard (18,084 checks, 2,300 SDL mappings + 15 specialist profiles + 100 hotplug timelines + full standard digital SDL audit + 2,000 adversarial baseline checks). Oracle findings are reported separately from CI regressions. No HID output, no vibration and no GameInput DLL included. Association is provisional; real hardware and Wine testing pending." "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > release-notes.txt
+          gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "XInput-HID correlation research 0.4.4 (${GITHUB_SHA:0:12})" --notes-file release-notes.txt --prerelease --latest=false
 
       - name: Retain verified packages if publication fails
         if: failure()

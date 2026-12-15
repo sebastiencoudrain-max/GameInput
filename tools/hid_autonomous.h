@@ -3,6 +3,7 @@
 #include "hid_analog.h"
 #include "hid_catalog_tests.h"
 #include "hid_timeline_tests.h"
+#include "hid_adversarial.h"
 #include <chrono>
 #include <iomanip>
 #include <cmath>
@@ -10,11 +11,11 @@
 #include <functional>
 namespace autonomous {
 constexpr unsigned Seed=0x4252026u, Repeats=100;
-constexpr unsigned GroupCount=11, TotalChecks=609+catalog::ChecksPerProfile*(catalog::Count+catalog::FamilyCount)+timeline::Runs*timeline::Checks;
+constexpr unsigned GroupCount=13, TotalChecks=609+catalog::ChecksPerProfile*(catalog::Count+catalog::FamilyCount)+timeline::Runs*timeline::Checks+audit_catalog::Count+adversarial::Runs*adversarial::Cases;
 using Progress=std::function<void(unsigned,bool)>;
-inline unsigned GroupTotal(unsigned i){return i==0?6:i==7?3:i==8?catalog::Count*catalog::ChecksPerProfile:i==9?catalog::FamilyCount*catalog::ChecksPerProfile:i==10?timeline::Runs*timeline::Checks:Repeats;}
+inline unsigned GroupTotal(unsigned i){return i==0?6:i==7?3:i==8?catalog::Count*catalog::ChecksPerProfile:i==9?catalog::FamilyCount*catalog::ChecksPerProfile:i==10?timeline::Runs*timeline::Checks:i==11?audit_catalog::Count:i==12?adversarial::Runs*adversarial::Cases:Repeats;}
 inline const wchar_t* GroupLabel(unsigned i){
-    static const wchar_t* names[]={L"Standard scenarios",L"Transmission jitter",L"Ambiguous associations",L"HID-only activity",L"XInput reassignment",L"Analog correlation",L"Topology settling",L"Replay regression",L"SDL mapping catalogue",L"Specialist device families",L"Hotplug / topology timeline"};
+    static const wchar_t* names[]={L"Standard scenarios",L"Transmission jitter",L"Ambiguous associations",L"HID-only activity",L"XInput reassignment",L"Analog correlation",L"Topology settling",L"Replay regression",L"SDL mapping catalogue",L"Specialist device families",L"Hotplug / topology timeline",L"All standard SDL bindings",L"Adversarial baseline audit"};
     return i<GroupCount?names[i]:L"Unknown";
 }
 struct Suite {
@@ -38,7 +39,7 @@ inline Report Run(const Progress& progress={}){
     const auto start=Clock::now();
     Suite s;
     auto notify=[&](unsigned group,bool ok){if(progress)progress(group,ok);};
-    s.body<<"Research 0.4.3 | AUTONOMOUS DEVELOPMENT REPORT\n"
+    s.body<<"Research 0.4.4 | AUTONOMOUS DEVELOPMENT REPORT\n"
       <<"Origin: synthetic scenarios and anonymized historical button timing; NOT physical input\n"
       <<"Architecture: "<<sizeof(void*)*8<<" bit | seed: "<<Seed<<" | repetitions per group: "<<Repeats<<"\n";
 #ifdef _WIN32
@@ -153,6 +154,43 @@ inline Report Run(const Progress& progress={}){
         for(unsigned i=0;i<checks.size();++i)if(!checks[i])s.body<<"  FAILED "<<timeline::Label(i)<<"\n";
     }
     for(unsigned i=0;i<totals.size();++i)s.body<<"Timeline "<<timeline::Label(i)<<": "<<totals[i]<<"/"<<timeline::Runs<<"\n";
+    static_assert(audit_catalog::Count==catalog::Count,"SDL row count mismatch");
+    s.body<<"\nFULL STANDARD DIGITAL SDL AUDIT: "<<audit_catalog::Count<<" rows\n"
+          <<"Source bindings: "<<audit_catalog::DigitalBindings<<" standard digital ("<<audit_catalog::ButtonSources
+          <<" button, "<<audit_catalog::HatSources<<" hat, "<<audit_catalog::AxisSources<<" axis tokens), "
+          <<audit_catalog::AxisBindings<<" axis and "<<audit_catalog::ExtraBindings<<" extra bindings inventoried; "
+          <<audit_catalog::Aliases<<" identical digital source aliases.\n"
+          <<"Only standard digital bindings exercised here; axes/extras counted, not full SDL or HID decoding.\n";
+    unsigned digital=0,aliases=0;
+    for(unsigned i=0;i<audit_catalog::Count;++i){
+        unsigned d=0,a=0;const bool ok=adversarial::Catalogue(i,d,a);
+        digital+=d;aliases+=a;notify(11,ok);
+        if(ok)++s.passed;else ++s.failed;
+        s.body<<(ok?"PASS ":"FAIL ")<<"full digital "<<catalog::Profiles[i].name<<" | "<<catalog::Profiles[i].platform
+              <<" | "<<catalog::Profiles[i].guid<<" | bindings="<<d<<" aliases="<<a<<"\n";
+    }
+    s.body<<"Exercised digital bindings="<<digital<<" aliases="<<aliases<<"\n";
+    s.body<<"\nADVERSARIAL ORACLE: "<<adversarial::Runs<<" runs x "<<adversarial::Cases<<" cases\n"
+          <<"PASS in the global summary means regression/baseline agreement, NOT oracle correctness. Findings are counted separately.\n";
+    std::array<unsigned,adversarial::Cases> conform{},findings{},changes{};
+    unsigned unexpected=0,allFindings=0;
+    for(unsigned n=0;n<adversarial::Runs;++n){
+        const unsigned seed=Next(rng);const auto cases=adversarial::Exercise(seed);
+        for(unsigned i=0;i<cases.size();++i){
+            const auto& p=cases[i];const bool same=p.conforms==p.baseline;
+            if(p.conforms)++conform[i];else{++findings[i];++allFindings;}
+            if(same)++s.passed;else{++s.failed;++changes[i];++unexpected;}
+            notify(12,same);
+            if(!same||(!p.conforms&&n==0))s.body<<(!same?"BASELINE CHANGE ":"FINDING ")<<p.name
+                <<" | seed="<<seed<<" case="<<i<<" oracle="<<(p.conforms?"conforms":"violated")<<"\n";
+        }
+    }
+    const auto labels=adversarial::Exercise(0);
+    for(unsigned i=0;i<labels.size();++i)s.body<<"Oracle "<<labels[i].name<<" | conform="<<conform[i]
+        <<" findings="<<findings[i]<<" baseline changes="<<changes[i]<<"\n";
+    s.body<<"ORACLE SUMMARY: cases="<<adversarial::Runs*adversarial::Cases<<" conform="
+          <<adversarial::Runs*adversarial::Cases-allFindings<<" findings="<<allFindings
+          <<" unexpected baseline changes="<<unexpected<<"\n";
     std::sort(s.timings.begin(),s.timings.end());
     double sum=std::accumulate(s.timings.begin(),s.timings.end(),0.0);
     s.body<<std::fixed<<std::setprecision(3)<<"\nSynthetic Evaluate timing (microseconds, not input latency): mean="
