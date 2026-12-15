@@ -1,0 +1,119 @@
+#pragma once
+#include "hid_replay.h"
+#include "hid_analog.h"
+#include <chrono>
+#include <iomanip>
+#include <cmath>
+#include <numeric>
+namespace autonomous {
+constexpr unsigned Seed=0x4252026u, Repeats=100;
+struct Suite {
+    unsigned passed=0,failed=0;
+    std::ostringstream body;
+    std::vector<double> timings;
+    void Check(const char* name,bool ok){
+        if(ok)++passed;else ++failed;
+        body<<(ok?"PASS ":"FAIL ")<<name<<"\n";
+    }
+    void Group(const char* name,unsigned good,unsigned total){
+        passed+=good;failed+=total-good;
+        body<<(good==total?"PASS ":"FAIL ")<<name<<" "<<good<<"/"<<total<<"\n";
+    }
+};
+struct Report {std::string text;unsigned failures=0;};
+inline unsigned Next(unsigned& seed){seed=seed*1664525u+1013904223u;return seed;}
+inline Report Run(){
+    using namespace replay;
+    using Clock=std::chrono::steady_clock;
+    const auto start=Clock::now();
+    Suite s;
+    s.body<<"Research 0.4.2 | AUTONOMOUS DEVELOPMENT REPORT\n"
+      <<"Origin: synthetic scenarios and anonymized historical button timing; NOT physical input\n"
+      <<"Architecture: "<<sizeof(void*)*8<<" bit | seed: "<<Seed<<" | repetitions per group: "<<Repeats<<"\n";
+#ifdef _WIN32
+    s.body<<"Build target: Windows (may run under Wine)\n";
+#elif defined(__linux__)
+    s.body<<"Build target: Linux native\n";
+#else
+    s.body<<"Build target: other\n";
+#endif
+    for(unsigned i=0;i<Names().size();++i){
+        auto session=Simulate(i);bool ok=!session.captures.empty();
+        auto r=Evaluate(session.captures.back());
+        ok=ok&&r.valid&&r.countsAgree;
+        unsigned unique=0;for(auto& p:r.pairs)if(p.unique)++unique;
+        switch(i){
+        case 0:ok=ok&&unique==1&&r.pairs[0].aggregate.coverage==100&&r.pairs[0].UniqueButtons()==2;break;
+        case 1:ok=ok&&r.pairs.empty()&&r.activity.size()==1&&r.activity[0]==Activity::HidOnly;break;
+        case 2:ok=ok&&r.pairs.size()==2&&unique==0;break;
+        case 3:ok=ok&&session.captures.size()==2&&session.cancelled==1&&unique==1&&r.pairs[0].slot==1;break;
+        case 4:ok=ok&&session.empty==1&&session.cancelled==1;break;
+        case 5:ok=ok&&unique==1&&!r.pairs[0].aggregate.qualifies&&r.pairs[0].UniqueButtons()==2;break;
+        }
+        s.Check(Names()[i],ok);s.body<<SimulationReport(i)<<"\n";
+    }
+    unsigned rng=Seed,goodJitter=0,goodDup=0,goodHid=0,goodSwap=0,goodAnalog=0,goodGate=0;
+    for(unsigned n=0;n<Repeats;++n){
+        Capture c=Simulate(0).captures[0];
+        // Non-overlapping 300ms transitions, delay 0..79ms, deterministic.
+        for(size_t i=0;i<c.h[0].size();++i)c.h[0][i].first=c.x[0][i].first+Next(rng)%80;
+        auto t=Clock::now();auto r=Evaluate(c);
+        s.timings.push_back(std::chrono::duration<double,std::micro>(Clock::now()-t).count());
+        if(r.valid&&r.countsAgree&&r.pairs.size()==1&&r.pairs[0].unique&&r.pairs[0].aggregate.pairs==24)++goodJitter;
+        auto dup=c;dup.h.push_back(dup.h[0]);dup.hEdges.push_back(24);
+        r=Evaluate(dup);if(r.pairs.size()==2&&!r.pairs[0].unique&&!r.pairs[1].unique)++goodDup;
+        auto only=c;only.x[0].clear();only.xEdges[0]=0;
+        r=Evaluate(only);if(r.pairs.empty()&&r.activity.size()==1&&r.activity[0]==Activity::HidOnly)++goodHid;
+        unsigned slot=1+Next(rng)%3;c.x[slot]=std::move(c.x[0]);c.x[0].clear();c.xEdges[slot]=24;c.xEdges[0]=0;
+        r=Evaluate(c);if(r.pairs.size()==1&&r.pairs[0].unique&&r.pairs[0].slot==slot)++goodSwap;
+        analog::Axis a,b,idle,stale;
+        const double direction=n%2?-1:1;
+        for(unsigned i=0;i<80;++i){
+            const auto time=uint64_t(i)*50;
+            const double v=std::sin(double(i)*0.33);
+            a.Set(v,0,time);b.Set(direction*v,0,time);idle.Set(0,0,time);stale.Set(v,0,time);
+            a.Sample(time,time,false);b.Sample(time,time,true);idle.Sample(time,time,false);stale.Sample(time,time+1000,true);
+        }
+        auto e=analog::Compare(a,b);
+        if(e.qualifies&&e.inverted==(direction<0)&&!analog::Compare(a,idle).qualifies&&!analog::Compare(a,stale).qualifies)++goodAnalog;
+        AdaptiveGate g;uint64_t now=1000;
+        const unsigned burst=1+Next(rng)%20;
+        for(unsigned i=0;i<burst;++i){now+=20;g.Change(now);}
+        auto end=now+g.Delay();
+        bool ok=g.pending&&!g.Due(end-1)&&g.Due(end)&&g.Delay()<=3000;
+        g.ConfirmLater(end);ok=ok&&!g.Due(end+499)&&g.Due(end+500);
+        g.Clear();if(ok&&!g.pending)++goodGate;
+    }
+    s.Group("jitter 0..79 ms",goodJitter,Repeats);
+    s.Group("duplicate candidate rejection",goodDup,Repeats);
+    s.Group("HID-only classification",goodHid,Repeats);
+    s.Group("slot reassignment snapshots",goodSwap,Repeats);
+    s.Group("analog inversion, idle and stale rejection",goodAnalog,Repeats);
+    s.Group("adaptive quiet gate bursts",goodGate,Repeats);
+    // Historical timing only; no identifying metadata.
+    const unsigned xt[]={53,189,508,689,1129,1288,2688,2833,3189,3354,3689,3889,4389,4549,4889,5089,5409,5628,6089,6269,6569,6768,7029,7283};
+    const unsigned ht[]={0,180,503,673,1116,1283,2670,2833,3180,3354,3673,3883,4380,4547,4883,5079,5399,5610,6073,6267,6563,6756,7020,7273};
+    Capture physical;physical.xEdges.fill(0);physical.xEdges[0]=24;physical.h.resize(1);physical.hEdges={24};
+    for(unsigned i=0;i<24;++i){
+        Add(physical.x[0],xt[i],i%2?ButtonState{}:ButtonState{uint16_t(i<12?4096:8192)});
+        Add(physical.h[0],ht[i],i%2?ButtonState{}:ButtonState{uint16_t(i<12?1:2)});
+    }
+    auto r=Evaluate(physical);
+    s.Check("historical 0.4.0 24/24 aggregate and 2 unique buttons",
+        r.valid&&r.countsAgree&&r.pairs.size()==1&&r.pairs[0].unique&&r.pairs[0].aggregate.pairs==24&&r.pairs[0].UniqueButtons()==2);
+    Session hist;hist.captures.push_back(physical);s.body<<replay::Report(hist);
+    std::istringstream bad("========== 0 | CAPTURE RESULT ==========\nXInput 0: connected | edges 0\n");
+    auto parsed=Parse(bad);
+    s.Check("truncated replay rejected",parsed.captures.size()==1&&!Evaluate(parsed.captures[0]).valid);
+    physical.xEdges[0]=2;s.Check("inconsistent aggregate count rejected",!Evaluate(physical).countsAgree);
+    std::sort(s.timings.begin(),s.timings.end());
+    double sum=std::accumulate(s.timings.begin(),s.timings.end(),0.0);
+    s.body<<std::fixed<<std::setprecision(3)<<"\nSynthetic Evaluate timing (microseconds, not input latency): mean="
+          <<sum/s.timings.size()<<" median="<<s.timings[s.timings.size()/2]<<" p95="<<s.timings[(s.timings.size()*95+99)/100-1]
+          <<" max="<<s.timings.back()<<"\n";
+    s.body<<"Elapsed ms="<<std::chrono::duration<double,std::milli>(Clock::now()-start).count()<<"\n"
+          <<"SUMMARY: passed="<<s.passed<<" failed="<<s.failed<<"\n"
+          <<"LIMITATIONS: no virtual hardware, physical enumeration, driver/service simulation or real input latency.\n";
+    return {s.body.str(),s.failed};
+}
+}
