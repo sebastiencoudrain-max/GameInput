@@ -14,7 +14,7 @@ Open a successful Actions run for the desired branch and download its artifact: 
 
 Extract the archive. For packages with a checksum, run `sha256sum -c SHA256.txt` in the extracted folder on Linux, or compare `Get-FileHash .\gameinput.dll -Algorithm SHA256` with SHA256.txt in PowerShell. SOURCE.txt identifies the source commit. Preserve original notices, import reports and archive.
 
-Close the game. Back up any existing gameinput.dll under a unique name. Copy the replacement next to the actual executable that loads it; rename upstream gameinput2xinput.dll to gameinput.dll if needed. Do not install into system32/syswow64 or replace drivers. On Windows, local DLL loading depends on the game's loader; Wine overrides do not apply. This is a partial older GameInput ABI implementation, not a complete Microsoft runtime.
+Close the game. Back up any existing gameinput.dll under a unique name. Copy the replacement next to the actual executable that loads it; Our official ZIP already includes gameinput.dll; no renaming is required. Do not install into system32/syswow64 or replace drivers. On Windows, local DLL loading depends on the game's loader; Wine overrides do not apply. This is a partial older GameInput ABI implementation, not a complete Microsoft runtime.
 
 ## Wine and Proton
 
@@ -86,7 +86,7 @@ git switch master
 msbuild gameinput2xinput.vcxproj /m /p:Configuration=Release /p:Platform=x64
 ```
 
-Use Platform=Win32 for x86. Check MSBuild output for the DLL location. Recent 1.1.0 Release uses /MT; original and the SDL3 starting branch retain older settings. Do not distribute Debug builds. On branches with audit-dependencies.ps1, run it with DllPath and ReportDirectory from a prompt with dumpbin. The HID probe is a separate executable. CI verifies builds, mathematical/ABI tests and imports where configured, not actual game compatibility.
+Use Platform=Win32 for x86. Check MSBuild output for the intermediate developer artifact gameinput2xinput.dll. Packaging copies that binary to gameinput.dll, the filename already present in official runtime ZIPs. Recent 1.1.0 Release uses /MT; original and the SDL3 starting branch retain older settings. Do not distribute Debug builds. On branches with audit-dependencies.ps1, run it with DllPath and ReportDirectory from a prompt with dumpbin. The HID probe is a separate executable. CI verifies builds, mathematical/ABI tests and imports where configured, not actual game compatibility.
 
 ## Standalone controller diagnostic (1.2.0-dev)
 
