@@ -3,11 +3,12 @@
 #include "hid_session_log.h"
 #include <windows.h>
 #include <commdlg.h>
+#include <shellapi.h>
 #include <fstream>
 namespace offline {
 struct SavedReport {std::wstring path; DWORD error=0;unsigned failures=0;};
-inline SavedReport RunAndSave(){
-    const auto r=autonomous::Run();
+inline SavedReport RunAndSave(const autonomous::Progress& progress={}){
+    const auto r=autonomous::Run(progress);
     std::string text=r.text;
     using WineVersion=const char* (__cdecl*)();
     const auto ntdll=GetModuleHandleW(L"ntdll.dll");
@@ -55,11 +56,10 @@ struct Window {
     }
     void Simulate(){int i=int(SendMessageW(combo,CB_GETCURSEL,0,0));if(i>=0&&i<int(replay::Names().size()))Show(replay::SimulationReport(unsigned(i)));}
     void All(){
-        const auto r=RunAndSave();
-        std::wstring msg;
-        if(r.error)msg=L"Report write failed, error "+std::to_wstring(r.error);
-        else msg=L"Report saved:\r\n"+r.path+L"\r\nFailed checks: "+std::to_wstring(r.failures)+L"\r\nSend this file to the developer.";
-        SetWindowTextW(report,msg.c_str());
+        std::vector<wchar_t> path(32768);
+        const auto n=GetModuleFileNameW(nullptr,path.data(),DWORD(path.size()));
+        if(!n||n>=path.size()||reinterpret_cast<INT_PTR>(ShellExecuteW(h,L"open",path.data(),L"--autotest-gui",nullptr,SW_SHOWNORMAL))<=32)
+            Show("Cannot open autonomous dashboard. Run --autotest-gui directly.");
     }
     void Open(){
         std::vector<wchar_t> path(32768);

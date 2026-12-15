@@ -5,8 +5,16 @@
 #include <iomanip>
 #include <cmath>
 #include <numeric>
+#include <functional>
 namespace autonomous {
 constexpr unsigned Seed=0x4252026u, Repeats=100;
+constexpr unsigned GroupCount=8, TotalChecks=609;
+using Progress=std::function<void(unsigned,bool)>;
+inline unsigned GroupTotal(unsigned i){return i==0?6:i==7?3:Repeats;}
+inline const wchar_t* GroupLabel(unsigned i){
+    static const wchar_t* names[]={L"Standard scenarios",L"Transmission jitter",L"Ambiguous associations",L"HID-only activity",L"XInput reassignment",L"Analog correlation",L"Topology settling",L"Replay regression"};
+    return i<GroupCount?names[i]:L"Unknown";
+}
 struct Suite {
     unsigned passed=0,failed=0;
     std::ostringstream body;
@@ -22,11 +30,12 @@ struct Suite {
 };
 struct Report {std::string text;unsigned failures=0;};
 inline unsigned Next(unsigned& seed){seed=seed*1664525u+1013904223u;return seed;}
-inline Report Run(){
+inline Report Run(const Progress& progress={}){
     using namespace replay;
     using Clock=std::chrono::steady_clock;
     const auto start=Clock::now();
     Suite s;
+    auto notify=[&](unsigned group,bool ok){if(progress)progress(group,ok);};
     s.body<<"Research 0.4.2 | AUTONOMOUS DEVELOPMENT REPORT\n"
       <<"Origin: synthetic scenarios and anonymized historical button timing; NOT physical input\n"
       <<"Architecture: "<<sizeof(void*)*8<<" bit | seed: "<<Seed<<" | repetitions per group: "<<Repeats<<"\n";
@@ -50,7 +59,7 @@ inline Report Run(){
         case 4:ok=ok&&session.empty==1&&session.cancelled==1;break;
         case 5:ok=ok&&unique==1&&!r.pairs[0].aggregate.qualifies&&r.pairs[0].UniqueButtons()==2;break;
         }
-        s.Check(Names()[i],ok);s.body<<SimulationReport(i)<<"\n";
+        s.Check(Names()[i],ok);notify(0,ok);s.body<<SimulationReport(i)<<"\n";
     }
     unsigned rng=Seed,goodJitter=0,goodDup=0,goodHid=0,goodSwap=0,goodAnalog=0,goodGate=0;
     for(unsigned n=0;n<Repeats;++n){
@@ -59,13 +68,17 @@ inline Report Run(){
         for(size_t i=0;i<c.h[0].size();++i)c.h[0][i].first=c.x[0][i].first+Next(rng)%80;
         auto t=Clock::now();auto r=Evaluate(c);
         s.timings.push_back(std::chrono::duration<double,std::micro>(Clock::now()-t).count());
-        if(r.valid&&r.countsAgree&&r.pairs.size()==1&&r.pairs[0].unique&&r.pairs[0].aggregate.pairs==24)++goodJitter;
+        const bool jitterOk=r.valid&&r.countsAgree&&r.pairs.size()==1&&r.pairs[0].unique&&r.pairs[0].aggregate.pairs==24;
+        if(jitterOk)++goodJitter;notify(1,jitterOk);
         auto dup=c;dup.h.push_back(dup.h[0]);dup.hEdges.push_back(24);
-        r=Evaluate(dup);if(r.pairs.size()==2&&!r.pairs[0].unique&&!r.pairs[1].unique)++goodDup;
+        r=Evaluate(dup);const bool dupOk=r.valid&&r.pairs.size()==2&&!r.pairs[0].unique&&!r.pairs[1].unique;
+        if(dupOk)++goodDup;notify(2,dupOk);
         auto only=c;only.x[0].clear();only.xEdges[0]=0;
-        r=Evaluate(only);if(r.pairs.empty()&&r.activity.size()==1&&r.activity[0]==Activity::HidOnly)++goodHid;
+        r=Evaluate(only);const bool hidOk=r.valid&&r.pairs.empty()&&r.activity.size()==1&&r.activity[0]==Activity::HidOnly;
+        if(hidOk)++goodHid;notify(3,hidOk);
         unsigned slot=1+Next(rng)%3;c.x[slot]=std::move(c.x[0]);c.x[0].clear();c.xEdges[slot]=24;c.xEdges[0]=0;
-        r=Evaluate(c);if(r.pairs.size()==1&&r.pairs[0].unique&&r.pairs[0].slot==slot)++goodSwap;
+        r=Evaluate(c);const bool swapOk=r.valid&&r.pairs.size()==1&&r.pairs[0].unique&&r.pairs[0].slot==slot;
+        if(swapOk)++goodSwap;notify(4,swapOk);
         analog::Axis a,b,idle,stale;
         const double direction=n%2?-1:1;
         for(unsigned i=0;i<80;++i){
@@ -75,14 +88,15 @@ inline Report Run(){
             a.Sample(time,time,false);b.Sample(time,time,true);idle.Sample(time,time,false);stale.Sample(time,time+1000,true);
         }
         auto e=analog::Compare(a,b);
-        if(e.qualifies&&e.inverted==(direction<0)&&!analog::Compare(a,idle).qualifies&&!analog::Compare(a,stale).qualifies)++goodAnalog;
+        const bool analogOk=e.qualifies&&e.inverted==(direction<0)&&!analog::Compare(a,idle).qualifies&&!analog::Compare(a,stale).qualifies;
+        if(analogOk)++goodAnalog;notify(5,analogOk);
         AdaptiveGate g;uint64_t now=1000;
         const unsigned burst=1+Next(rng)%20;
         for(unsigned i=0;i<burst;++i){now+=20;g.Change(now);}
         auto end=now+g.Delay();
         bool ok=g.pending&&!g.Due(end-1)&&g.Due(end)&&g.Delay()<=3000;
         g.ConfirmLater(end);ok=ok&&!g.Due(end+499)&&g.Due(end+500);
-        g.Clear();if(ok&&!g.pending)++goodGate;
+        g.Clear();const bool gateOk=ok&&!g.pending;if(gateOk)++goodGate;notify(6,gateOk);
     }
     s.Group("jitter 0..79 ms",goodJitter,Repeats);
     s.Group("duplicate candidate rejection",goodDup,Repeats);
@@ -99,13 +113,15 @@ inline Report Run(){
         Add(physical.h[0],ht[i],i%2?ButtonState{}:ButtonState{uint16_t(i<12?1:2)});
     }
     auto r=Evaluate(physical);
-    s.Check("historical 0.4.0 24/24 aggregate and 2 unique buttons",
-        r.valid&&r.countsAgree&&r.pairs.size()==1&&r.pairs[0].unique&&r.pairs[0].aggregate.pairs==24&&r.pairs[0].UniqueButtons()==2);
+    const bool historicalOk=r.valid&&r.countsAgree&&r.pairs.size()==1&&r.pairs[0].unique&&r.pairs[0].aggregate.pairs==24&&r.pairs[0].UniqueButtons()==2;
+    s.Check("historical 0.4.0 24/24 aggregate and 2 unique buttons",historicalOk);notify(7,historicalOk);
     Session hist;hist.captures.push_back(physical);s.body<<replay::Report(hist);
     std::istringstream bad("========== 0 | CAPTURE RESULT ==========\nXInput 0: connected | edges 0\n");
     auto parsed=Parse(bad);
-    s.Check("truncated replay rejected",parsed.captures.size()==1&&!Evaluate(parsed.captures[0]).valid);
-    physical.xEdges[0]=2;s.Check("inconsistent aggregate count rejected",!Evaluate(physical).countsAgree);
+    const bool truncatedOk=parsed.captures.size()==1&&!Evaluate(parsed.captures[0]).valid;
+    s.Check("truncated replay rejected",truncatedOk);notify(7,truncatedOk);
+    physical.xEdges[0]=2;const bool countOk=!Evaluate(physical).countsAgree;
+    s.Check("inconsistent aggregate count rejected",countOk);notify(7,countOk);
     std::sort(s.timings.begin(),s.timings.end());
     double sum=std::accumulate(s.timings.begin(),s.timings.end(),0.0);
     s.body<<std::fixed<<std::setprecision(3)<<"\nSynthetic Evaluate timing (microseconds, not input latency): mean="
