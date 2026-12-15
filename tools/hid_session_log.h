@@ -47,11 +47,11 @@ public:
     Session(const Session&)=delete;
     Session& operator=(const Session&)=delete;
     ~Session(){Close();}
-    bool Open(const std::wstring& directory,bool smoke=false){
+    bool Open(const std::wstring& directory,bool smoke=false,const wchar_t* prefix=nullptr){
         Close();error=ERROR_SUCCESS;written=0;path.clear();
         if(directory.empty()){error=ERROR_PATH_NOT_FOUND;return false;}
         for(unsigned attempt=0;attempt<32;++attempt){
-            path=directory+(smoke?L"hid-correlation-smoke-":L"hid-correlation-")+Stamp(true)
+            path=directory+(prefix?prefix:(smoke?L"hid-correlation-smoke-":L"hid-correlation-"))+Stamp(true)
                 +L"-"+std::to_wstring(GetCurrentProcessId())+L"-"+std::to_wstring(attempt)+L".log";
             handle=CreateFileW(path.c_str(),GENERIC_WRITE,FILE_SHARE_READ,nullptr,CREATE_NEW,
                 FILE_ATTRIBUTE_NORMAL,nullptr);

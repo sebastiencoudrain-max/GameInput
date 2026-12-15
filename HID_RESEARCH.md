@@ -153,3 +153,7 @@ WINEPREFIX="$HOME/GameInputLab/prefix" GAMEID=umu-default PROTONPATH=GE-Proton u
 ```
 
 Expected final summary: passed=12184 failed=0 if all synthetic checks pass. The report lists each catalogue mapping and its digital/axis test shape, and records the real Wine version when available. Run again creates a distinct file. The report includes synthetic computation timing, not physical input latency. Older 609-check counts in preceding sections are historical. The stable DLL and Bluetooth service remain unchanged.
+
+### Dashboard visibility diagnostic revision
+
+An explicit --autotest-gui launch now requests a normal visible window instead of inheriting the process startup show flag; if necessary it retries visibility without moving the window. A unique hid-dashboard-startup-*.log beside the EXE records entry, requested show flag, registration, control/timer creation, visibility/window rectangle, first paint/timer, test completion and exit. It is separate from the autonomous result report. Hosted Windows CI asserts visible/paint/timer markers; Wine/Proton behavior still requires a local test. If the window is absent, check SOURCE.txt, run winecfg with the same prefix, then launch using the absolute EXE path and collect startup and UMU logs. The change is a defensive fix, not proof of the original cause. No DLL or controller service changes.

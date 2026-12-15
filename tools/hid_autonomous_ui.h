@@ -16,6 +16,9 @@ struct Window {
     std::atomic<bool> done{false};
     std::thread worker;
     offline::SavedReport saved;
+    research_log::Session startup;
+    bool firstPaint=false,firstTick=false,visibleAtStart=false;
+    void Trace(const wchar_t* event,const std::wstring& details=L""){startup.Record(event,details);}
     bool running=false,started=false,smoke=false,completed=false,closeRequested=false;
     int exitCode=0;
     uint64_t began=0,elapsed=0;
@@ -33,6 +36,7 @@ struct Window {
     Counts Total()const{Counts all;for(unsigned i=0;i<autonomous::GroupCount;++i){auto n=Read(i);all.done+=n.done;all.passed+=n.passed;}return all;}
     void Start(){
         if(running)return;
+        Trace(L"TEST START");
         if(worker.joinable())worker.join();
         for(auto& c:counts)c.store(0,std::memory_order_relaxed);
         done.store(false,std::memory_order_relaxed);saved={};running=true;started=true;completed=false;closeRequested=false;
@@ -67,6 +71,8 @@ struct Window {
         SetWindowTextW(path,validFile?saved.path.c_str():L"No verified report available.");
         EnableWindow(run,TRUE);EnableWindow(open,validFile);
         InvalidateRect(h,nullptr,FALSE);
+        Trace(L"TEST COMPLETE",L"checks="+std::to_wstring(n.done)+L" passed="+std::to_wstring(n.passed)+L" write error="+std::to_wstring(saved.error)+L" exit="+std::to_wstring(exitCode));
+        if(smoke&&(!firstPaint||!firstTick||!visibleAtStart||!startup.Ready()))exitCode=2;
         if(smoke||closeRequested)DestroyWindow(h);
     }
     void Open(){
@@ -125,6 +131,7 @@ struct Window {
         Text(dc,normal,L"2300 SDL mapping rows + 15 specialist profiles; simulated, not hardware certification.",{24,518,w-24,542},Muted);
     }
     void Paint(){
+        if(!firstPaint){firstPaint=true;Trace(L"FIRST PAINT");}
         PAINTSTRUCT ps{};HDC dc=BeginPaint(h,&ps);RECT r{};GetClientRect(h,&r);
         HDC mem=CreateCompatibleDC(dc);HBITMAP bitmap=mem?CreateCompatibleBitmap(dc,(std::max)(1L,r.right),(std::max)(1L,r.bottom)):nullptr;
         if(mem&&bitmap){auto old=SelectObject(mem,bitmap);Draw(mem,r);BitBlt(dc,0,0,r.right,r.bottom,mem,0,0,SRCCOPY);SelectObject(mem,old);}
@@ -137,6 +144,7 @@ struct Window {
         switch(m){
         case WM_CREATE:
             a->h=h;
+            a->Trace(L"WM_CREATE");
             a->normal=CreateFontW(-15,0,0,0,FW_NORMAL,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,DEFAULT_QUALITY,DEFAULT_PITCH,L"Segoe UI");
             a->heading=CreateFontW(-25,0,0,0,FW_SEMIBOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,DEFAULT_QUALITY,DEFAULT_PITCH,L"Segoe UI");
             a->large=CreateFontW(-38,0,0,0,FW_BOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,DEFAULT_QUALITY,DEFAULT_PITCH,L"Segoe UI");
@@ -144,9 +152,12 @@ struct Window {
             a->open=a->Add(L"BUTTON",L"Open report",BS_PUSHBUTTON|WS_TABSTOP,OpenId);
             a->close=a->Add(L"BUTTON",L"Close",BS_PUSHBUTTON|WS_TABSTOP,CloseId);
             a->path=a->Add(L"EDIT",L"",WS_BORDER|ES_READONLY|ES_AUTOHSCROLL|WS_TABSTOP,PathId);
-            if(!a->run||!a->open||!a->close||!a->path||!a->normal||!a->large||!a->heading)return -1;
+            if(!a->run||!a->open||!a->close||!a->path||!a->normal||!a->large||!a->heading){
+                a->Trace(L"CONTROL CREATION FAILED",L"run="+std::to_wstring(!!a->run)+L" open="+std::to_wstring(!!a->open)+L" close="+std::to_wstring(!!a->close)+L" path="+std::to_wstring(!!a->path)+L" fonts="+std::to_wstring(!!a->normal)+L"/"+std::to_wstring(!!a->large)+L"/"+std::to_wstring(!!a->heading));return -1;}
+            a->Trace(L"CONTROLS READY");
             EnableWindow(a->open,FALSE);a->Layout();
-            return SetTimer(h,Tick,50,nullptr)?0:-1;
+            if(!SetTimer(h,Tick,50,nullptr)){a->Trace(L"TIMER FAILED",std::to_wstring(GetLastError()));return -1;}
+            a->Trace(L"TIMER READY");return 0;
         case WM_SIZE:if(a->path)a->Layout();return 0;
         case WM_GETMINMAXINFO:{
             auto p=reinterpret_cast<MINMAXINFO*>(l);p->ptMinTrackSize.x=760;p->ptMinTrackSize.y=680;return 0;}
@@ -154,6 +165,7 @@ struct Window {
         case WM_PAINT:a->Paint();return 0;
         case WM_TIMER:
             if(w==Tick){
+                if(!a->firstTick){a->firstTick=true;a->Trace(L"FIRST TIMER");}
                 if(!a->started)a->Start();
                 if(a->running&&a->done.load(std::memory_order_acquire))a->Finish();
                 else if(a->running)InvalidateRect(h,nullptr,FALSE);
@@ -166,19 +178,33 @@ struct Window {
         case WM_CLOSE:
             if(a->running){a->closeRequested=true;a->status=L"Finishing the current report before closing...";InvalidateRect(h,nullptr,FALSE);}
             else DestroyWindow(h);return 0;
-        case WM_DESTROY:KillTimer(h,Tick);PostQuitMessage(a->exitCode);return 0;
+        case WM_DESTROY:KillTimer(h,Tick);a->Trace(L"WINDOW DESTROY",std::to_wstring(a->exitCode));PostQuitMessage(a->exitCode);return 0;
         }
         return DefWindowProcW(h,m,w,l);
     }
 };
 inline int Run(HINSTANCE instance,int show,bool smoke){
     Window w;w.smoke=smoke;for(auto& c:w.counts)c.store(0);
+    w.startup.Open(research_log::ModuleDirectory(),false,L"hid-dashboard-startup-");
+    w.Trace(L"DASHBOARD ENTRY",L"requested show="+std::to_wstring(show)+L" smoke="+std::to_wstring(smoke));
     WNDCLASSW c{};c.hInstance=instance;c.lpfnWndProc=Window::Proc;c.lpszClassName=L"HidAutonomousDashboard";c.hCursor=LoadCursorW(nullptr,IDC_ARROW);
-    if(!RegisterClassW(&c))return 2;
+    if(!RegisterClassW(&c)){w.Trace(L"REGISTER CLASS FAILED",std::to_wstring(GetLastError()));return 2;}
+    w.Trace(L"CLASS READY");
     HWND h=CreateWindowW(c.lpszClassName,L"XInput-HID | Autonomous Test Center 0.4.2",
         WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,CW_USEDEFAULT,CW_USEDEFAULT,920,710,nullptr,nullptr,instance,&w);
-    if(!h)return 2;ShowWindow(h,smoke?SW_SHOWNOACTIVATE:show);UpdateWindow(h);
+    if(!h){w.Trace(L"CREATE WINDOW FAILED",std::to_wstring(GetLastError()));return 2;}
+    w.Trace(L"WINDOW CREATED");
+    // An explicitly requested interactive dashboard must not inherit SW_HIDE.
+    // The first ShowWindow can honor STARTUPINFO instead of our argument.
+    ShowWindow(h,smoke?SW_SHOWNOACTIVATE:SW_SHOWNORMAL);
+    if(!IsWindowVisible(h)||IsIconic(h))ShowWindow(h,SW_SHOWNORMAL);
+    if(!IsWindowVisible(h))SetWindowPos(h,nullptr,0,0,0,0,SWP_NOMOVE|SWP_NOSIZE|SWP_NOZORDER|SWP_NOACTIVATE|SWP_SHOWWINDOW);
+    w.visibleAtStart=IsWindowVisible(h)!=FALSE&&!IsIconic(h);
+    RECT rect{};GetWindowRect(h,&rect);
+    w.Trace(L"VISIBILITY",L"visible="+std::to_wstring(w.visibleAtStart)+L" rect="+std::to_wstring(rect.left)+L","+std::to_wstring(rect.top)+L","+std::to_wstring(rect.right)+L","+std::to_wstring(rect.bottom));
+    UpdateWindow(h);
     MSG msg{};int n;while((n=GetMessageW(&msg,nullptr,0,0))>0){TranslateMessage(&msg);DispatchMessageW(&msg);}
+    w.Trace(L"MESSAGE LOOP EXIT",n<0?L"GetMessage failed":std::to_wstring(msg.wParam));
     return n<0?2:int(msg.wParam);
 }
 }

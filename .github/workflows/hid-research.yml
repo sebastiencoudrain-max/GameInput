@@ -82,6 +82,13 @@ jobs:
           if ((Get-Content -Raw autonomous-cli.txt) -notmatch "SUMMARY: passed=12184 failed=0") { throw "Unexpected CLI result" }
           Move-Item $reports[0].FullName autonomous-report-1.txt
           Move-Item $reports[1].FullName autonomous-report-2.txt
+          $startup = @(Get-ChildItem -File hid-dashboard-startup-*.log)
+          if ($startup.Count -ne 1) { throw "Expected one dashboard startup trace" }
+          $trace = Get-Content -Raw -Encoding utf8 $startup[0].FullName
+          foreach ($marker in @("DASHBOARD ENTRY","CONTROLS READY","TIMER READY","WINDOW CREATED","visible=1","FIRST PAINT","FIRST TIMER","TEST COMPLETE","MESSAGE LOOP EXIT")) {
+            if (-not $trace.Contains($marker)) { throw "Missing dashboard startup marker: $marker" }
+          }
+          Move-Item $startup[0].FullName dashboard-startup-ci.txt
       - name: Verify automatic UTF-8 session log
         shell: pwsh
         run: |
@@ -103,6 +110,7 @@ jobs:
             autonomous-cli.txt
             autonomous-report-1.txt
             autonomous-report-2.txt
+            dashboard-startup-ci.txt
             controller_catalog/
             tools/batocera_hid_inventory.sh
             HID_RESEARCH.md
