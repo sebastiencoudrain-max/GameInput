@@ -77,7 +77,7 @@ int main(){
         Trace x,h;for(unsigned i=0;i<n;++i)Append(x,1000+i*350,i%2==0);
         h=x;h.erase(h.begin());
         auto r=DetailedPairs({x,{}},{h,{}},{{},{}},{{},{}});
-        assert(r.size()==1&&r[0].unique&&r[0].aggregate.pairs==n-1);
+        assert(r.size()==1&&!r[0].unique&&r[0].temporalUnique&&r[0].confidence==Confidence::Possible&&r[0].aggregate.pairs==n-1);
         assert(r[0].aggregate.coverage==(n==16?93u:96u));
     }
     Trace hidOnly;for(unsigned i=0;i<38;++i)Append(hidOnly,1000+i*250,i%2==0);
@@ -111,6 +111,9 @@ int main(){
     std::array<analog::Axis,6> xa{};xa[0]=ax;
     auto ac=analog::Candidates(xa,{ay});assert(ac.size()==1&&ac[0].unique);
     ac=analog::Candidates(xa,{ay,ay});assert(ac.size()==2&&!ac[0].unique&&!ac[1].unique);
+    Trace fast,late;for(unsigned i=0;i<24;++i){Append(fast,100+i*2,i%2==0);Append(late,201+i*2,i%2==0);}
+    assert(!Compare(fast,late).qualifies&&Compare(fast,late).timingAmbiguous);
+    assert(!Compare(fast,fast).qualifies&&Compare(fast,fast).timingAmbiguous);
     std::puts("Analog signed decoding, normalization, stale samples, inversion and ambiguity passed.");
     std::puts("Physical report regression shapes: 15/16, 27/28, 38 HID-only passed.");
     std::puts("Individual buttons, chord ambiguity, HID-only activity, adaptive settle and bounded history passed.");

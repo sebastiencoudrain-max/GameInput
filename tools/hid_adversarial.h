@@ -87,7 +87,7 @@ inline std::array<Probe,Cases> Exercise(unsigned seed){
     // Ground truth: HID #0 is another physical pad, the true HID #1 is
     // inactive/unavailable. Time correlation cannot distinguish this case.
     c.h.push_back({});c.hEdges.push_back(0);
-    put(6,"unrelated synchronized pad while true HID unavailable: refuse",Unique(Evaluate(c))==0,false);
+    put(6,"unrelated synchronized pad while true HID unavailable: refuse",Unique(Evaluate(c))==0);
     c=Single(lag);
     for(auto& e:c.x[0])if(!e.second.empty())e.second.push_back(8192);
     r=Evaluate(c);
@@ -97,7 +97,7 @@ inline std::array<Probe,Cases> Exercise(unsigned seed){
     // offset exceeding the matching window. This demonstrates timing aliasing.
     c=Single(0);
     for(unsigned i=0;i<24;++i){c.x[0][i].first=100+i*2;c.h[0][i].first=201+i*2;}
-    put(8,"dense 2 ms edges with true offset 101 ms: avoid alias",Unique(Evaluate(c))==0,false);
+    put(8,"dense 2 ms edges with true offset 101 ms: avoid alias",Unique(Evaluate(c))==0);
     // Quantization, ranges and sign: Sony 8-bit and XInput 16-bit sticks,
     // generic 10/12-bit stress resolutions, and inverted Y. Sampling stays
     // on the existing 50 ms grid; these are not raw HID report tests.
@@ -136,7 +136,7 @@ inline std::array<Probe,Cases> Exercise(unsigned seed){
     put(13,"unrelated identical axis waveform: distinguish from real pair",!analog::Compare(x,left).qualifies,false);
     put(14,"same-axis waveform on grid shifted 1 ms: recover",analog::Compare(x,shifted).qualifies,false);
     c=Single(lag);c.hEdges[0]=0;r=Evaluate(c);
-    put(15,"inconsistent aggregate count: refuse unique device association",!r.countsAgree&&Unique(r)==0,false);
+    put(15,"inconsistent aggregate count: refuse unique device association",!r.countsAgree&&Unique(r)==0);
     // Extra buttons (e.g. paddles) create independent HID transitions
     // while standard buttons remain mapped. Add one held extra input.
     c=Single(lag);

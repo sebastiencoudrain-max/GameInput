@@ -4,6 +4,7 @@
 #include "hid_catalog_tests.h"
 #include "hid_timeline_tests.h"
 #include "hid_adversarial.h"
+#include "hid_confidence_tests.h"
 #include <chrono>
 #include <iomanip>
 #include <cmath>
@@ -11,11 +12,11 @@
 #include <functional>
 namespace autonomous {
 constexpr unsigned Seed=0x4252026u, Repeats=100;
-constexpr unsigned GroupCount=13, TotalChecks=609+catalog::ChecksPerProfile*(catalog::Count+catalog::FamilyCount)+timeline::Runs*timeline::Checks+audit_catalog::Count+adversarial::Runs*adversarial::Cases;
+constexpr unsigned GroupCount=14, TotalChecks=609+catalog::ChecksPerProfile*(catalog::Count+catalog::FamilyCount)+timeline::Runs*timeline::Checks+audit_catalog::Count+adversarial::Runs*adversarial::Cases+confidence_tests::Runs*confidence_tests::Checks;
 using Progress=std::function<void(unsigned,bool)>;
-inline unsigned GroupTotal(unsigned i){return i==0?6:i==7?3:i==8?catalog::Count*catalog::ChecksPerProfile:i==9?catalog::FamilyCount*catalog::ChecksPerProfile:i==10?timeline::Runs*timeline::Checks:i==11?audit_catalog::Count:i==12?adversarial::Runs*adversarial::Cases:Repeats;}
+inline unsigned GroupTotal(unsigned i){return i==0?6:i==7?3:i==8?catalog::Count*catalog::ChecksPerProfile:i==9?catalog::FamilyCount*catalog::ChecksPerProfile:i==10?timeline::Runs*timeline::Checks:i==11?audit_catalog::Count:i==12?adversarial::Runs*adversarial::Cases:i==13?confidence_tests::Runs*confidence_tests::Checks:Repeats;}
 inline const wchar_t* GroupLabel(unsigned i){
-    static const wchar_t* names[]={L"Standard scenarios",L"Transmission jitter",L"Ambiguous associations",L"HID-only activity",L"XInput reassignment",L"Analog correlation",L"Topology settling",L"Replay regression",L"SDL mapping catalogue",L"Specialist device families",L"Hotplug / topology timeline",L"All standard SDL bindings",L"Adversarial baseline audit"};
+    static const wchar_t* names[]={L"Standard scenarios",L"Transmission jitter",L"Ambiguous associations",L"HID-only activity",L"XInput reassignment",L"Analog correlation",L"Topology settling",L"Replay regression",L"SDL mapping catalogue",L"Specialist device families",L"Hotplug / topology timeline",L"All standard SDL bindings",L"Adversarial baseline audit",L"Confidence / sensitivity guards"};
     return i<GroupCount?names[i]:L"Unknown";
 }
 struct Suite {
@@ -39,7 +40,7 @@ inline Report Run(const Progress& progress={}){
     const auto start=Clock::now();
     Suite s;
     auto notify=[&](unsigned group,bool ok){if(progress)progress(group,ok);};
-    s.body<<"Research 0.4.4 | AUTONOMOUS DEVELOPMENT REPORT\n"
+    s.body<<"Research 0.4.5 | AUTONOMOUS DEVELOPMENT REPORT\n"
       <<"Origin: synthetic scenarios and anonymized historical button timing; NOT physical input\n"
       <<"Architecture: "<<sizeof(void*)*8<<" bit | seed: "<<Seed<<" | repetitions per group: "<<Repeats<<"\n";
 #ifdef _WIN32
@@ -191,6 +192,19 @@ inline Report Run(const Progress& progress={}){
     s.body<<"ORACLE SUMMARY: cases="<<adversarial::Runs*adversarial::Cases<<" conform="
           <<adversarial::Runs*adversarial::Cases-allFindings<<" findings="<<allFindings
           <<" unexpected baseline changes="<<unexpected<<"\n";
+    s.body<<"\nCONFIDENCE POLICY: "<<confidence_tests::Runs<<" runs x "<<confidence_tests::Checks<<" checks\n"
+          <<"Possible and probable are diagnostic only. Strong/confirmed require a future independent identity source.\n";
+    std::array<unsigned,confidence_tests::Checks> confidenceGood{};
+    for(unsigned n=0;n<confidence_tests::Runs;++n){
+        const unsigned seed=Next(rng);const auto checks=confidence_tests::Exercise(seed);
+        for(unsigned i=0;i<checks.size();++i){
+            if(checks[i]){++s.passed;++confidenceGood[i];}else{++s.failed;s.body<<"FAIL confidence "<<confidence_tests::Label(i)<<" seed="<<seed<<"\n";}
+            notify(13,checks[i]);
+        }
+    }
+    for(unsigned i=0;i<confidenceGood.size();++i)
+        s.body<<"Confidence "<<confidence_tests::Label(i)<<": "<<confidenceGood[i]<<"/"<<confidence_tests::Runs<<"\n";
+    s.body<<"SENSITIVITY TRADEOFF: legitimate silent-competitor and dense-stream cases are deliberately not probable.\n";
     std::sort(s.timings.begin(),s.timings.end());
     double sum=std::accumulate(s.timings.begin(),s.timings.end(),0.0);
     s.body<<std::fixed<<std::setprecision(3)<<"\nSynthetic Evaluate timing (microseconds, not input latency): mean="

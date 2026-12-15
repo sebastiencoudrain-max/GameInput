@@ -14,6 +14,12 @@ constexpr size_t MaxChannels=64;
 inline bool BuildChannels(const StateChanges& states,Channels& out){
     out.clear();
     if(states.size()>MaxEdges)return false;
+    for(size_t i=0;i<states.size();++i){
+        const auto& b=states[i].second;
+        if(b.size()>MaxChannels||(!b.empty()&&!b.front())||
+           !std::is_sorted(b.begin(),b.end())||std::adjacent_find(b.begin(),b.end())!=b.end()||
+           (i&&states[i].first<states[i-1].first))return false;
+    }
     for(size_t i=1;i<states.size();++i){
         const auto& a=states[i-1].second;const auto& b=states[i].second;
         if(a.size()>MaxChannels||b.size()>MaxChannels||states[i].first<states[i-1].first){out.clear();return false;}
@@ -52,11 +58,30 @@ inline std::vector<ButtonPair> ButtonPairs(const Channels& x,const Channels& h){
     }
     return out;
 }
+// These labels describe evidence, not a probability of physical identity.
+// Strong and Confirmed are reserved for a future independent identity backend.
+enum class Confidence { Indeterminate, Possible, Probable, Strong, Confirmed, Ambiguous, Invalid };
+inline const char* ConfidenceName(Confidence c){
+    switch(c){case Confidence::Possible:return "POSSIBLE (unobserved competitor)";
+    case Confidence::Probable:return "PROBABLE (temporal only)";
+    case Confidence::Strong:return "STRONG";case Confidence::Confirmed:return "CONFIRMED";
+    case Confidence::Ambiguous:return "AMBIGUOUS";case Confidence::Invalid:return "INVALID";
+    default:return "INDETERMINATE";}
+}
+inline const wchar_t* ConfidenceLabel(Confidence c){
+    switch(c){case Confidence::Possible:return L"POSSIBLE (unobserved competitor)";
+    case Confidence::Probable:return L"PROBABLE (temporal only)";
+    case Confidence::Strong:return L"STRONG";case Confidence::Confirmed:return L"CONFIRMED";
+    case Confidence::Ambiguous:return L"AMBIGUOUS";case Confidence::Invalid:return L"INVALID";
+    default:return L"INDETERMINATE";}
+}
 struct DetailedPair {
     size_t slot=0,hid=0;
     Match aggregate{};
     std::vector<ButtonPair> buttons;
     bool unique=false;
+    Confidence confidence=Confidence::Indeterminate;
+    bool temporalUnique=false;
     unsigned UniqueButtons()const{
         unsigned n=0;for(const auto& b:buttons)if(b.unique)++n;return n;
     }
@@ -74,14 +99,33 @@ inline std::vector<DetailedPair> DetailedPairs(const std::vector<Trace>& xs,cons
             out.push_back({i,j,m,std::move(b),false});++rows[i];++cols[j];
         }
     }
-    for(auto& p:out)p.unique=rows[p.slot]==1&&cols[p.hid]==1&&(p.aggregate.qualifies||p.UniqueButtons()>0);
+    // An enumerated but silent HID collection cannot be ruled out by
+    // temporal evidence. Preserve the candidate but downgrade confidence.
+    unsigned silent=0;
+    for(size_t j=0;j<hs.size();++j)if(hs[j].empty()&&hc[j].empty())++silent;
+    for(auto& p:out){
+        p.temporalUnique=rows[p.slot]==1&&cols[p.hid]==1&&(p.aggregate.qualifies||p.UniqueButtons()>0);
+        p.confidence=!p.temporalUnique?Confidence::Ambiguous:silent?Confidence::Possible:Confidence::Probable;
+        p.unique=p.confidence==Confidence::Probable;
+    }
     return out;
 }
-enum class Activity { Idle, Correlated, Ambiguous, HidOnly, Unmatched };
+inline void Invalidate(std::vector<DetailedPair>& pairs){
+    for(auto& p:pairs){p.unique=false;p.temporalUnique=false;p.confidence=Confidence::Invalid;
+        for(auto& b:p.buttons)b.unique=false;}
+}
+enum class Activity { Idle, Correlated, Ambiguous, HidOnly, Unmatched, Possible, Invalid };
 inline Activity HidActivity(const std::vector<DetailedPair>& pairs,size_t hid,size_t edges,bool xActivity){
-    bool candidate=false;
-    for(const auto& p:pairs)if(p.hid==hid){if(p.unique)return Activity::Correlated;candidate=true;}
+    bool candidate=false,possible=false,invalid=false;
+    for(const auto& p:pairs)if(p.hid==hid){
+        if(p.unique)return Activity::Correlated;
+        if(p.confidence==Confidence::Invalid)invalid=true;
+        else if(p.confidence==Confidence::Possible)possible=true;
+        else candidate=true;
+    }
+    if(invalid)return Activity::Invalid;
     if(candidate)return Activity::Ambiguous;
+    if(possible)return Activity::Possible;
     if(!edges)return Activity::Idle;
     return xActivity?Activity::Unmatched:Activity::HidOnly;
 }

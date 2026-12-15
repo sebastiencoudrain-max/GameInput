@@ -248,29 +248,40 @@ struct App {
         capturing=false;cooldown=GetTickCount64()+1000;ButtonsState();
         std::vector<correlation::Trace> xs,hs;
         std::vector<correlation::Channels> xc,hc;
+        bool evidenceValid=!interrupted;
         for(const auto& s:slots){
             xs.push_back(s.trace);correlation::StateChanges states;
             for(const auto& e:s.changes)states.push_back({e.first,correlation::MaskState(e.second)});
-            correlation::Channels ch;correlation::BuildChannels(states,ch);xc.push_back(std::move(ch));
+            correlation::Channels ch;bool exact=false;
+            replay::Aggregate(states,int(s.trace.size()),exact);
+            evidenceValid=correlation::BuildChannels(states,ch)&&exact&&correlation::Ordered(s.trace)&&evidenceValid;
+            xc.push_back(std::move(ch));
         }
         for(const auto& d:hid){
             hs.push_back(d.trace);correlation::StateChanges states;
             for(const auto& e:d.changes)states.push_back({e.first,e.second});
-            correlation::Channels ch;correlation::BuildChannels(states,ch);hc.push_back(std::move(ch));
+            correlation::Channels ch;bool exact=false;
+            replay::Aggregate(states,int(d.trace.size()),exact);
+            evidenceValid=correlation::BuildChannels(states,ch)&&exact&&correlation::Ordered(d.trace)&&evidenceValid;
+            hc.push_back(std::move(ch));
         }
         results=correlation::DetailedPairs(xs,hs,xc,hc);
+        if(!evidenceValid)correlation::Invalidate(results);
         completed=true;partial=interrupted;
-        std::wostringstream o;unsigned unique=0,ambiguous=0;
+        std::wostringstream o;unsigned unique=0,ambiguous=0,possible=0,invalid=0;
         if(interrupted)o<<L"PARTIAL CAPTURE (window closed); diagnostic evidence only. ";
         for(const auto& p:results){
             if(p.unique){
-                ++unique;o<<L"PROVISIONAL MATCH XInput "<<p.slot<<L" -> HID #"<<p.hid+1
+                ++unique;o<<L"PROBABLE (temporal only) XInput "<<p.slot<<L" -> HID #"<<p.hid+1
                     <<L" (aggregate "<<p.aggregate.coverage<<L"%, unique buttons "<<p.UniqueButtons()<<L"); ";
                 if(!interrupted)correlation::Remember(history,{epoch,p.slot,hid[p.hid].path,hid[p.hid].container,p.aggregate.coverage,p.UniqueButtons()});
-            }else ++ambiguous;
+            }else if(p.confidence==correlation::Confidence::Possible){++possible;o<<L"POSSIBLE XInput "<<p.slot<<L" -> HID #"<<p.hid+1<<L" (silent competitor); ";}
+            else if(p.confidence==correlation::Confidence::Invalid)++invalid;
+            else ++ambiguous;
         }
         if(ambiguous)o<<L"AMBIGUOUS "<<ambiguous<<L" candidate pair(s); ";
-        if(!unique&&!ambiguous)o<<L"NO BUTTON MATCH: insufficient or inconsistent evidence. ";
+        if(!evidenceValid||invalid)o<<L"INVALID evidence: no association accepted; ";
+        if(!unique&&!ambiguous&&!possible&&!invalid)o<<L"NO BUTTON MATCH: insufficient or inconsistent evidence. ";
         const bool xActivity=XActivity();
         for(size_t i=0;i<hid.size();++i)
             if(correlation::HidActivity(results,i,HidActivityCount(hid[i]),xActivity)==correlation::Activity::HidOnly)
@@ -322,7 +333,7 @@ struct App {
     }
     std::wstring Snapshot() const {
         std::wostringstream o;
-        o<<L"Research 0.4.2 | architecture "<<sizeof(void*)*8<<L"-bit | all XInput slots | capture "<<(capturing?L"active":L"inactive")<<L" | epoch "<<epoch<<L" | topology notifications "<<topologyEvents<<L" | settling "<<(gate.pending?L"yes":L"no")<<L" | quiet interval "<<gate.Delay()<<L"ms"<<L" | max burst delay "<<maxBurstDelay<<L"ms | partial "<<(partial?L"yes":L"no")<<L"\r\n";
+        o<<L"Research 0.4.5 | architecture "<<sizeof(void*)*8<<L"-bit | all XInput slots | capture "<<(capturing?L"active":L"inactive")<<L" | epoch "<<epoch<<L" | topology notifications "<<topologyEvents<<L" | settling "<<(gate.pending?L"yes":L"no")<<L" | quiet interval "<<gate.Delay()<<L"ms"<<L" | max burst delay "<<maxBurstDelay<<L"ms | partial "<<(partial?L"yes":L"no")<<L"\r\n";
         using WineVersion=const char* (__cdecl*)();
         auto ntdll=GetModuleHandleW(L"ntdll.dll");
         auto wine=ntdll?reinterpret_cast<WineVersion>(GetProcAddress(ntdll,"wine_get_version")):nullptr;
@@ -369,14 +380,14 @@ struct App {
             if(completed&&!gate.pending){
                 const bool xActivity=XActivity();
                 auto a=correlation::HidActivity(results,i,HidActivityCount(d),xActivity);
-                o<<L"  Capture classification: "<<(a==correlation::Activity::Correlated?L"correlated":a==correlation::Activity::Ambiguous?L"ambiguous":a==correlation::Activity::HidOnly?L"HID activity without XInput activity":a==correlation::Activity::Unmatched?L"active, unmatched":L"no observed activity")<<L"\r\n";
+                o<<L"  Capture classification: "<<(a==correlation::Activity::Correlated?L"probable temporal correlation":a==correlation::Activity::Possible?L"possible (silent HID competitor)":a==correlation::Activity::Invalid?L"invalid evidence":a==correlation::Activity::Ambiguous?L"ambiguous":a==correlation::Activity::HidOnly?L"HID activity without XInput activity":a==correlation::Activity::Unmatched?L"active, unmatched":L"no observed activity")<<L"\r\n";
             }
             o<<L"  Active HID usages:";for(auto u:d.usages)o<<L" "<<u;o<<L"\r\n";
             if(!capturing&&!gate.pending){
                 for(size_t k=0;k<slots.size();++k)if(!slots[k].trace.empty()||!d.trace.empty()){
                     const auto m=correlation::Compare(slots[k].trace,d.trace);
                     o<<L"  XInput "<<k<<L" evidence: "<<m.pairs<<L" pairs, "<<m.presses<<L" presses, "<<m.releases
-                      <<L" releases, "<<m.coverage<<L"% coverage\r\n";
+                      <<L" releases, "<<m.coverage<<L"% coverage | timing collision "<<(m.timingAmbiguous?L"yes":L"no")<<L"\r\n";
                 }
                 for(const auto& change:d.changes){
                     o<<L"  HID event +"<<(change.first>=captureStart?change.first-captureStart:0)<<L"ms usages:";
@@ -385,7 +396,7 @@ struct App {
             }
         }
         for(const auto& p:results){
-            o<<L"\r\n"<<(p.unique?L"PROVISIONAL MATCH":L"AMBIGUOUS")<<L" XInput "<<p.slot<<L" -> HID #"<<p.hid+1
+            o<<L"\r\n"<<correlation::ConfidenceLabel(p.confidence)<<L" XInput "<<p.slot<<L" -> HID #"<<p.hid+1
              <<L" | aggregate "<<p.aggregate.coverage<<L"% | unique buttons "<<p.UniqueButtons()
              <<L" | "<<(correlation::SameRevision(slots[p.slot].Model(),hid[p.hid].model)?L"revision agrees":L"revision differs/unavailable")<<L"\r\n";
             for(const auto& b:p.buttons)o<<L"  Button candidate XInput mask 0x"<<std::hex<<b.x<<std::dec
@@ -431,7 +442,7 @@ struct App {
         for(const auto& v:history)o<<L"  epoch "<<v.epoch<<L" | XInput "<<v.slot<<L" | aggregate "<<v.aggregate
             <<L"% | unique buttons "<<v.buttons<<L" | ContainerID "<<(v.container.empty()?L"unavailable":v.container)
             <<L" | path "<<v.path<<L"\r\n";
-        o<<L"\r\nPress-and-release slowly, only one controller. A match is provisional, not a physical ID guarantee.\r\n"
+        o<<L"\r\nPress-and-release slowly, only one controller. Probable is temporal evidence only, never a physical ID guarantee.\r\n"
           <<L"Session log is saved beside this executable. Serial numbers and paths may be identifying; redact before sharing.";
         return o.str();
     }
@@ -550,7 +561,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR cmd,int show){
     WNDCLASSW cls{};cls.hInstance=instance;cls.lpfnWndProc=App::Proc;cls.lpszClassName=L"HidCorrelationResearch";
     cls.hCursor=LoadCursorW(nullptr,IDC_ARROW);cls.hbrBackground=GetSysColorBrush(COLOR_BTNFACE);
     if(!RegisterClassW(&cls))return 1;
-    auto h=CreateWindowW(cls.lpszClassName,L"XInput - HID Correlation Tester | Research 0.4.2",
+    auto h=CreateWindowW(cls.lpszClassName,L"XInput - HID Correlation Tester | Research 0.4.5",
         WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,CW_USEDEFAULT,CW_USEDEFAULT,1050,720,nullptr,nullptr,instance,&app);
     if(!h)return 1;
     ShowWindow(h,app.smoke?SW_SHOWNOACTIVATE:show);UpdateWindow(h);

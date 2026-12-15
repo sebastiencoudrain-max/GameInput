@@ -27,7 +27,8 @@ int main(){
     n=Evaluate(s.captures[0]);assert(n.countsAgree&&n.pairs.size()==1&&n.pairs[0].aggregate.pairs==24);
     std::istringstream bad("========== 0 | CAPTURE RESULT ==========\n  X event +0ms mask=0x1000\n");
     assert(!Evaluate(Parse(bad).captures[0]).valid);
-    c.xEdges[0]=2;assert(!Evaluate(c).countsAgree);
+    c.xEdges[0]=2;auto invalid=Evaluate(c);assert(!invalid.countsAgree);
+    assert(!invalid.pairs.empty()&&!invalid.pairs[0].unique&&invalid.pairs[0].confidence==Confidence::Invalid);
     // Relative button transition times from the 0.4.0 physical capture;
     // no timestamps, device paths, identifiers or other session data.
     const unsigned xt[]={53,189,508,689,1129,1288,2688,2833,3189,3354,3689,3889,4389,4549,4889,5089,5409,5628,6089,6269,6569,6768,7029,7283};

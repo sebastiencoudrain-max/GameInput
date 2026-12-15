@@ -105,7 +105,7 @@ inline int Run(HINSTANCE instance,int show,bool smoke){
     Window w;w.smoke=smoke;WNDCLASSW c{};c.hInstance=instance;c.lpfnWndProc=Window::Proc;c.lpszClassName=L"HidOfflineResearch";
     c.hCursor=LoadCursorW(nullptr,IDC_ARROW);c.hbrBackground=GetSysColorBrush(COLOR_BTNFACE);
     if(!RegisterClassW(&c))return 1;
-    HWND h=CreateWindowW(c.lpszClassName,L"Research 0.4.2 | OFFLINE simulation and log replay",
+    HWND h=CreateWindowW(c.lpszClassName,L"Research 0.4.5 | OFFLINE simulation and log replay",
         WS_OVERLAPPEDWINDOW|WS_CLIPCHILDREN,CW_USEDEFAULT,CW_USEDEFAULT,920,650,nullptr,nullptr,instance,&w);
     if(!h)return 1;ShowWindow(h,smoke?SW_SHOWNOACTIVATE:show);MSG msg{};int n;
     while((n=GetMessageW(&msg,nullptr,0,0))>0){TranslateMessage(&msg);DispatchMessageW(&msg);}

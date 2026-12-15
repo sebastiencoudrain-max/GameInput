@@ -139,16 +139,18 @@ inline Result Evaluate(const Capture& c){
     for(size_t j=0;j<c.h.size();++j)make(c.h[j],c.hEdges[j],hs,hc);
     if(!r.valid)return r;
     r.pairs=DetailedPairs(xs,hs,xc,hc);
+    if(!r.countsAgree)Invalidate(r.pairs);
     for(size_t j=0;j<c.h.size();++j)r.activity.push_back(HidActivity(r.pairs,j,c.h[j].size(),xActivity));
     return r;
 }
 inline const char* ActivityName(Activity a){
-    switch(a){case Activity::Correlated:return "correlated";case Activity::Ambiguous:return "ambiguous";
+    switch(a){case Activity::Correlated:return "probable temporal correlation";case Activity::Ambiguous:return "ambiguous";
+    case Activity::Possible:return "possible (silent HID competitor)";case Activity::Invalid:return "invalid evidence";
     case Activity::HidOnly:return "HID-only button activity";case Activity::Unmatched:return "unmatched";default:return "idle/no observed button change";}
 }
 inline std::string Report(const Session& s){
     std::ostringstream o;
-    o<<"Research 0.4.2 | OFFLINE REPLAY (button events only; no physical API calls)\n"
+    o<<"Research 0.4.5 | OFFLINE REPLAY (button events only; no physical API calls)\n"
       <<"Completed result blocks: "<<s.captures.size()<<" | partial skipped: "<<s.partial
       <<" | cancelled skipped: "<<s.cancelled<<" | settled inventories: "<<s.settled<<" | empty: "<<s.empty
       <<" | omitted: "<<s.omitted<<"\n";
@@ -157,14 +159,14 @@ inline std::string Report(const Session& s){
     for(const auto& c:s.captures){
         auto r=Evaluate(c);o<<"\nCapture "<<++n<<": ";
         if(!r.valid){o<<"invalid, incomplete or unsupported evidence; skipped\n";continue;}
-        o<<(r.countsAgree?"recorded aggregate counts agree":"aggregate count mismatch/missing; affected aggregate traces excluded")<<"\n";
-        for(const auto& p:r.pairs)o<<"  "<<(p.unique?"PROVISIONAL":"AMBIGUOUS")<<" XInput "<<p.slot<<" -> HID #"<<p.hid+1
+        o<<(r.countsAgree?"recorded aggregate counts agree":"aggregate count mismatch/missing; all candidate confidence invalidated")<<"\n";
+        for(const auto& p:r.pairs)o<<"  "<<ConfidenceName(p.confidence)<<" XInput "<<p.slot<<" -> HID #"<<p.hid+1
             <<" | aggregate "<<p.aggregate.pairs<<" pairs "<<p.aggregate.coverage<<"% | unique buttons "<<p.UniqueButtons()<<"\n";
         for(size_t i=0;i<r.activity.size();++i)o<<"  HID #"<<i+1<<": "<<ActivityName(r.activity[i])<<"\n";
         if(r.pairs.empty())o<<"  No qualifying button match.\n";
     }
     o<<"\nFirst aggregate edge may be inferred from recorded count; per-button first state remains baseline.\n"
-      <<"No analog replay, persistent identity, device recovery or actual Wine enumeration is implied.\n";
+      <<"No physical identity is confirmed by timing. No analog replay, persistent identity, device recovery or actual Wine enumeration is implied.\n";
     return o.str();
 }
 inline StateChanges Pattern(unsigned shift,uint16_t a,uint16_t b){
