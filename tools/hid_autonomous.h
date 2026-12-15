@@ -1,6 +1,7 @@
 #pragma once
 #include "hid_replay.h"
 #include "hid_analog.h"
+#include "hid_catalog_tests.h"
 #include <chrono>
 #include <iomanip>
 #include <cmath>
@@ -8,11 +9,11 @@
 #include <functional>
 namespace autonomous {
 constexpr unsigned Seed=0x4252026u, Repeats=100;
-constexpr unsigned GroupCount=8, TotalChecks=609;
+constexpr unsigned GroupCount=10, TotalChecks=609+catalog::ChecksPerProfile*(catalog::Count+catalog::FamilyCount);
 using Progress=std::function<void(unsigned,bool)>;
-inline unsigned GroupTotal(unsigned i){return i==0?6:i==7?3:Repeats;}
+inline unsigned GroupTotal(unsigned i){return i==0?6:i==7?3:i==8?catalog::Count*catalog::ChecksPerProfile:i==9?catalog::FamilyCount*catalog::ChecksPerProfile:Repeats;}
 inline const wchar_t* GroupLabel(unsigned i){
-    static const wchar_t* names[]={L"Standard scenarios",L"Transmission jitter",L"Ambiguous associations",L"HID-only activity",L"XInput reassignment",L"Analog correlation",L"Topology settling",L"Replay regression"};
+    static const wchar_t* names[]={L"Standard scenarios",L"Transmission jitter",L"Ambiguous associations",L"HID-only activity",L"XInput reassignment",L"Analog correlation",L"Topology settling",L"Replay regression",L"SDL mapping catalogue",L"Specialist device families"};
     return i<GroupCount?names[i]:L"Unknown";
 }
 struct Suite {
@@ -122,6 +123,20 @@ inline Report Run(const Progress& progress={}){
     s.Check("truncated replay rejected",truncatedOk);notify(7,truncatedOk);
     physical.xEdges[0]=2;const bool countOk=!Evaluate(physical).countsAgree;
     s.Check("inconsistent aggregate count rejected",countOk);notify(7,countOk);
+    s.body<<"\nCATALOGUE SIMULATION: "<<catalog::Count<<" SDL mapping rows, "<<catalog::FamilyCount
+          <<" specialist synthetic families, "<<catalog::ChecksPerProfile<<" checks each.\n"
+          <<"Checks: schema, digital/idle, duplicate rejection, HID-only/idle, analog/absence. NOT real hardware or HID bindings.\n";
+    auto profile=[&](const catalog::Profile& p,unsigned index,unsigned group){
+        auto result=catalog::Exercise(p,index);unsigned good=0;
+        for(bool ok:result){if(ok)++good;notify(group,ok);}
+        s.passed+=good;s.failed+=unsigned(result.size())-good;
+        s.body<<(good==result.size()?"PASS ":"FAIL ")<<p.name<<" | "<<p.platform<<" | "<<p.guid
+              <<" | "<<good<<"/"<<result.size()<<" | digital="<<(p.x1?(p.x2?2:1):0)<<" axes="<<p.axes<<" inverted="<<p.inverted;
+        if(good!=result.size()){s.body<<" | failed checks:";for(unsigned i=0;i<result.size();++i)if(!result[i])s.body<<" "<<i+1;}
+        s.body<<"\n";
+    };
+    for(unsigned i=0;i<catalog::Count;++i)profile(catalog::Profiles[i],i,8);
+    for(unsigned i=0;i<catalog::FamilyCount;++i)profile(catalog::Family(i),i,9);
     std::sort(s.timings.begin(),s.timings.end());
     double sum=std::accumulate(s.timings.begin(),s.timings.end(),0.0);
     s.body<<std::fixed<<std::setprecision(3)<<"\nSynthetic Evaluate timing (microseconds, not input latency): mean="
