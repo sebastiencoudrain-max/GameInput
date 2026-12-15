@@ -34,6 +34,10 @@ The links above identify verified historical CI runs, not necessarily the newest
 
 Les liens pointent vers des compilations vérifiées, pas nécessairement les dernières. Les archives peuvent expirer et nécessiter une connexion GitHub. Vérifier la branche et le commit avant téléchargement. Aucun résultat CI ne garantit à lui seul la compatibilité avec un jeu ou une manette.
 
+## Linux installation / Installation Linux
+
+[English — seven Linux targets](docs/LINUX_INSTALLATION.md) · [Français — sept environnements Linux](docs/INSTALLATION_LINUX_FR.md). Batocera 44 has documented RENNSPORT acceptance; SteamOS, Bazzite, Nobara, Mint/Ubuntu, CachyOS and ChimeraOS are proposed test targets. Follow the local DLL procedure; no system-wide installation.
+
 ## Quick installation / Installation rapide
 
 Select the architecture of the **game executable**, not the host OS. Back up the existing DLL. Extract the matching package, verify its checksum when provided, and place only `gameinput.dll` next to the executable that loads GameInput. For upstream archives, rename `gameinput2xinput.dll` to `gameinput.dll`. Preserve the existing Wine DLL overrides; add `gameinput=n,b` without removing DXVK/VKD3D overrides. Follow the detailed guide for Batocera and rollback.

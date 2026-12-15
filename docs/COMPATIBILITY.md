@@ -52,6 +52,20 @@ Maintainer decision, 14 December 2026: versions 1.1.0 and 1.2.0 (including the p
 
 Décision du mainteneur du 14/12/2026 : les versions 1.1 et 1.2 sont également considérées compatibles avec RENNSPORT et les périphériques du rapport 1.3 (Xbox One, deux GP2040-CE sur RP2040 et Oniverse Walli XHD-9017), pour la détection et l'utilisation individuelle en jeu. Cette compatibilité est déclarée rétrospectivement ; les essais physiques détaillés portent sur la 1.3. Les fonctionnalités de connexion à chaud et de réattribution propres à la 1.3 ne sont pas déclarées validées sur les versions antérieures. Le statut des releases ne change pas : 1.3.0 reste stable Latest, 1.2.0-RC1 reste une préversion.
 
+## Linux environments / Environnements Linux
+
+Installation guides: [English](LINUX_INSTALLATION.md) · [Français](INSTALLATION_LINUX_FR.md). These are targets for community testing, not certification of every game or runner.
+
+| System | Runner | Status |
+|---|---|---|
+| Batocera 44 | Wine/Proton | RENNSPORT 1.3.0 maintainer acceptance, scope above |
+| SteamOS / Steam Deck | Steam Proton | Not tested / À tester |
+| Bazzite | Steam Proton | Not tested / À tester |
+| Nobara | Steam Proton / GE-Proton | Not tested / À tester |
+| Linux Mint / Ubuntu | Steam Proton / Wine | Not tested on either / À tester chacun |
+| CachyOS | Steam Proton / Proton-CachyOS | Not tested / À tester |
+| ChimeraOS | Steam Proton | Not tested / À tester |
+
 ## Community testing candidates / Jeux à tester par la communauté
 
 **Help us validate GameInput2XInput! / Aidez-nous à valider GameInput2XInput !**

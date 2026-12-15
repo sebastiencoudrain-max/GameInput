@@ -1,10 +1,12 @@
 # User guide — GameInput2XInput
 
+**Current stable: 1.3.0.** For installation, use the [seven-target Linux guide](LINUX_INSTALLATION.md). Historical version-specific sections below do not supersede the [RENNSPORT acceptance report](COMPATIBILITY.md).
+
 ## Pick the correct variant
 
-Use the [branch overview](../README.md) and its artifact links. Upstream 1.0.4 (original branch) is the historical XInput reference. The maintainer-approved 1.1.0 stable release on master exposes one virtual gamepad with classic two-motor rumble and static MSVC Release runtime. Steam Input is an optional experimental four-channel adapter. HID is a standalone metadata probe, not a driver. The SDL3 branch is reserved for research: no SDL3 backend exists yet.
+Use the [branch overview](../README.md) and its artifact links. Upstream 1.0.4 (original branch) is the historical XInput reference. The historical 1.1.0 stable release exposes one virtual gamepad with classic two-motor rumble and static MSVC Release runtime. Steam Input is an optional experimental four-channel adapter. HID is a standalone metadata probe, not a driver. The SDL3 branch is reserved for research: no SDL3 backend exists yet.
 
-The upstream 1.0.3 DLL was reported working in RENNSPORT on Batocera 44; upstream also lists Stalker 2 and Kingdom Come: Deliverance II. Do not treat those reports as validation of 1.1.0 or any experimental branch. Controlled tests will be documented individually; release/1.3.0 prepares the 1.3.0 candidate. See [COMPATIBILITY.md](COMPATIBILITY.md).
+The upstream 1.0.3 DLL was reported working in RENNSPORT on Batocera 44; upstream also lists Stalker 2 and Kingdom Come: Deliverance II. Do not treat those reports as validation of 1.1.0 or any experimental branch. Controlled tests will be documented individually; 1.3.0 is now stable on master; release/1.3.0 is its maintenance branch. See [COMPATIBILITY.md](COMPATIBILITY.md).
 
 ## Download, verify and install
 
@@ -34,7 +36,7 @@ Edit the existing ENV line in autorun.cmd without dropping other settings. Put t
 
 ## Logging and diagnosis
 
-On recent 1.1.0-based branches, append GAMEINPUT2XINPUT_LOG=0 to the existing environment to disable logging. The value is read once per process; restart after changing it. gameinput.log defaults to the process working directory, which may not be the DLL directory. Upstream may not recognize the option.
+On recent 1.1.0-based branches, append GAMEINPUT2XINPUT_LOG=0 to the existing environment to disable logging. The value is read once per process; restart after changing it. Older versions may log to the working directory; 1.3.0 logs beside the DLL. Upstream may not recognize the option.
 
 Temporarily use WINEDEBUG=+loaddll,+ginput,+xinput and inspect the runner's logs, including /userdata/system/logs/es_launch_stderr.log and es_launch_stdout.log when present on Batocera. Verify native gameinput.dll is loaded rather than only the builtin stub. Disable debug tracing after testing.
 
@@ -100,4 +102,4 @@ Set `GAMEINPUT2XINPUT_MULTIPAD=1` and `GAMEINPUT2XINPUT_HOTPLUG=1` before the fi
 
 ## Local configuration (1.3.0)
 
-Create gameinput2xinput.ini beside each game's DLL (see the French guide for a complete example), or use the Test Center Configuration page without loading the DLL. Default MultiPad and Hotplug.Enabled are false; logging is enabled with Info level, 5 MiB limit and three archives. Environment variables take precedence; restart after changes. Autonomous hotplug requires both MultiPad and Hotplug.Enabled and pins the module until process exit. Logs are local to the game. Physical Windows/Wine/Proton acceptance is deferred.
+Create gameinput2xinput.ini beside each game's DLL (see the French guide for a complete example), or use the Test Center Configuration page without loading the DLL. Default MultiPad and Hotplug.Enabled are false; logging is enabled with Info level, 5 MiB limit and three archives. Environment variables take precedence; restart after changes. Autonomous hotplug requires both MultiPad and Hotplug.Enabled and pins the module until process exit. Logs are local to the game. See COMPATIBILITY.md for the documented Batocera 44 RENNSPORT acceptance; other systems and modes remain untested.

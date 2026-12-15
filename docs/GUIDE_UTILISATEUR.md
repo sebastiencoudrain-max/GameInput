@@ -1,9 +1,11 @@
 # Guide utilisateur — GameInput2XInput
 
+**Version stable actuelle : 1.3.0.** Pour installer cette version, suivre en priorité le [guide Linux pour les sept systèmes](INSTALLATION_LINUX_FR.md). Les descriptions des anciennes versions ci-dessous sont historiques ; voir la [recette RENNSPORT](COMPATIBILITY.md).
+
 ## 1. Choisir la version
 
 - **original / amont 1.0.4** : référence historique XInput, principalement pour le retour arrière. La 1.0.3 amont a été signalée fonctionnelle sur RENNSPORT avec Batocera 44. La 1.0.4 amont inclut les corrections de vibration KCD2.
-- **master / 1.1.0 stable** : version de référence à utiliser en priorité hors Steam. Une manette virtuelle, boutons, axes, deux moteurs de vibration. Runtime C++ statique en Release x86/x64 ; seuls KERNEL32.dll et XINPUT1_4.dll sont importés directement ou en différé dans la build vérifiée. Le jeu peut avoir d'autres dépendances. Version acceptée par le mainteneur ; les essais physiques contrôlés seront ajoutés progressivement à la matrice de compatibilité. **release/1.3.0** prépare la RC1 de la version 1.3.0 et ne constitue pas une version stable.
+- **1.1.0 — ancienne version stable** : version de référence à utiliser en priorité hors Steam. Une manette virtuelle, boutons, axes, deux moteurs de vibration. Runtime C++ statique en Release x86/x64 ; seuls KERNEL32.dll et XINPUT1_4.dll sont importés directement ou en différé dans la build vérifiée. Le jeu peut avoir d'autres dépendances. Version acceptée par le mainteneur ; les essais physiques contrôlés seront ajoutés progressivement à la matrice de compatibilité. **master / 1.3.0** est désormais la version stable ; release/1.3.0 est sa branche de maintenance.
 - **gameinput2steaminput** : version expérimentale XInput avec option de vibration Steam Input à quatre canaux. N'ajoute ni support multimanette ni gâchettes adaptatives DualSense.
 - **gameinput2hid** : outil de diagnostic HID autonome. Ne pas le copier à la place de gameinput.dll ; il n'envoie aucune vibration.
 - **gameinput2sdl3** : branche réservée au futur backend SDL3. Aucun backend SDL3 utilisable à ce stade.
@@ -12,7 +14,7 @@ Voir [le tableau des branches](../README.md) pour les archives. Ne pas combiner 
 
 ## 2. Téléchargement et vérification
 
-Depuis GitHub Actions, ouvrir une exécution réussie de la bonne branche puis Artifacts. Pour master 1.1.0 : préférer les archives de la page Releases ; les archives CI gameinput-x64 ou gameinput-x86 restent disponibles. Les builds dev concernent désormais la prochaine version. Pour Steam Input : experimental-steaminput-x64 ou experimental-steaminput-x86. Pour HID : research-hid-probe-x64 ou research-hid-probe-x86. Les archives peuvent expirer. En cas d'expiration, reconstruire le commit souhaité ou relancer une build autorisée.
+Depuis GitHub Actions, ouvrir une exécution réussie de la bonne branche puis Artifacts. Pour 1.3.0 stable : préférer les archives de la page Releases ; les archives CI gameinput-x64 ou gameinput-x86 restent disponibles. Les builds dev concernent désormais la prochaine version. Pour Steam Input : experimental-steaminput-x64 ou experimental-steaminput-x86. Pour HID : research-hid-probe-x64 ou research-hid-probe-x86. Les archives peuvent expirer. En cas d'expiration, reconstruire le commit souhaité ou relancer une build autorisée.
 
 Sous Linux/Batocera, depuis le répertoire extrait d'une archive contenant SHA256.txt :
 
@@ -71,7 +73,7 @@ ENV=env WINEDLLOVERRIDES="winemenubuilder.exe=;dxgi,d3d8,d3d9,d3d10core,d3d11,d3
 
 Ne pas copier cet ensemble d'overrides pour un autre jeu sans vérifier ses besoins. Dans Batocera, ENV=env est important dans cette configuration. Une mauvaise valeur peut empêcher DXVK ou VKD3D de se charger. Le DLL doit être à côté du vrai exécutable et non simplement à la racine du dossier .pc.
 
-Pour désactiver la journalisation (branches 1.1.0 et dérivées), ajouter à la **même** ligne ENV : `GAMEINPUT2XINPUT_LOG=0`. La valeur est lue une fois par processus ; redémarrer le jeu. Par défaut, le journal gameinput.log est écrit dans le répertoire courant du processus, qui peut différer du dossier de la DLL. L'amont 1.0.4 n'offre pas nécessairement cette option.
+Pour désactiver la journalisation (branches 1.1.0 et dérivées), ajouter à la **même** ligne ENV : `GAMEINPUT2XINPUT_LOG=0`. La valeur est lue une fois par processus ; redémarrer le jeu. Les anciennes versions peuvent écrire le journal dans le répertoire courant du processus ; la 1.3.0 utilise le dossier de la DLL. L'amont 1.0.4 n'offre pas nécessairement cette option.
 
 Diagnostic temporaire : ajouter `WINEDEBUG=+loaddll,+ginput,+xinput` à la même ligne ENV ; retirer après le test car les logs peuvent devenir volumineux. Vérifier les fichiers `/userdata/system/logs/es_launch_stderr.log` et `es_launch_stdout.log` s'ils existent. La trace doit montrer gameinput.dll native et non exclusivement builtin. Si GameInputCreate reste un stub builtin, vérifier chemin, architecture, override et DLL réellement chargée.
 
@@ -153,4 +155,4 @@ MaxFiles=3
 Console=true
 ```
 
-Pour le multijoueur, passer MultiPad à true. Hotplug.Enabled=true avec MultiPad=true active le mode autonome qui conserve la DLL chargée jusqu'à la fin du processus. Les variables d'environnement documentées priment sur l'INI ; redémarrer le jeu après une modification. Les journaux sont propres à la DLL du jeu. Le Test Center ne mesure pas la latence physique. Les essais Windows/Batocera/Proton restent à réaliser séparément.
+Pour le multijoueur, passer MultiPad à true. Hotplug.Enabled=true avec MultiPad=true active le mode autonome qui conserve la DLL chargée jusqu'à la fin du processus. Les variables d'environnement documentées priment sur l'INI ; redémarrer le jeu après une modification. Les journaux sont propres à la DLL du jeu. Le Test Center ne mesure pas la latence physique. Le rapport RENNSPORT/Batocera 44 est disponible dans COMPATIBILITY.md ; les autres systèmes et modes restent à tester.
