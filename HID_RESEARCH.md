@@ -138,3 +138,18 @@ ls -lt hid-autotest-*.log
 ```
 
 Send the newly created log manually. The report includes measured computation times and real process architecture/runtime version (if available), not controller latency or physical enumeration. No uploading, physical API polling, virtual devices or service changes. The repeat cases use a fixed seed; same source gives reproducible inputs. Native CLI: `./hid_replay --autotest | tee hid-autotest-native.log` (use a unique filename to preserve prior results; in Bash set -o pipefail to retain failure status). The full chronological simulation of Windows callbacks and real bluetooth_priority interactions remains future work. CI verifies both autonomous outputs and includes its reports in the research archive.
+
+### Expanded autonomous graphical dashboard and controller catalogue (0.4.2)
+
+The original 609-check suite is preserved and expanded to **12,184 checks**: 2,300 SDL mapping rows × 5 checks and 15 synthetic specialist profiles × 5 checks, plus the original 609. See [controller catalogue](controller_catalog/README.md) for snapshot, licence, assumptions and sources. Actual SDL digital bindings (up to two distinct sources per mapping) and axis counts/inversion flags guide synthetic inputs, not real HID usage numbers. A mapping row is not a unique device; the database includes 958 distinct names and mappings for several OSes. No exhaustive catalogue of all hardware is possible. No controller certification or real HID report emulation is implied.
+
+Launch `hid_correlation_tester.exe --autotest-gui` for the dark graphical Autonomous Test Center, which starts automatically, runs the same suite as the silent mode, shows actual completed/passed/failed counts and ten group bars, and stays open with report path, Open report, Run again and Close. No artificial progress delays. Very fast runs may already be finished at the first repaint. Tests execute on a worker, UI only reads atomic counters; closing during a run waits for its bounded report to finish. Reports are saved beside the EXE. The previous `--autotest` remains silent and returns status; `--demo` / Run all + save opens the dashboard. CI runs both modes and compares totals and report contents. No uploads or physical APIs.
+
+Linux Mint / UMU:
+
+```sh
+cd ~/GameInputLab/tools
+WINEPREFIX="$HOME/GameInputLab/prefix" GAMEID=umu-default PROTONPATH=GE-Proton umu-run ./hid_correlation_tester.exe --autotest-gui
+```
+
+Expected final summary: passed=12184 failed=0 if all synthetic checks pass. The report lists each catalogue mapping and its digital/axis test shape, and records the real Wine version when available. Run again creates a distinct file. The report includes synthetic computation timing, not physical input latency. Older 609-check counts in preceding sections are historical. The stable DLL and Bluetooth service remain unchanged.

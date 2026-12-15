@@ -1,6 +1,7 @@
 // Standalone read-only research tool. No GameInput DLL loaded, no output reports.
 #include "hid_inventory.h"
 #include "hid_offline_ui.h"
+#include "hid_autonomous_ui.h"
 #include "hid_backend_inventory.h"
 #include "hid_session_log.h"
 #include "hid_detailed_correlation.h"
@@ -540,6 +541,7 @@ struct App {
 };
 }
 int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR cmd,int show){
+    if(!wcscmp(cmd,L"--autotest-gui")||!wcscmp(cmd,L"--autotest-gui-smoke"))return dashboard::Run(instance,show,!wcscmp(cmd,L"--autotest-gui-smoke"));
     if(!wcscmp(cmd,L"--autotest"))return offline::AutoTest();
     if(!wcscmp(cmd,L"--demo")||!wcscmp(cmd,L"--simulate")||!wcscmp(cmd,L"--offline-smoke"))
         return offline::Run(instance,show,!wcscmp(cmd,L"--offline-smoke"));
