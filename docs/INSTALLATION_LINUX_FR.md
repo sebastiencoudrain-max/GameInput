@@ -85,12 +85,18 @@ Copier la commande suivante. La première ligne ouvre Bash même si votre shell 
 
 ~~~sh
 bash
+~~~
+
+Une fois Bash ouvert, copier le bloc suivant :
+
+~~~sh
 read -r -p "Full path to the Windows .exe (without quotes): " EXE
 if [ -f "$EXE" ]; then
   EXE="$(realpath "$EXE")"
   GAME_DIR="$(dirname "$EXE")"
   file "$EXE"
 else
+  unset EXE GAME_DIR
   echo "STOP: executable not found. Repeat this step."
 fi
 ~~~
@@ -103,8 +109,9 @@ Copier le bloc entier. Il choisit le ZIP à partir de l'architecture de l'EXE, c
 
 ~~~sh
 (
-  set -e
-  test -n "$EXE" && test -f "$EXE"
+  set -e -o pipefail
+  test -n "${EXE:-}"
+  test -f "$EXE"
   case "$(file -b "$EXE")" in
     *PE32+*x86-64*) ARCH=x64 ;;
     *PE32*80386*) ARCH=x86 ;;
@@ -134,8 +141,9 @@ Fermer complètement le jeu et ses launchers. Copier le bloc, puis coller le che
 ~~~sh
 read -r -p "Package directory printed above (without quotes): " PKG
 (
-  set -e
-  test -n "$EXE" && test -f "$EXE"
+  set -e -o pipefail
+  test -n "${EXE:-}"
+  test -f "$EXE"
   test -f "$PKG/gameinput.dll"
   cd "$PKG"
   sha256sum -c SHA256.txt
@@ -201,8 +209,10 @@ Fermer le jeu. Dans Bash, copier ce bloc et saisir le dossier de sauvegarde de C
 ~~~sh
 read -r -p "Backup directory printed at installation (without quotes): " BACKUP
 (
-  set -e
-  test -f "$BACKUP/game-directory.txt" && test -f "$BACKUP/installed.sha256"
+  set -e -o pipefail
+  test -n "$BACKUP"
+  test -f "$BACKUP/game-directory.txt"
+  test -f "$BACKUP/installed.sha256"
   BACKUP="$(realpath "$BACKUP")"
   cd "$(cat "$BACKUP/game-directory.txt")"
   test -f gameinput.dll && test ! -L gameinput.dll
@@ -273,7 +283,19 @@ Après le lancement depuis EmulationStation, rechercher les traces :
 grep -i 'gameinput\.dll' /userdata/system/logs/es_launch_stderr.log /userdata/system/logs/es_launch_stdout.log 2>/dev/null | tail -n 40
 ~~~
 
-En cas de retour arrière, restaurer le fichier autorun.cmd.original portant la date de cette installation, et la sauvegarde DLL du tutoriel. Ne pas supprimer le dossier .pc.
+Pour revenir en arrière, quitter le jeu, retourner dans le dossier .pc, puis afficher les sauvegardes :
+
+~~~sh
+ls -l autorun.cmd.original.*
+read -r -p "Nom exact du fichier de sauvegarde autorun.cmd : " ORIGINAL_CMD
+if [ -f "$ORIGINAL_CMD" ] && [ ! -L "$ORIGINAL_CMD" ]; then
+  cp -p -- "$ORIGINAL_CMD" autorun.cmd
+else
+  echo "STOP : sauvegarde introuvable"
+fi
+~~~
+
+Choisir la sauvegarde réalisée avant cet essai, puis appliquer le bloc E pour la DLL. Ne pas supprimer le dossier .pc.
 
 - Ouvrir le dossier du jeu sous /userdata/roms/windows/MonJeu.pc/ via F1 (gestionnaire de fichiers) ou le partage SMB share/roms/windows. Le stockage réel peut être déporté ; utiliser le dossier effectivement lancé.
 - Lire autorun.cmd : les entrées DIR et CMD indiquent le répertoire et l'exécutable utilisés. Copier la DLL à côté de l'EXE GameInput, qui peut être dans un sous-dossier.
@@ -436,6 +458,8 @@ Après la préparation commune, ajouter la variable WINEDLLOVERRIDES avec la val
 | Bottles | Configuration du programme ou de la bouteille dédiée > variables d'environnement/overrides ; éviter une bouteille partagée entre plusieurs jeux |
 | UMU | Ajouter la variable dans le script/lanceur UMU existant, conserver GAMEID, PROTONPATH, WINEPREFIX et l'exécutable |
 | Wine classique | Depuis le dossier de l'EXE, utiliser le préfixe Wine existant |
+
+**Exemple de saisie dans Lutris/Heroic :** cliquer sur Ajouter une variable, entrer WINEDLLOVERRIDES dans Nom/Key et gameinput=n,b dans Valeur/Value (sans guillemets). Enregistrer, fermer les paramètres et lancer depuis le même lanceur. Pour diagnostiquer ajouter une seconde variable WINEDEBUG de valeur +loaddll ; retirer ensuite cette seconde variable. Si WINEDLLOVERRIDES existait déjà, éditer sa valeur au lieu de créer un doublon.
 
 Exemple Wine classique seulement :
 

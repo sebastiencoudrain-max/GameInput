@@ -60,12 +60,18 @@ Paste the next block. The first line opens Bash even if your usual shell is Fish
 
 ~~~sh
 bash
+~~~
+
+Once Bash is open, paste the following block:
+
+~~~sh
 read -r -p "Full path to the Windows .exe (without quotes): " EXE
 if [ -f "$EXE" ]; then
   EXE="$(realpath "$EXE")"
   GAME_DIR="$(dirname "$EXE")"
   file "$EXE"
 else
+  unset EXE GAME_DIR
   echo "STOP: executable not found. Repeat this step."
 fi
 ~~~
@@ -78,8 +84,9 @@ Paste the entire block. It selects the architecture, verifies the archive agains
 
 ~~~sh
 (
-  set -e
-  test -n "$EXE" && test -f "$EXE"
+  set -e -o pipefail
+  test -n "${EXE:-}"
+  test -f "$EXE"
   case "$(file -b "$EXE")" in
     *PE32+*x86-64*) ARCH=x64 ;;
     *PE32*80386*) ARCH=x86 ;;
@@ -109,8 +116,9 @@ Close the game and related launchers. Paste the block; enter the Package ready d
 ~~~sh
 read -r -p "Package directory printed above (without quotes): " PKG
 (
-  set -e
-  test -n "$EXE" && test -f "$EXE"
+  set -e -o pipefail
+  test -n "${EXE:-}"
+  test -f "$EXE"
   test -f "$PKG/gameinput.dll"
   cd "$PKG"
   sha256sum -c SHA256.txt
@@ -176,8 +184,10 @@ Close the game. Paste this block and enter the saved backup path. If the DLL cha
 ~~~sh
 read -r -p "Backup directory printed at installation (without quotes): " BACKUP
 (
-  set -e
-  test -f "$BACKUP/game-directory.txt" && test -f "$BACKUP/installed.sha256"
+  set -e -o pipefail
+  test -n "$BACKUP"
+  test -f "$BACKUP/game-directory.txt"
+  test -f "$BACKUP/installed.sha256"
   BACKUP="$(realpath "$BACKUP")"
   cd "$(cat "$BACKUP/game-directory.txt")"
   test -f gameinput.dll && test ! -L gameinput.dll
@@ -241,7 +251,19 @@ After game launch/exit check:
 grep -i 'gameinput\.dll' /userdata/system/logs/es_launch_stderr.log /userdata/system/logs/es_launch_stdout.log 2>/dev/null | tail -n 40
 ~~~
 
-To roll back, restore the dated autorun.cmd backup and use the DLL rollback block E.
+To roll back, exit the game, return to its .pc directory and run:
+
+~~~sh
+ls -l autorun.cmd.original.*
+read -r -p "Exact autorun.cmd backup filename: " ORIGINAL_CMD
+if [ -f "$ORIGINAL_CMD" ] && [ ! -L "$ORIGINAL_CMD" ]; then
+  cp -p -- "$ORIGINAL_CMD" autorun.cmd
+else
+  echo "STOP: backup not found"
+fi
+~~~
+
+Choose the backup made before this test, then use DLL rollback block E.
 
 Use F1 file manager or the share/roms/windows SMB share to find /userdata/roms/windows/MyGame.pc/. Read autorun.cmd to identify DIR and CMD; the actual EXE may be nested. Copy the DLL there. Back up autorun.cmd. Merge the override into the existing ENV line; preserve every other environment variable and graphics override. Minimal example only when no other overrides are required:
 
@@ -374,6 +396,8 @@ Use the existing runner/prefix. After copying the DLL, set the variable name WIN
 | Bottles | Program/dedicated bottle settings > environment variables/overrides; avoid applying changes to shared game bottles |
 | UMU | Existing launch script/launcher environment; preserve GAMEID, PROTONPATH, WINEPREFIX |
 | Standalone Wine | Existing classic Wine prefix |
+
+**Lutris/Heroic example:** click Add variable, enter WINEDLLOVERRIDES in Name/Key and gameinput=n,b in Value (without quotes). Save, close settings and launch from the same launcher. For temporary loader tracing add WINEDEBUG with value +loaddll, then remove that diagnostic variable after testing. Edit an existing WINEDLLOVERRIDES value instead of creating duplicates.
 
 Standalone Wine only, with real paths:
 
