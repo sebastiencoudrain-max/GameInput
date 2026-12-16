@@ -1,19 +1,20 @@
-# SDL3 roadmap / Feuille de route SDL3
+# GameInput2SDL3 — roadmap expérimentale
 
-**Status: no SDL3 code, dependency or functional SDL3 binary yet.** The branch retains an older XInput-based snapshot. Its build must not be presented as SDL3. No stable version 1.1.0 is affected.
+La branche `gameinput2sdl3` part d'une ancienne base XInput (historique conservé, non publiée comme SDL3). Le POC 0.1.0 implémente un **exécutable autonome** à partir des concepts vérifiés sur les branches GameInput2XInput, GameInput2HID et GameInput2SteamInput. Ne pas fusionner la branche dans la stable ni modifier la release 1.5 RC1.
 
-## Design goals
+| Jalon | Objectif | État |
+|---|---|---|
+| POC 0.1.0 | Pin SDL3 3.4.22, portable mapping, inventory/SDL instance IDs, snapshot, 4 moteurs optionnels, CLI list/watch/rumble/selftest | Implémenté ; exiger CI x86/x64, SDK hash et selftest virtuel. Recette réelle à faire. |
+| POC 0.2 | Recette physique Windows puis même runner Wine/Proton/Batocera ; comparer GameInput2XInput et SDL3 (USB, BT, manettes identiques, encoders GP2040-CE) | À faire |
+| POC 0.3 | Contrat de backend injectable ; adapter les vues GameInput v0/v1 et lifetime de 1.5 sans supposer la stabilité des IDs physiques ; gestion des threads, SDL_Init/SDL_Quit sur thread approprié et coexistence éventuelle avec SDL du jeu | À faire ; POC 0.1 ne charge aucune DLL dans un jeu |
+| POC 0.4 | Premier gameinput.dll expérimental, ABI SDK indépendante x86/x64, erreurs et fallback explicites ; aucun partage de profils ambigu | À faire après validation POC autonomes |
+| POC 0.5 | Recette de jeu sur RENNSPORT/Batocera, multi, hotplug et moteurs 4 canaux si réellement supportés ; stress et logs | À faire |
 
-Independent of Steam, multiple device identities, actual connection events, coherent reading snapshots and optional four-channel rumble. First validate a standalone SDL3 Windows test executable under the target Wine/Proton environment. A Windows SDL3 DLL under Wine may use Windows input APIs rather than native Linux SDL devices; do not assume direct hidraw access.
+### Leçons réutilisées
 
-## Proposed stages (not implemented)
+- XInput 1.5 : normalisation asymétrique des endpoints, publication de snapshots immuables par valeur, numéros de séquence et générations, absence d'écriture sur périphérique perdu.
+- HID : ne jamais assimiler VID/PID ou nom à une identité physique ; SDL instance ID est seulement une identité de connexion, collision/duplicats ne doivent pas réattribuer un profil.
+- Steam Input : 4 canaux séparés, refus des canaux non supportés, aucune vibration implicite ; vérifier les réponses physiques.
+- SDK Microsoft : les 14 bits GameInput et le layout GameInputGamepadState sont vérifiés par un client de compilation indépendant ; aucune déclaration de conformité COM ou de compatibilité physique.
 
-1. Bring forward validated common fixes from dev after review; isolate backend abstraction and versioning.
-2. Select/pin SDL3 version and verify license and x86/x64 build/redistribution options. Prefer minimal dependencies; audit DLL imports and package distinct experimental artifacts.
-3. Build a standalone enumeration/read test using SDL3 gamepad APIs and compare physical USB/Bluetooth visibility under Windows and Wine.
-4. Implement stable device association, connection events and threading/event pumping; avoid duplicate devices and double input.
-5. Map axes/buttons and expose proper GameInput readings; verify ordering and disconnect behavior using mock tests before game integration.
-6. Evaluate SDL_RumbleGamepad, SDL_RumbleGamepadTriggers and capability queries on actual controllers; ensure bounded intensities, stop, and safe fallback.
-7. Validate multiple controllers, reconnect, old GameInput ABI compatibility and comparison with classic XInput before considering any merge.
-
-Reference: https://wiki.libsdl.org/SDL3/CategoryGamepad . SDL3 API and transport capabilities depend on the eventual pinned version and backend. No installation instructions for SDL3 are provided because no implementation is available.
+Références : [SDL3 Gamepad](https://wiki.libsdl.org/SDL3/CategoryGamepad), [SDL_InitSubSystem](https://wiki.libsdl.org/SDL3/SDL_InitSubSystem), [SDL_AttachVirtualJoystick](https://wiki.libsdl.org/SDL3/SDL_AttachVirtualJoystick), [SDL3 release 3.4.22](https://github.com/libsdl-org/SDL/releases/tag/release-3.4.22).

@@ -1,31 +1,45 @@
-# SDL3 — planning only / préparation uniquement
+# GameInput2SDL3 — POC 0.1.0 (expérimental)
 
-**No SDL3 implementation yet.** The source is an older XInput baseline. See [SDL3_ROADMAP.md](SDL3_ROADMAP.md). Do not use the inherited DLL as an SDL3 binary.
+**Exécutable de diagnostic autonome, pas une DLL de remplacement GameInput.** La branche conserve les anciens fichiers XInput comme référence historique mais le workflow SDL3 compile exclusivement `sdl3_poc/`. Ne pas installer l'ancien projet Visual Studio dans un jeu en pensant utiliser SDL3.
 
-[English user guide](docs/USER_GUIDE.md) · [Guide utilisateur français](docs/GUIDE_UTILISATEUR.md) · [Compatibility and reporting / Compatibilité et rapports](docs/COMPATIBILITY.md)
+Ce POC expérimente le backend SDL3 indépendamment de Steam : inventaire des manettes SDL-mappées, VID/PID et autres informations disponibles, ID d'instance de session, transitions attach/detach, conversion positionnelle vers les boutons/axes/gâchettes GameInput v0/v1, snapshots observés séparés par appareil, et test volontaire des 4 canaux de vibration. Seul SDL décide du backend système et des mappings disponibles ; SDL3 sous Wine ne signifie pas automatiquement accès natif à hidraw. Aucun identifiant matériel persistant, aucun polling autonome dans une DLL, aucune API COM ni injection de jeu dans ce POC.
 
-GameInput2XInput is a partial Windows GameInput compatibility library backed by XInput. It is not the official Microsoft runtime or a complete GameInput implementation. The DLL is loaded by a Windows game, including games running under Wine/Proton.
+## Téléchargement et test
 
-## Choose a branch / Choisir une branche
+Le workflow [GameInput2SDL3 standalone POC](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/workflows/main.yml) doit réussir pour chaque build Windows x86/x64 avant mise à disposition de son artefact. Sélectionner la branche `gameinput2sdl3` et le run du commit exact. Les artefacts sont distincts des releases stables et des anciennes versions XInput ; vérifier leur SHA256. Décompresser dans un dossier de diagnostic : garder `SDL3.dll` à côté de `gameinput2sdl3_poc.exe`. Ne pas remplacer `gameinput.dll` d'un jeu.
 
-| Branch | Status and purpose / Statut et objectif | Artifact / Archive |
-|---|---|---|
-| [master](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/master) | Upstream 1.0.4 reference; no 1.1.0 merge / Référence amont | [Upstream 1.0.4](https://github.com/andrew-ld/gameinput2xinput/releases/tag/1.0.4) |
-| [dev](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/dev) | 1.1.0 candidate, classic two-motor XInput; CI green, physical validation pending / Vibrations classiques, recette physique restante | [x86 and x64](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49281197029) |
-| [gameinput2steaminput](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/gameinput2steaminput) | Opt-in four-channel rumble via an initialized Steam Input interface; experimental / Vibrations avancées facultatives | [Experimental x86 and x64](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49281629388) |
-| [gameinput2hid](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/gameinput2hid) | Metadata-only standalone HID probe, not a vibration driver / Diagnostic HID sans écriture | [HID probe x86 and x64](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49281564151) |
-| [gameinput2sdl3](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/gameinput2sdl3) | Reserved research branch; SDL3 backend not implemented / Backend SDL3 non implémenté | None / Aucun binaire SDL3 |
+Sous Windows (PowerShell) :
 
-The links above identify verified historical CI runs, not necessarily the newest builds. Artifacts may expire and require GitHub sign-in. Check the branch and commit before downloading. Automated tests are not physical game tests.
+```powershell
+.\gameinput2sdl3_poc.exe --list
+.\gameinput2sdl3_poc.exe --watch 60
+.\gameinput2sdl3_poc.exe --selftest
+```
 
-Les liens pointent vers des compilations vérifiées, pas nécessairement les dernières. Les archives peuvent expirer et nécessiter une connexion GitHub. Vérifier la branche et le commit avant téléchargement. Aucun résultat CI ne garantit à lui seul la compatibilité avec un jeu ou une manette.
+Sous Wine (si Wine disponible et préfixe de test configuré) :
 
-## Quick installation / Installation rapide
+```bash
+wine ./gameinput2sdl3_poc.exe --list
+wine ./gameinput2sdl3_poc.exe --watch 60
+```
 
-Select the architecture of the **game executable**, not the host OS. Back up the existing DLL. Extract the matching package, verify its checksum when provided, and place only `gameinput.dll` next to the executable that loads GameInput. For upstream archives, rename `gameinput2xinput.dll` to `gameinput.dll`. Preserve the existing Wine DLL overrides; add `gameinput=n,b` without removing DXVK/VKD3D overrides. Follow the detailed guide for Batocera and rollback.
+Sous UMU/Proton, depuis un terminal graphique d'une distribution où `umu-run` et Proton sont configurés, utiliser un **préfixe de test séparé** (adapter le chemin Proton à l'installation réelle) :
 
-Choisir l'architecture de l'exécutable du jeu, sauvegarder la DLL existante, extraire l'archive et vérifier son empreinte si disponible. Copier uniquement `gameinput.dll` auprès de l'exécutable concerné. Ne jamais écraser les autres overrides Wine.
+```bash
+WINEPREFIX="$HOME/.local/share/gameinput2sdl3-poc-prefix" PROTONPATH="/chemin/vers/GE-Proton" umu-run "$PWD/gameinput2sdl3_poc.exe" --watch 60
+```
 
-## License / Licence
+Batocera 44 utilise son propre lanceur Wine/Proton : ne pas présumer que les chemins/commandes ci-dessus existent ; noter le runner/prefix réellement choisi. L'objectif est de comparer avec le même runner que les jeux, sans modifier leurs DLL/INI. Pour l'instant aucune recette matérielle Windows/Wine/Proton n'est revendiquée.
 
-[GPL-3.0](LICENSE). Upstream: [andrew-ld/gameinput2xinput](https://github.com/andrew-ld/gameinput2xinput). Branch-specific third-party notices and source references are included where available.
+### Vibration (facultative)
+
+**Connecter exactement une manette** avant d'exécuter volontairement `--rumble-test`. La sonde refuse un inventaire incomplet ou plusieurs pads ; elle teste successivement quatre canaux à 20 % pendant 150 ms, envoie des arrêts et borne toute requête à 1 seconde. Un canal non annoncé par SDL est ignoré ; ne pas confondre retour "accepted" et réponse physique. `--selftest` utilise seulement deux joysticks virtuels SDL créés dans le processus, sans vibration physique intentionnelle.
+
+### Interprétation et limites
+
+- ID SDL : unique pour une connexion dans le processus, change à la reconnexion, ne persiste pas. Même modèle ≠ même manette ; aucun numéro de série brut affiché.
+- Boutons par position (sud=A etc.), axes normalisés [-1,1] avec inversion verticale SDL (+Y bas) vers GameInput (+Y haut), gâchettes [0,1] ; pas de remapping automatique ni d'axes raw. Guide/paddles, clavier, souris, FFB et capteurs hors périmètre.
+- Le GameInputGamepadState de référence n'est qu'une structure de valeurs ; les tests de layout ne signifient pas que GameInputCreate, IUnknown ou une vtable sont exposés.
+- Snapshot par changement observé, numéro de séquence par instance et ordre total ; observation à ~20 ms en mode watch, pas de garantie de capture de toutes les transitions. Les métadonnées sont capturées à l'ouverture, pas rafraîchies en continu ; wireless n'est pas forcément Bluetooth, batterie est une estimation rapportée par SDL. Limite de 16 gamepads ouverts ; inventaire incomplet annoncé.
+- Backend réel exige SDL3 3.4.22 (version épinglée et archive VC SHA256 contrôlée en CI), licence zlib livrée avec SDL. Pas de dépendance Steamworks directe.
+- Revoir [roadmap SDL3](SDL3_ROADMAP.md) avant l'intégration en DLL. Source sous [GPL-3.0](LICENSE), issue du projet [andrew-ld/gameinput2xinput](https://github.com/andrew-ld/gameinput2xinput). Conversion normalisée inspirée des méthodes de la branche dev-1.5.0 ; aucune copie du SDK ou des bibliothèques SDL3 dans Git.

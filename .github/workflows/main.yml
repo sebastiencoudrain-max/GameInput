@@ -1,78 +1,102 @@
-name: Build and test DLL
-
+name: GameInput2SDL3 standalone POC
 on:
   push:
-    branches: [master, dev]
+    branches: [gameinput2sdl3]
   pull_request:
-    branches: [master, dev]
+    branches: [gameinput2sdl3]
   workflow_dispatch:
-
 permissions:
   contents: read
-
 jobs:
   build:
+    if: github.ref == 'refs/heads/gameinput2sdl3' || github.base_ref == 'gameinput2sdl3'
     runs-on: windows-2022
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - arch: x64
-            platform: x64
-          - arch: x86
-            platform: Win32
+        arch: [x86, x64]
+    env:
+      SDL_VERSION: "3.4.22"
+      SDL_SDK_SHA256: "8e2abf2c6a0d91593b1cc9af6da5368f916da7fc8defae1bb1921247ba30954b"
     steps:
-      - name: Checkout code
+      - name: Checkout POC
         uses: actions/checkout@v4
         with:
           persist-credentials: false
-
-      - name: Setup MSBuild
-        uses: microsoft/setup-msbuild@v2
-        with:
-          vs-version: '[17.0,18.0)'
-
-      - name: Build DLL
+      - name: Download pinned SDL3 Visual C++ release and verify integrity
         shell: pwsh
         run: |
-          msbuild gameinput2xinput.vcxproj /m /p:Configuration=Release /p:Platform=${{ matrix.platform }} "/p:OutDir=$env:GITHUB_WORKSPACE/artifacts/"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-
-      - name: Compile and run input math tests
+          $ErrorActionPreference = 'Stop'
+          $url = "https://github.com/libsdl-org/SDL/releases/download/release-$env:SDL_VERSION/SDL3-devel-$env:SDL_VERSION-VC.zip"
+          $zip = Join-Path $env:RUNNER_TEMP 'sdl3-sdk.zip'
+          Invoke-WebRequest $url -OutFile $zip
+          $digest = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($digest -ne $env:SDL_SDK_SHA256) { throw "SDL3 SDK checksum mismatch: $digest" }
+          $dir = Join-Path $env:RUNNER_TEMP 'sdl3-sdk'
+          Expand-Archive -LiteralPath $zip -DestinationPath $dir -Force
+          $include = @(Get-ChildItem $dir -Recurse -Filter SDL.h -File | Where-Object { $_.Directory.Name -eq 'SDL3' })
+          $libs = @(Get-ChildItem $dir -Recurse -Filter SDL3.lib -File | Where-Object { $_.Directory.Name -eq '${{ matrix.arch }}' })
+          if ($include.Count -ne 1 -or $libs.Count -ne 1) { throw "Unexpected SDL3 SDK layout (headers=$($include.Count), libraries=$($libs.Count))" }
+          $dll = Join-Path $libs[0].Directory.FullName 'SDL3.dll'
+          if (!(Test-Path -LiteralPath $dll)) { throw 'Matching SDL3.dll missing' }
+          $license = Join-Path $include[0].Directory.Parent.Parent.FullName 'LICENSE.txt'
+          if (!(Test-Path -LiteralPath $license)) {
+            $licenses = @(Get-ChildItem $dir -Recurse -Filter LICENSE.txt -File)
+            if ($licenses.Count -ne 1) { throw 'SDL3 license missing or ambiguous' }
+            $license = $licenses[0].FullName
+          }
+          "SDL_INCLUDE=$($include[0].Directory.Parent.FullName)" >> $env:GITHUB_ENV
+          "SDL_LIB=$($libs[0].FullName)" >> $env:GITHUB_ENV
+          "SDL_DLL=$dll" >> $env:GITHUB_ENV
+          "SDL_LICENSE=$license" >> $env:GITHUB_ENV
+          Write-Host "Verified SDL3 $env:SDL_VERSION SDK SHA256 $digest"
+      - name: Build and run portable core tests plus historical GameInput value layout check
         shell: cmd
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /EHsc /std:c++14 /W4 tests\input_math_tests.cpp /Fe:input_math_tests.exe
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT sdl3_poc\core_tests.cpp /Fe:core_tests.exe
           if errorlevel 1 exit /b 1
-          input_math_tests.exe
+          core_tests.exe
           if errorlevel 1 exit /b 1
-
-      - name: Load DLL and exercise GameInput ABI
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT sdl3_poc\abi_value_tests.cpp /Fe:abi_value_tests.exe
+          if errorlevel 1 exit /b 1
+          abi_value_tests.exe
+          if errorlevel 1 exit /b 1
+      - name: Build the real SDL3 executable (no XInput or Steamworks adapter)
         shell: cmd
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /EHsc /std:c++14 tests\dll_smoke_tests.cpp /Fe:dll_smoke_tests.exe
+          mkdir package
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%SDL_INCLUDE%" sdl3_poc\main.cpp /Fe:package\gameinput2sdl3_poc.exe /link "%SDL_LIB%"
           if errorlevel 1 exit /b 1
-          dll_smoke_tests.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll"
+          dumpbin /dependents package\gameinput2sdl3_poc.exe > package\DEPENDENCIES.txt
           if errorlevel 1 exit /b 1
-
-      - name: Check DLL and prepare artifact
+          type package\DEPENDENCIES.txt
+      - name: Verify real SDL integration with two virtual gamepads
         shell: pwsh
         run: |
-          $dll = Get-Item artifacts/gameinput2xinput.dll -ErrorAction Stop
-          Write-Host "File version: $($dll.VersionInfo.FileVersion)"
-          if ($dll.VersionInfo.FileMajorPart -lt 1) { throw "Missing file version resource" }
-          New-Item -ItemType Directory -Path package -Force | Out-Null
-          Copy-Item $dll.FullName package/gameinput.dll
-          Copy-Item LICENSE,README.md,CHANGELOG.md package/
-          Get-FileHash package/gameinput.dll -Algorithm SHA256 |
-            Format-List | Out-String | Set-Content package/SHA256.txt
-
-      - name: Upload DLL
+          $ErrorActionPreference = 'Stop'
+          Copy-Item -LiteralPath $env:SDL_DLL -Destination package/SDL3.dll
+          Push-Location package
+          try {
+            & .\gameinput2sdl3_poc.exe --selftest 2>&1 | Tee-Object -FilePath SELFTEST.txt
+            if ($LASTEXITCODE -ne 0) { throw "SDL virtual integration failed: $LASTEXITCODE" }
+          } finally { Pop-Location }
+      - name: Package standalone POC and checksums
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Copy-Item -LiteralPath $env:SDL_LICENSE -Destination package/SDL3-LICENSE.txt
+          Copy-Item README.md,SDL3_ROADMAP.md,LICENSE -Destination package
+          @("version=0.1.0", "commit=$env:GITHUB_SHA", "architecture=${{ matrix.arch }}", "SDL=$env:SDL_VERSION", "SDL_SDK_SHA256=$env:SDL_SDK_SHA256") | Set-Content package/BUILD_INFO.txt
+          Get-ChildItem package -File | Sort-Object Name | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(),$_.Name
+          } | Set-Content package/SHA256SUMS.txt
+      - name: Upload standalone POC (not a gameinput.dll)
         uses: actions/upload-artifact@v4
         with:
-          name: gameinput-${{ matrix.arch }}
+          name: gameinput2sdl3-poc-0.1.0-${{ matrix.arch }}
           path: package/
           if-no-files-found: error
