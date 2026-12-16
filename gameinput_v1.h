@@ -2,10 +2,23 @@
 // Compile against Microsoft's archived v1 SDK, not a reinterpretation of v0.
 // The SDK inline factory is for clients; rename its declaration in this TU
 // to avoid a conflicting C-linkage signature with our exported v0 factory.
-// Include before gameinput.h, whose HRESULT macros overlap SDK constants.
+// The v0 header defines HRESULT macros with the same names as v1 constants.
+// Protect them for this include even if another TU header already loaded v0.
+#pragma push_macro("GAMEINPUT_E_DEVICE_DISCONNECTED")
+#pragma push_macro("GAMEINPUT_E_DEVICE_NOT_FOUND")
+#pragma push_macro("GAMEINPUT_E_READING_NOT_FOUND")
+#pragma push_macro("GAMEINPUT_E_REFERENCE_READING_TOO_OLD")
+#undef GAMEINPUT_E_DEVICE_DISCONNECTED
+#undef GAMEINPUT_E_DEVICE_NOT_FOUND
+#undef GAMEINPUT_E_READING_NOT_FOUND
+#undef GAMEINPUT_E_REFERENCE_READING_TOO_OLD
 #define GameInputCreate GameInputV1SdkClientFactory
 #include <v1/GameInput.h>
 #undef GameInputCreate
+#pragma pop_macro("GAMEINPUT_E_REFERENCE_READING_TOO_OLD")
+#pragma pop_macro("GAMEINPUT_E_READING_NOT_FOUND")
+#pragma pop_macro("GAMEINPUT_E_DEVICE_NOT_FOUND")
+#pragma pop_macro("GAMEINPUT_E_DEVICE_DISCONNECTED")
 #include "gameinput.h"
 #include "com_lifetime.h"
 #include <cstddef>
