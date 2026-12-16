@@ -7,6 +7,8 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+env:
+  POC_VERSION: '0.1.0'
 jobs:
   build:
     if: github.ref == 'refs/heads/gameinput2sdl3' || github.base_ref == 'gameinput2sdl3'
@@ -90,13 +92,113 @@ jobs:
           $ErrorActionPreference = 'Stop'
           Copy-Item -LiteralPath $env:SDL_LICENSE -Destination package/SDL3-LICENSE.txt
           Copy-Item README.md,SDL3_ROADMAP.md,LICENSE -Destination package
-          @("version=0.1.0", "commit=$env:GITHUB_SHA", "architecture=${{ matrix.arch }}", "SDL=$env:SDL_VERSION", "SDL_SDK_SHA256=$env:SDL_SDK_SHA256") | Set-Content package/BUILD_INFO.txt
+          @("version=$env:POC_VERSION", "commit=$env:GITHUB_SHA", "architecture=${{ matrix.arch }}", "SDL=$env:SDL_VERSION", "SDL_SDK_SHA256=$env:SDL_SDK_SHA256") | Set-Content package/BUILD_INFO.txt
           Get-ChildItem package -File | Sort-Object Name | ForEach-Object {
             "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(),$_.Name
           } | Set-Content package/SHA256SUMS.txt
       - name: Upload standalone POC (not a gameinput.dll)
         uses: actions/upload-artifact@v4
         with:
-          name: gameinput2sdl3-poc-0.1.0-${{ matrix.arch }}
+          name: gameinput2sdl3-poc-${{ env.POC_VERSION }}-${{ matrix.arch }}
           path: package/
           if-no-files-found: error
+
+  publish:
+    name: Publish SDL3 POC prerelease
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/gameinput2sdl3'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: gameinput2sdl3-poc-publication
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Download exact successful builds and verify per-file checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          for arch in x86 x64; do
+            name="gameinput2sdl3-poc-$POC_VERSION-$arch"
+            mkdir -p "staging/$arch"
+            gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "staging/$arch"
+          done
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib, os, zipfile
+
+          version = os.environ["POC_VERSION"]
+          sha = os.environ["GITHUB_SHA"]
+          out = Path("release_assets")
+          out.mkdir()
+          required = {"gameinput2sdl3_poc.exe", "SDL3.dll", "SDL3-LICENSE.txt",
+                      "LICENSE", "BUILD_INFO.txt", "SELFTEST.txt", "SHA256SUMS.txt"}
+          for arch in ("x86", "x64"):
+              p = Path("staging") / arch
+              assert all(f.is_file() and not f.is_symlink() for f in p.iterdir()), "unexpected artifact layout"
+              names = {f.name for f in p.iterdir()}
+              assert required <= names, f"{arch}: missing required files {required-names}"
+              info = dict(l.split("=", 1) for l in (p/"BUILD_INFO.txt").read_text(encoding="utf-8-sig").splitlines())
+              assert info["version"] == version and info["commit"] == sha and info["architecture"] == arch, info
+              assert "SDL virtual integration PASS" in (p/"SELFTEST.txt").read_text(encoding="utf-8-sig")
+              entries = {}
+              for line in (p/"SHA256SUMS.txt").read_text(encoding="utf-8-sig").splitlines():
+                  digest, name = line.split(maxsplit=1)
+                  assert name in names and name != "SHA256SUMS.txt" and name not in entries, name
+                  assert hashlib.sha256((p/name).read_bytes()).hexdigest() == digest.lower(), name
+                  entries[name] = digest
+              assert set(entries) == names-{"SHA256SUMS.txt"}, f"{arch}: checksum coverage mismatch"
+              archive = out/f"gameinput2sdl3-poc-{version}-{arch}.zip"
+              with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
+                  for f in sorted(p.iterdir()):
+                      z.write(f, f.name)
+              with zipfile.ZipFile(archive) as z:
+                  assert z.testzip() is None and set(z.namelist()) == names
+              print(f"Verified {arch}, commit {sha}, {len(entries)} checksums, {archive.name}")
+          sums = [f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}" for f in sorted(out.glob("*.zip"))]
+          (out/"SHA256SUMS.txt").write_text("\n".join(sums)+"\n")
+          PY
+          cat release_assets/SHA256SUMS.txt
+      - name: Publish immutable version-tagged prerelease (never Latest)
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="sdl3-poc-$POC_VERSION"
+          # Each numbered POC is immutable. A future version must change POC_VERSION.
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,targetCommitish,url > existing.json 2>/dev/null; then
+            jq -e '.isDraft == false and .isPrerelease == true' existing.json >/dev/null
+            echo "Version $tag already published; no overwrite or tag movement."
+            cat existing.json
+            exit 0
+          fi
+          # Refuse to attach binaries to any pre-existing tag, including an orphaned tag.
+          gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" \
+            --jq "[.[] | select(.ref == \"refs/tags/$tag\")] | length" > existing-tag.txt
+          test "$(cat existing-tag.txt)" = "0"
+          cat > notes.md <<EOF
+          ## GameInput2SDL3 POC $POC_VERSION
+
+          **Experimental standalone diagnostic, not a gameinput.dll replacement.**
+          SDL3 3.4.22, independent of Steamworks. Enumerate and observe mapped gamepads,
+          SDL connection IDs, GameInput value mapping, reconnect and optional four-channel vibration.
+
+          Both Windows x86 and x64 builds, core tests, historical GameInput value layout
+          checks, and SDL virtual two-gamepad self-tests must pass before publication.
+          Physical controller and Wine/Proton compatibility remain to be tested.
+
+          - Commit: $GITHUB_SHA
+          - CI: https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+
+          Extract the archive and keep SDL3.dll next to gameinput2sdl3_poc.exe.
+          Run the executable with --list or --watch 60. Verify SHA256SUMS.txt.
+          No stable GameInput2XInput release or RC1 is replaced.
+          EOF
+          gh release create "$tag" release_assets/*.zip release_assets/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "GameInput2SDL3 POC $POC_VERSION (experimental)" \
+            --prerelease --latest=false --notes-file notes.md
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" \
+            --json tagName,isPrerelease,isDraft,targetCommitish,url,assets

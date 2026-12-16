@@ -6,7 +6,7 @@ Ce POC expérimente le backend SDL3 indépendamment de Steam : inventaire des ma
 
 ## Téléchargement et test
 
-Le workflow [GameInput2SDL3 standalone POC](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/workflows/main.yml) doit réussir pour chaque build Windows x86/x64 avant mise à disposition de son artefact. Sélectionner la branche `gameinput2sdl3` et le run du commit exact. Les artefacts sont distincts des releases stables et des anciennes versions XInput ; vérifier leur SHA256. Décompresser dans un dossier de diagnostic : garder `SDL3.dll` à côté de `gameinput2sdl3_poc.exe`. Ne pas remplacer `gameinput.dll` d'un jeu.
+Télécharger le POC depuis la [prérelease SDL3 POC 0.1.0](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/sdl3-poc-0.1.0). Le workflow [GameInput2SDL3 standalone POC](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/workflows/main.yml) publie une prérelease versionnée seulement après réussite des builds et tests x86/x64, sans remplacer Latest. Les artefacts restent disponibles dans le run du commit exact. Chaque archive possède une somme SHA256 ; une version déjà publiée n'est pas écrasée. Décompresser dans un dossier de diagnostic : garder `SDL3.dll` à côté de `gameinput2sdl3_poc.exe`. Ne pas remplacer `gameinput.dll` d'un jeu.
 
 Sous Windows (PowerShell) :
 
