@@ -1,4 +1,14 @@
-# 1.3.0 — stable release validation
+# Release validation / Validation des versions
+
+## 1.5.0-RC1 — candidate status (16 December 2026)
+
+- [x] [CI 49789024298](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49789024298) passed x86/x64 build, independent v0/v1 SDK and COM checks, 40 journal/callback cycles per architecture, historical regression tests and PE/import audits.
+- [x] [v1.5.0-rc1](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.5.0-rc1) published from exact revision 6d94bf96389f2abaf70e95a548af5b7c8b416ac1 with six assets and ten verified binary checksums.
+- [x] Post-RC quality fix on dev-1.5.0, [CI 49795703860](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49795703860) passed x86/x64, zero MSVC warnings; not part of RC1.
+- [ ] Physical acceptance of the frozen candidate ([checklist FR](docs/RC1_TEST_CHECKLIST_FR.md)); gameplay, reconnect, controller replacement, rumble, multiple controllers where applicable.
+- [ ] Stable promotion only after maintainer decision. Full API conformance, other game/platform acceptance and formal 1.4 validation are not established.
+
+## Historical 1.3.0 — stable release validation
 
 - [x] Base RC1 published with x86/x64 CI, ABI and import gates (b29b6db, run 49303988963).
 - [x] Separate release/1.2.0 maintenance and open 1.3.0-dev metadata and CI publication.

@@ -2,6 +2,8 @@
 
 ## 1.5.0-dev
 
+- Documentation: separate stable 1.3.0, frozen 1.5.0-RC1 and development downloads; align bilingual installation and diagnostic guides, developer reference, compatibility status and release notes. No runtime or candidate changes.
+
 - Quality: keep the logger sink's intentionally unused metadata parameter unnamed and mark the header-local timestamp streaming overload inline (C4100/C4505); compile the existing rotating-log regression test with /W4 /WX on both architectures. No input or logging behavior changes.
 
 - dev.4: implement observed previous-reading traversal in multi/v1, immutable v1 single-device journal, explicit failures when no sample exists, typed gamepad reading callbacks (v0 multi threshold zero / v1 both modes); one bounded callback registry, retained queued snapshots, cancellation and optional existing-worker polling. Preserve v0 default mutable semantics, stable releases and physical test scope.

@@ -2,6 +2,8 @@
 
 [English version](LINUX_INSTALLATION.md) · [Version stable](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.3.0) · [Compatibilité](COMPATIBILITY.md)
 
+> Ce tutoriel utilise intentionnellement les archives et commandes de la **1.3.0 stable**. Pour la recette de la 1.5, télécharger la [RC1](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.5.0-rc1) et suivre le [protocole RC1](RC1_TEST_CHECKLIST_FR.md) ; ne pas utiliser les URLs 1.3.0 ci-dessous pour prétendre tester la 1.5. La validation matérielle publiée concerne la 1.3.0.
+
 ## 1. Périmètre et état des essais
 
 GameInput2XInput est une DLL Windows partielle qui traduit les appels GameInput pris en charge en XInput. Elle se charge dans le processus du jeu Windows exécuté par Wine/Proton. Ce n'est ni un pilote Linux ni une implémentation complète de GameInput. Aucun paquet système, droit root, changement de noyau ou modification de Proton n'est nécessaire pour installer la DLL elle-même. Le jeu doit utiliser une ABI GameInput compatible et le runner doit exposer un contrôleur XInput fonctionnel.

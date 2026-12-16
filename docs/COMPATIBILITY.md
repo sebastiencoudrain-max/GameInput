@@ -11,9 +11,14 @@
 | Steam Input 53ab093 | [CI x86/x64 success](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49281629388): mocked four-channel routing and missing-module fallback, build, smoke tests and audit | Actual Steam Input, physical trigger effects, backend changes |
 | HID 36aede7 | [CI x86/x64 success](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49281564151): standalone probe builds and runs | Physical HID accessibility, report writes and trigger rumble |
 | 1.3.0 (RC1 runtime baseline) | [CI x86/x64 and publication](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49333019646); maintainer RENNSPORT test below: detection, reconnect and controller replacement | Simultaneous multiplayer, physical rumble/latency, other games; exact hardware-test build and runner not recorded |
+| 1.5.0-RC1 (6d94bf9) | [Exact candidate CI x86/x64 and publication](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49789024298): independent SDK v0/v1, COM, observed journal/callbacks, non-regression and checksum gates | Physical acceptance, all game/runner/controller compatibility, simultaneous multiplayer, complete v1 conformance |
 | SDL3 | Reserved XInput-based research branch | SDL3 backend, multigamepad, all physical behavior |
 
 CI evidence belongs to the exact listed commits; documentation commits do not change runtime code. No guarantee for newer GameInput ABI versions, every game, anti-cheat or every Wine runner. Test offline or in permitted environments; do not use DLL replacement to bypass integrity/anti-cheat controls.
+
+## 1.5.0-RC1 — physical acceptance pending / Recette physique à effectuer
+
+[RC1](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.5.0-rc1) is a prerelease, not a stable recommendation. Automated tests passed on x86/x64; no physical results for RC1 are recorded yet. Use [the frozen checklist](https://github.com/sebastiencoudrain-max/gameinput2xinput/blob/v1.5.0-rc1/docs/RC1_TEST_CHECKLIST_FR.md) and the report template below. Do not extrapolate 1.3.0's acceptance to 1.5.0.
 
 ## Controlled compatibility register / Registre des essais contrôlés
 
@@ -74,7 +79,7 @@ The following titles are prospective test targets, not a list of supported games
 
 | Game / Jeu | Reported issue or reason to test | Reference / Source | Status in this fork / Statut |
 |---|---|---|---|
-| DreamWorks Shrek 2 Remastered | GameInput v1 initialization/interface compatibility; an independent v1 shim is reported. Check required ABI before trying our DLL; v1 support is not established. | [Proton #10366](https://github.com/ValveSoftware/Proton/issues/10366), [independent shim](https://gist.github.com/Spalaxer/34ad80f535fceb99e963311b646b9242) | Not tested / À tester — ABI research |
+| DreamWorks Shrek 2 Remastered | GameInput v1 initialization/interface compatibility; an independent v1 shim is reported. Check required ABI before trying our DLL; 1.5 has partial v1 support; actual compatibility with this game is not established. | [Proton #10366](https://github.com/ValveSoftware/Proton/issues/10366), [independent shim](https://gist.github.com/Spalaxer/34ad80f535fceb99e963311b646b9242) | Not tested / À tester — ABI research |
 | Kingdom Come: Deliverance II | Xbox/gamepad detection and GameInput compatibility. Upstream adapter support is reported, not validation of this fork. | [Proton #8727](https://github.com/ValveSoftware/Proton/issues/8727), [upstream](https://github.com/andrew-ld/gameinput2xinput) | Not tested / À tester — high priority |
 | Gears of War: E-Day | GameInput/GDK controller support; GE-Proton release notes describe relevant Wine fixes. Reproduce against the exact runner before assessing our adapter. | [GE-Proton releases](https://github.com/GloriousEggroll/proton-ge-custom/releases) | Not tested / À tester — ABI/runner comparison |
 | Baldur's Gate 3 | Exploratory candidate from the community-testing shortlist; a GameInput dependency or relevant unresolved issue has not been independently confirmed. Verify the input API first. | No verified GameInput-specific report / Source à confirmer | Not tested / À investiguer |
@@ -110,6 +115,8 @@ Controller model, USB/Bluetooth, number connected:
 Steam Input enabled in client/game:
 GAMEINPUT2XINPUT_STEAM_RUMBLE (if applicable):
 GAMEINPUT2XINPUT_LOG:
+GAMEINPUT2XINPUT_MULTIPAD / HOTPLUG and adjacent INI settings:
+DLL SHA256 and SOURCE.txt (candidate commit):
 Existing DLL overrides (sanitize paths):
 Baseline DLL version and result:
 Expected / attendu:

@@ -2,6 +2,8 @@
 
 [Guide français](INSTALLATION_LINUX_FR.md) · [Stable release](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.3.0) · [Compatibility register](COMPATIBILITY.md)
 
+> This tutorial intentionally uses **stable 1.3.0** packages and commands. To test 1.5, download [RC1](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.5.0-rc1) and follow the [RC1 acceptance checklist (FR)](RC1_TEST_CHECKLIST_FR.md); do not use the 1.3.0 download URLs below as a 1.5 test. Published physical acceptance is for 1.3.0.
+
 ## Scope and evidence
 
 GameInput2XInput is a partial Windows GameInput-to-XInput library loaded by a Windows game running in Wine/Proton. It is not a Linux driver or a complete GameInput implementation. The game must use a supported GameInput ABI and XInput must work in the same runner. The DLL itself needs no Linux system package, root access, kernel change or global Wine/Proton modification.

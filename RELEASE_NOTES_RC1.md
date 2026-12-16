@@ -1,27 +1,18 @@
-# GameInput2XInput 1.3.0-RC1
+# GameInput2XInput 1.5.0-RC1
 
-Release candidate, not stable. The corrected development baseline 03a036af1de8 passed both Windows builds, all tests and publication (CI 49330618127); the matching maintenance runtime 99cc74d3fe97 passed both builds (49330628473). The named candidate must pass its own final CI. Stable v1.1.0 remains unchanged.
+**Published candidate; not stable.** Exact release: [v1.5.0-rc1](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.5.0-rc1), commit 6d94bf96389f2abaf70e95a548af5b7c8b416ac1. [CI 49789024298](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49789024298) passed x86 and x64 and published the six release assets. All ten internal binary checksums were verified. Physical acceptance is pending; [1.3.0](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.3.0) is still Latest stable.
 
-## Changes since 1.2.0-RC1
+## Changes since 1.3.0
 
-- Confirmed logical-slot hotplug/reconnect transitions, bounded device subscription registry, stop/unregister and call-driven notifications in multi mode.
-- Optional autonomous monitoring, lazy worker, configurable interval, idle parking and explicit module pin until process exit.
-- Per-game DLL-local INI, environment precedence, logging levels and rotation, independent logs. Isolated concurrent log records.
-- Seven-module native Test Center with Xbox Series-inspired controller visualization, hotplug history, graphical INI editor and resolved settings preview, API percentile charts, severity-filtered logs, PE/architecture/export/import/version/SHA-256 diagnostics and exportable report.
-- Resizable scrollable main workspace, dark palette, optional Rich Edit log colors with plain fallback.
-- Fix reported Windows 11 flicker and click-related crash: reusable GDI back buffer, guarded layout, reduced stack use and isolated window command handling. Extended native click/focus smoke tests; maintainer reported the corrected development build apparently resolves the issue.
-- Expanded lifecycle, snapshot, concurrent logger, actual per-game DLL load/unload, GDI resource and ABI/import tests. See docs/AUDIT_1.3.0.md.
+- Separate official archived SDK v0 and v1 interfaces with shared COM identity and ownership.
+- Immutable observed current/next/previous reading journal in v1, single- and multi-device modes; v0 multi has previous reads and threshold-zero callbacks. Historical default v0 path preserved.
+- Typed reading callbacks, bounded queues, cancellation and reentrant/concurrent regression checks; optional existing autonomous monitor.
+- Independent SDK clients on x86 and x64, import/ABI checks, historical stress and diagnostics.
 
-## Installation and testing
+## Testing
 
-Select the actual game EXE architecture (x86 or x64), verify SHA256.txt in the full extracted package and preserve the original DLL. Copy gameinput.dll beside the executable that loads it. Optionally copy SHA256.txt and create gameinput2xinput.ini next to this DLL. Each game has its own DLL/INI/logs; no global installation or registry changes.
+Choose the game executable architecture, verify SHA-256, save the original DLL and config, copy gameinput.dll beside the actual executable and preserve runner/overrides. Start with legacy/default single-controller mode. Follow the [frozen French checklist](https://github.com/sebastiencoudrain-max/gameinput2xinput/blob/v1.5.0-rc1/docs/RC1_TEST_CHECKLIST_FR.md). Do not use a newer development ZIP in a purported test of RC1.
 
-Default remains one legacy virtual controller, logging enabled, autonomous mode off. To test multiple controllers, enable MultiPad in the local INI; autonomous hotplug requires both MultiPad and Hotplug.Enabled. Restart the game after changes. Under Wine/Proton merge gameinput=n,b into existing overrides without removing others. See the French and English user guides. Test Center can inspect the DLL and edit configuration without loading it.
+See [v0/v1 limitations](docs/GAMEINPUT_V1.md): partial compatibility, bounded observed history, no raw/force-feedback implementation or independent trigger motors, and no claim of native continuous sampling. Simultaneous physical multiplayer, new games and runners remain unverified. Only promote stable after maintainer acceptance.
 
-## Package and validation policy
-
-The named tag v1.3.0-rc1 is created only after both candidate architecture jobs pass and checksums are verified. Full x86/x64 packages, tools-only x86/x64 packages, exact source archive and archive checksum manifest are published as a pre-release, never Latest. No existing release or tag is overwritten. No stable merge. Subsequent named candidates require a version bump and manual dispatch, not ordinary maintenance pushes.
-
-## Remaining limitations
-
-Partial legacy GameInput ABI; incomplete COM lifetime and API coverage; async enumeration approximated synchronously; bounded history and callback queues; XInput indices are logical slots, not physical identity. Autonomous mode intentionally pins the DLL until process exit. Client context/code must survive successful unregister. Console/file log writes are synchronous. API benchmarks do not measure physical input-to-display latency. The GUI uses a scrollable canvas, not full responsive or per-monitor DPI support. Physical Windows/Batocera/Proton acceptance and long-running process memory measurements remain pending. A candidate is not a stable recommendation; controlled physical tests are deferred to the maintainer's separate acceptance phase.
+Historical [1.3.0-RC1 release notes](https://github.com/sebastiencoudrain-max/gameinput2xinput/blob/v1.3.0-rc1/RELEASE_NOTES_RC1.md) remain available via the original tag. Development quality changes after RC1 are documented in [CHANGELOG.md](CHANGELOG.md), not represented as part of the frozen candidate.

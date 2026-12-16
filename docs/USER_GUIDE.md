@@ -1,20 +1,24 @@
 # User guide — GameInput2XInput
 
-**Current stable: 1.3.0.** For installation, use the [seven-target Linux guide](LINUX_INSTALLATION.md). Historical version-specific sections below do not supersede the [RENNSPORT acceptance report](COMPATIBILITY.md).
+**Stable: [1.3.0](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.3.0)** for ordinary use within the documented scope. **[1.5.0-RC1](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.5.0-rc1)** is a release candidate: automated CI passed, physical acceptance is pending. Development and experimental builds do not replace stable or the RC being tested.
 
-## Pick the correct variant
+## Pick the correct release
 
-Use the [branch overview](../README.md) and its artifact links. Upstream 1.0.4 (original branch) is the historical XInput reference. The historical 1.1.0 stable release exposes one virtual gamepad with classic two-motor rumble and static MSVC Release runtime. Steam Input is an optional experimental four-channel adapter. HID is a standalone metadata probe, not a driver. The SDL3 branch is reserved for research: no SDL3 backend exists yet.
+| Purpose | Release |
+|---|---|
+| Ordinary use | [1.3.0 stable](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.3.0) |
+| Controlled 1.5 acceptance | [1.5.0-RC1](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.5.0-rc1) and [frozen FR checklist](https://github.com/sebastiencoudrain-max/gameinput2xinput/blob/v1.5.0-rc1/docs/RC1_TEST_CHECKLIST_FR.md) |
+| Development, research or historical rollback | [Development and branches](DEVELOPMENT.md) |
 
-The upstream 1.0.3 DLL was reported working in RENNSPORT on Batocera 44; upstream also lists Stalker 2 and Kingdom Come: Deliverance II. Do not treat those reports as validation of 1.1.0 or any experimental branch. Controlled tests will be documented individually; 1.3.0 is now stable on master; release/1.3.0 is its maintenance branch. See [COMPATIBILITY.md](COMPATIBILITY.md).
+The upstream 1.0.4, 1.1.0 and 1.2.0-RC1 are historical references. Steam Input, HID and SDL3 are independent research branches, not recommended game installations. Do not mix DLLs. See [compatibility evidence](COMPATIBILITY.md) and the [detailed stable Linux guide](LINUX_INSTALLATION.md).
 
 ## Download, verify and install
 
-Open a successful Actions run for the desired branch and download its artifact: gameinput-x86/x64 (master CI; prefer the stable Release archives), experimental-steaminput-x86/x64 (Steam Input), research-hid-probe-x86/x64 (HID). Sign in if needed; expired artifacts may need rebuilding. Match the architecture of the actual game executable, not Windows itself. On Linux, `file game.exe` reports PE32 (x86) or PE32+ x86-64 (x64). Windows developers can use `dumpbin /headers game.exe`.
+Use the chosen release's runtime x86/x64 ZIP, or matching tools-only ZIP for diagnostics. Match the actual game EXE, not the host OS: on Linux `file game.exe` reports PE32 (x86) or PE32+ x86-64 (x64). Windows developers can use `dumpbin /headers game.exe`. Verify the archive-level SHA-256 manifest before extraction; temporary Actions artifacts are not equivalent to a published release.
 
 Extract the archive. For packages with a checksum, run `sha256sum -c SHA256.txt` in the extracted folder on Linux, or compare `Get-FileHash .\gameinput.dll -Algorithm SHA256` with SHA256.txt in PowerShell. SOURCE.txt identifies the source commit. Preserve original notices, import reports and archive.
 
-Close the game. Back up any existing gameinput.dll under a unique name. Copy the replacement next to the actual executable that loads it; Our official ZIP already includes gameinput.dll; no renaming is required. Do not install into system32/syswow64 or replace drivers. On Windows, local DLL loading depends on the game's loader; Wine overrides do not apply. This is a partial older GameInput ABI implementation, not a complete Microsoft runtime.
+Close the game. Back up any existing gameinput.dll under a unique name. Copy the replacement next to the actual executable that loads it; our official ZIP already includes gameinput.dll; no renaming is required. Do not install into system32/syswow64 or replace drivers. On Windows, local DLL loading depends on the game's loader; Wine overrides do not apply. This is a partial GameInput implementation (v0 in the stable baseline, v0/v1 coverage in 1.5), not a complete Microsoft runtime.
 
 ## Wine and Proton
 
@@ -54,7 +58,7 @@ For Batocera add the variable to the existing ENV line. Default off. Steam Input
 
 Test the same scene with the option off/on, Steam Input enabled where applicable, one controller, and the game's vibration enabled. Check both motors, both triggers, stop requests and reconnect. If vibration persists, exit and turn off the controller if necessary; revert to the reference DLL.
 
-## HID and SDL3
+## Experimental research: HID and SDL3
 
 Run hid_probe.exe as a standalone diagnostic, not as a DLL replacement. On Windows use `.\hid_probe.exe | Tee-Object hid-probe-local.txt`; ordinary Wine example: `wine hid_probe.exe > hid-probe-local.txt 2>&1`. Use a matching test runner/prefix on Batocera. Compare USB and Bluetooth individually; Linux lsusb and /sys/class/hidraw inventory can supplement the report. The probe opens interfaces for metadata only. Output-report length does not establish trigger support. See [HID research](https://github.com/sebastiencoudrain-max/gameinput2xinput/blob/gameinput2hid/HID_RESEARCH.md).
 
@@ -67,39 +71,24 @@ SDL3 is planning only. Do not install SDL3.dll or treat the current branch binar
 | Loader error | Actual executable path, architecture, imports and overrides |
 | Game crashes | Restore baseline; check graphical overrides and GameInput ABI |
 | No controller input | Confirm XInput works in same runner/prefix, test one controller, check native load |
-| Wrong controller | Classic mode: first available XInput slot; dev multi-device mode: check enumeration indices and XInput slots |
+| Wrong controller | Classic mode: first available XInput slot; opt-in multi-device mode: check enumeration indices and XInput slots |
 | No rumble | Game setting, controller capabilities and runner support |
 | No trigger rumble | Steam adapter conditions, fallback may be active |
 | HID probe empty | XInput may not expose an accessible HID interface |
-| No log | Working directory and logging environment variable |
+| No log | DLL directory and logging environment variable (working directory on historical builds) |
 
 Close the game; remove only the installed test DLL and restore the saved original if present. Restore launch options. Never delete game saves or reset the prefix just to roll back this library. Report the exact commit and observations using [COMPATIBILITY.md](COMPATIBILITY.md).
 
-## Build locally
+## Diagnostic and development
 
-Visual Studio 2022 Desktop development with C++, v143 and Windows SDK. Clone the repository, switch to the chosen branch, open gameinput2xinput.sln and choose Release x64 or x86. From a developer prompt:
+Use the [graphical Test Center](GAMEINPUT_TEST_CENTER.md) for controller visualization, topology, rumble and logs, or [gameinput_test.exe](GAMEINPUT_TEST.md) for scripted tests and CSV. Select matching release tools and use a test runner/prefix. The stable DLL supports opt-in multi-device mode; simultaneous physical multiplayer is unverified. For 1.5, follow the [RC1 checklist](RC1_TEST_CHECKLIST_FR.md). Tool timing does not measure physical input-to-display latency.
 
-```bat
-git clone https://github.com/sebastiencoudrain-max/gameinput2xinput.git
-cd gameinput2xinput
-git switch master
-msbuild gameinput2xinput.vcxproj /m /p:Configuration=Release /p:Platform=x64
-```
+See the [development reference](DEVELOPMENT.md) for the Visual Studio build, the pinned 1.5 SDK, branches and tests.
 
-Use Platform=Win32 for x86. Check MSBuild output for the intermediate developer artifact gameinput2xinput.dll. Packaging copies that binary to gameinput.dll, the filename already present in official runtime ZIPs. Recent 1.1.0 Release uses /MT; original and the SDL3 starting branch retain older settings. Do not distribute Debug builds. On branches with audit-dependencies.ps1, run it with DllPath and ReportDirectory from a prompt with dumpbin. The HID probe is a separate executable. CI verifies builds, mathematical/ABI tests and imports where configured, not actual game compatibility.
+## Optional autonomous discovery (1.3.0 and 1.5)
 
-## Standalone controller diagnostic (1.2.0-dev)
+Set `GAMEINPUT2XINPUT_MULTIPAD=1` and `GAMEINPUT2XINPUT_HOTPLUG=1` before the first GameInputCreate. The monitor starts only with a supported subscription (device, and reading in applicable 1.5 modes), attempts scans about every 100 ms (not a hard bound), and parks when no active subscriptions remain. **This optional mode pins the DLL until process exit; it cannot be unloaded/replaced mid-process.** Default call-driven mode is unchanged. Callbacks may run on the monitor thread; unregister successfully before freeing context. Restart to change mode. Physical and Wine validation remain pending.
 
-See [GAMEINPUT_TEST.md](GAMEINPUT_TEST.md) for gameinput_test.exe, which can test the project DLLs including stable 1.1.0. It lists devices, watches inputs and requests bounded rumble pulses. The 1.2.0 dev prototype exposes up to four connected slots when GAMEINPUT2XINPUT_MULTIPAD=1 is set before launch. The one-device mode remains default. Physical validation is pending.
+## Local configuration (1.3.0 and 1.5)
 
-## 1.2.0-RC1 candidate
-
-RC1 is a prerelease, not the stable release. Legacy mode remains default. Set `GAMEINPUT2XINPUT_MULTIPAD=1` before launching a game to test multiple controllers. The graphical Test Center compares direct XInput and a selected project DLL. Physical Windows and Batocera/Wine validation remains pending. See [GAMEINPUT_TEST_CENTER.md](GAMEINPUT_TEST_CENTER.md) and [INPUT_LATENCY.md](INPUT_LATENCY.md).
-
-## Experimental autonomous discovery (1.3.0-dev)
-
-Set `GAMEINPUT2XINPUT_MULTIPAD=1` and `GAMEINPUT2XINPUT_HOTPLUG=1` before the first GameInputCreate. The monitor starts only with a device subscription, attempts scans about every 100 ms (not a hard bound), and parks when no active subscriptions remain. **This optional mode pins the DLL until process exit; it cannot be unloaded/replaced mid-process.** Default call-driven mode is unchanged. Callbacks may run on the monitor thread; unregister successfully before freeing context. Restart to change mode. Physical and Wine validation remain pending.
-
-## Local configuration (1.3.0)
-
-Create gameinput2xinput.ini beside each game's DLL (see the French guide for a complete example), or use the Test Center Configuration page without loading the DLL. Default MultiPad and Hotplug.Enabled are false; logging is enabled with Info level, 5 MiB limit and three archives. Environment variables take precedence; restart after changes. Autonomous hotplug requires both MultiPad and Hotplug.Enabled and pins the module until process exit. Logs are local to the game. See COMPATIBILITY.md for the documented Batocera 44 RENNSPORT acceptance; other systems and modes remain untested.
+Create gameinput2xinput.ini beside each game's DLL (see the French guide for a complete example), or use the Test Center Configuration page without loading the DLL. Default MultiPad and Hotplug.Enabled are false; logging is enabled with Info level, 5 MiB limit and three archives. Environment variables take precedence; restart after changes. Autonomous hotplug requires both MultiPad and Hotplug.Enabled and pins the module until process exit. Logs are local to the game. See COMPATIBILITY.md for the documented Batocera 44 RENNSPORT acceptance; other systems and modes and 1.5 physical acceptance remain untested.
