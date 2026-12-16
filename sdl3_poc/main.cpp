@@ -10,6 +10,7 @@
 #endif
 #include <SDL3/SDL_main.h>
 #include "diagnostic_sdl.hpp"
+#include "sdl_port.hpp"
 #include <charconv>
 #include <iomanip>
 #include <functional>
@@ -289,6 +290,62 @@ int selftest() {
     require(backend.ledger().latest(b.id)->state.buttons==B,"second instance retained");
     require(coverage.observe(*backend.ledger().latest(a.id))&&coverage.records().size()==3&&
             coverage.records().at(epoch).id==oldId,"diagnostic keeps separate reconnect generations");
+    // Exercise the new portable boundary using real SDL fixtures. The existing
+    // diagnostic paths are unchanged and the same backend is not polled in
+    // parallel by another consumer.
+    SdlPort port(backend);
+    InputSession session(port);
+    const auto polled=session.poll();
+    require(polled.access==Access::ok,"contract initial poll");
+    const auto conn=Connection{a.id,backend.ledger().epoch(a.id)};
+    const auto lease=session.lease(conn);
+    const auto retained=session.read(lease);
+    require(retained.access==Access::ok&&retained.snapshot&&retained.snapshot->state.buttons==0,
+            "contract reading by scoped lease");
+    const auto c=std::find_if(polled.batch.controllers.begin(),polled.batch.controllers.end(),
+            [conn](const ControllerValue& v){return v.connection==conn;});
+    require(c!=polled.batch.controllers.end()&&c->vendor==0x1234&&c->product==0x5678&&
+            c->mainRumble&&c->triggerRumble,"contract value-only device metadata");
+    require(SDL_SetJoystickVirtualButton(a.joy,SDL_GAMEPAD_BUTTON_SOUTH,true),"contract press south");
+    bool changed=false;
+    for(int i=0;i<100&&!changed;++i) {
+        session.poll();const auto next=session.read(lease);
+        changed=next.snapshot&&next.snapshot->state.buttons==A;SDL_Delay(10);
+    }
+    require(changed&&retained.snapshot->state.buttons==0,"contract immutable snapshot");
+    const auto bMainAtContract=b.mainCalls,bTriggerAtContract=b.triggerCalls;
+    const auto reply=session.output(lease,motors(.1f,.2f,.3f,.4f),500);
+    require(reply.access==Access::ok&&reply.result.main==Output::ok&&reply.result.trigger==Output::ok&&
+            a.low==6554&&a.high==13107&&a.left==19661&&a.right==26214&&
+            b.mainCalls==bMainAtContract&&b.triggerCalls==bTriggerAtContract,"contract explicit output routing");
+    const auto stopped=session.output(lease,{},0);
+    require(stopped.access==Access::ok&&a.low==0&&a.high==0&&a.left==0&&a.right==0,"contract explicit stop");
+    a.detach();
+    bool departed=false;
+    for(int i=0;i<100&&!departed;++i) {
+        auto batch=session.poll();
+        departed=std::find(batch.batch.departures.begin(),batch.batch.departures.end(),conn)!=batch.batch.departures.end();
+        SDL_Delay(10);
+    }
+    require(departed&&session.read(lease).access==Access::stale&&
+            session.output(lease,motors(.2f,0,0,0),100).access==Access::stale,"contract old generation rejected");
+    a.attach();
+    bool arrived=false;
+    const auto newId=a.id;
+    Connection newConn{};
+    for(int i=0;i<100&&!arrived;++i) {
+        auto batch=session.poll();
+        for(const auto& token:batch.batch.arrivals)if(token.id==newId){newConn=token;arrived=true;}
+        SDL_Delay(10);
+    }
+    require(arrived&&newConn.epoch!=conn.epoch&&session.read(session.lease(newConn)).snapshot.has_value(),
+            "contract fresh attachment");
+    auto newReply=session.output(session.lease(newConn),motors(.1f,0,.2f,0),500);
+    require(newReply.result.main==Output::ok&&newReply.result.trigger==Output::ok,"contract output before close");
+    require(session.close()==Access::ok&&a.low==0&&a.high==0&&a.left==0&&a.right==0&&
+            session.poll().access==Access::closed&&b.mainCalls==bMainAtContract&&b.triggerCalls==bTriggerAtContract,
+            "contract close stops owned outputs and rejects later calls");
+    std::cout<<"SDL backend contract PASS: scoped leases, immutable values, routing, reconnect, close\n";
     std::cout<<"SDL diagnostic integration PASS: mapped/unmapped inventory, coverage, distinct generations\n";
     std::cout<<"SDL virtual integration PASS: mapping, two identical models, isolation, snapshots, four channels, stop, detach/reconnect\n";
     return 0;
@@ -354,7 +411,7 @@ int main(int argc,char** argv) {
     SDL_SetMainReady();
     if(!SDL_Init(SDL_INIT_GAMEPAD)){std::cerr<<"SDL_Init failed: "<<safeText(SDL_GetError())<<"\n";return 1;}
     struct Guard{~Guard(){SDL_Quit();}} guard;
-    std::cout<<"GameInput2SDL3 POC 0.2.0 / SDL version "<<SDL_GetVersion()<<"\n";
+    std::cout<<"GameInput2SDL3 POC 0.3.0 / SDL version "<<SDL_GetVersion()<<"\n";
     try {
         if(mode=="--selftest")return selftest();
         if(mode=="--diagnose")return diagnose(seconds);

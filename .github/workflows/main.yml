@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  POC_VERSION: '0.2.0'
+  POC_VERSION: '0.3.0'
 jobs:
   build:
     if: github.ref == 'refs/heads/gameinput2sdl3' || github.base_ref == 'gameinput2sdl3'
@@ -61,6 +61,10 @@ jobs:
           if errorlevel 1 exit /b 1
           core_tests.exe
           if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT sdl3_poc\contract_tests.cpp /Fe:contract_tests.exe
+          if errorlevel 1 exit /b 1
+          contract_tests.exe
+          if errorlevel 1 exit /b 1
           cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT sdl3_poc\abi_value_tests.cpp /Fe:abi_value_tests.exe
           if errorlevel 1 exit /b 1
           abi_value_tests.exe
@@ -86,6 +90,7 @@ jobs:
             & .\gameinput2sdl3_poc.exe --selftest 2>&1 | Tee-Object -FilePath SELFTEST.txt
             if ($LASTEXITCODE -ne 0) { throw "SDL virtual integration failed: $LASTEXITCODE" }
             if (!(Select-String -Quiet -SimpleMatch "SDL diagnostic integration PASS" SELFTEST.txt)) { throw "Diagnostic fixture did not pass" }
+            if (!(Select-String -Quiet -SimpleMatch "SDL backend contract PASS" SELFTEST.txt)) { throw "Backend contract fixture did not pass" }
             & .\gameinput2sdl3_poc.exe --diagnose 1 2>&1 | Tee-Object -FilePath DIAGNOSTIC_SMOKE.txt
             if ($LASTEXITCODE -ne 0) { throw "Diagnostic smoke failed: $LASTEXITCODE" }
             if (!(Select-String -Quiet -Pattern "SUMMARY .*status=(observed|no-mapped-gamepad)$" DIAGNOSTIC_SMOKE.txt)) { throw "Diagnostic summary missing or incomplete" }
@@ -100,7 +105,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           Copy-Item -LiteralPath $env:SDL_LICENSE -Destination package/SDL3-LICENSE.txt
-          Copy-Item README.md,SDL3_ROADMAP.md,POC_RECETTE.md,LICENSE -Destination package
+          Copy-Item README.md,SDL3_ROADMAP.md,POC_RECETTE.md,SDL3_BACKEND_CONTRACT.md,LICENSE -Destination package
           @("version=$env:POC_VERSION", "commit=$env:GITHUB_SHA", "architecture=${{ matrix.arch }}", "SDL=$env:SDL_VERSION", "SDL_SDK_SHA256=$env:SDL_SDK_SHA256") | Set-Content package/BUILD_INFO.txt
           Get-ChildItem package -File | Sort-Object Name | ForEach-Object {
             "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(),$_.Name
@@ -144,7 +149,7 @@ jobs:
           out = Path("release_assets")
           out.mkdir()
           required = {"gameinput2sdl3_poc.exe", "SDL3.dll", "SDL3-LICENSE.txt",
-                      "LICENSE", "BUILD_INFO.txt", "SELFTEST.txt", "DIAGNOSTIC_SMOKE.txt", "POC_RECETTE.md", "SHA256SUMS.txt"}
+                      "LICENSE", "BUILD_INFO.txt", "SELFTEST.txt", "DIAGNOSTIC_SMOKE.txt", "POC_RECETTE.md", "SDL3_BACKEND_CONTRACT.md", "SHA256SUMS.txt"}
           for arch in ("x86", "x64"):
               p = Path("staging") / arch
               assert all(f.is_file() and not f.is_symlink() for f in p.iterdir()), "unexpected artifact layout"
@@ -154,6 +159,7 @@ jobs:
               assert info["version"] == version and info["commit"] == sha and info["architecture"] == arch, info
               assert "SDL virtual integration PASS" in (p/"SELFTEST.txt").read_text(encoding="utf-8-sig")
               assert "SDL diagnostic integration PASS" in (p/"SELFTEST.txt").read_text(encoding="utf-8-sig")
+              assert "SDL backend contract PASS" in (p/"SELFTEST.txt").read_text(encoding="utf-8-sig")
               smoke = (p/"DIAGNOSTIC_SMOKE.txt").read_text(encoding="utf-8-sig")
               assert f"GameInput2SDL3 POC {version}" in smoke and "SUMMARY scans=" in smoke
               entries = {}
@@ -198,6 +204,9 @@ jobs:
           SDL connection IDs, GameInput value mapping, reconnect and optional four-channel vibration.
           New --diagnose mode: mapped/unmapped joystick inventory, runtime hints, per-generation
           button/axis coverage and topology summary. Includes POC_RECETTE.md.
+          New injectable backend contract, scoped connection leases, immutable values,
+          explicit owner-thread/close rules and mock/real virtual integration tests.
+          No COM interface, no game DLL and no game-process lifecycle claim.
 
           Both Windows x86 and x64 builds, core tests, historical GameInput value layout
           checks, and SDL virtual two-gamepad self-tests must pass before publication.

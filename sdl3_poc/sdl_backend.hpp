@@ -1,5 +1,5 @@
 #pragma once
-#include "core.hpp"
+#include "backend_contract.hpp"
 #include <SDL3/SDL.h>
 #include <array>
 #include <chrono>
@@ -75,8 +75,6 @@ struct JoystickLock {
     JoystickLock(const JoystickLock&)=delete;
     JoystickLock& operator=(const JoystickLock&)=delete;
 };
-enum class Output { skipped,unsupported,ok,error };
-struct RumbleResult { Output main=Output::skipped,trigger=Output::skipped; };
 struct Device {
     Pad pad;
     Meta info;
@@ -94,9 +92,12 @@ class Backend {
     Ledger ledger_;
     bool complete_=false;
     std::string lastError_;
-    void stop(Device& d) noexcept {
-        if(d.mainActive) {SDL_RumbleGamepad(d.pad.get(),0,0,0);d.mainActive=false;}
-        if(d.triggerActive) {SDL_RumbleGamepadTriggers(d.pad.get(),0,0,0);d.triggerActive=false;}
+    bool stop(Device& d) noexcept {
+        if(d.mainActive&&SDL_RumbleGamepad(d.pad.get(),0,0,0))d.mainActive=false;
+        if(d.triggerActive&&SDL_RumbleGamepadTriggers(d.pad.get(),0,0,0))d.triggerActive=false;
+        // A failed stop remains active so destruction can retry; all pulses
+        // remain bounded independently of a later stop.
+        return !d.mainActive&&!d.triggerActive;
     }
 public:
     Backend()=default;
@@ -104,6 +105,12 @@ public:
     Backend& operator=(const Backend&)=delete;
     ~Backend(){
         for(auto& p:devices_)stop(p.second);
+    }
+    bool stopOutputs() noexcept {
+        JoystickLock lock;
+        bool ok=true;
+        for(auto& p:devices_)if(!stop(p.second))ok=false;
+        return ok;
     }
     const auto& devices()const noexcept{return devices_;}
     const Ledger& ledger()const noexcept{return ledger_;}

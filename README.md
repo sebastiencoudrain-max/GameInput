@@ -1,4 +1,4 @@
-# GameInput2SDL3 — POC 0.2.0 (expérimental)
+# GameInput2SDL3 — POC 0.3.0 (expérimental)
 
 **Exécutable de diagnostic autonome, pas une DLL de remplacement GameInput.** La branche conserve les anciens fichiers XInput comme référence historique mais le workflow SDL3 compile exclusivement `sdl3_poc/`. Ne pas installer l'ancien projet Visual Studio dans un jeu en pensant utiliser SDL3.
 
@@ -6,7 +6,7 @@ Ce POC expérimente le backend SDL3 indépendamment de Steam : inventaire des ma
 
 ## Téléchargement et test
 
-Télécharger le POC depuis la [prérelease SDL3 POC 0.2.0](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/sdl3-poc-0.2.0). Le workflow [GameInput2SDL3 standalone POC](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/workflows/main.yml) publie une prérelease versionnée seulement après réussite des builds et tests x86/x64, sans remplacer Latest. Les artefacts restent disponibles dans le run du commit exact. Chaque archive possède une somme SHA256 ; une version déjà publiée n'est pas écrasée. Décompresser dans un dossier de diagnostic : garder `SDL3.dll` à côté de `gameinput2sdl3_poc.exe`. Ne pas remplacer `gameinput.dll` d'un jeu.
+Télécharger le POC depuis la [prérelease SDL3 POC 0.3.0](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/sdl3-poc-0.3.0). Le workflow [GameInput2SDL3 standalone POC](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/workflows/main.yml) publie une prérelease versionnée seulement après réussite des builds et tests x86/x64, sans remplacer Latest. Les artefacts restent disponibles dans le run du commit exact. Chaque archive possède une somme SHA256 ; une version déjà publiée n'est pas écrasée. Décompresser dans un dossier de diagnostic : garder `SDL3.dll` à côté de `gameinput2sdl3_poc.exe`. Ne pas remplacer `gameinput.dll` d'un jeu.
 
 Sous Windows (PowerShell) :
 
@@ -35,6 +35,10 @@ Batocera 44 utilise son propre lanceur Wine/Proton : ne pas présumer que les ch
 ### Nouveau mode diagnostic (0.2.0)
 
 `--diagnose 60` collecte pendant 60 secondes un rapport texte compact : plateforme/architecture, présence de l'export Wine (indice, pas certitude), réglages de hints SDL (pas le driver choisi), inventaire de joysticks mappés/non mappés et bilan par génération de connexion (boutons observés, transitions, min/max par axe, arrivées/départs). Aucun moteur activé automatiquement ; aucun chemin matériel ni numéro de série brut affiché. Rapport limité à 64 joysticks par inventaire et 128 générations ; un dépassement ou un inventaire incomplet est signalé, code 2. `status=no-mapped-gamepad` n'est pas un PASS : zéro gamepad est un constat, pas une erreur d'exécution. `--autotest` devient un alias de `--selftest` ; les sorties des tests antérieurs sont conservées.
+
+### Contrat de backend (0.3.0)
+
+`backend_contract.hpp` expose des valeurs indépendantes de SDL et des baux de connexion limités à une session. Un adaptateur réel `sdl_port.hpp` et un backend simulé vérifient les lectures immuables, le routage des quatre canaux, le refus des identités obsolètes et des appels hors thread propriétaire. Le selftest vérifie aussi la fermeture explicite et l'arrêt des sorties. Voir [contrat et limites d'intégration DLL](SDL3_BACKEND_CONTRACT.md). Aucun GameInputCreate, IUnknown, callback COM ou chargement en jeu à ce stade.
 
 ### Vibration (facultative)
 
