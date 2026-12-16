@@ -411,7 +411,7 @@ int main(int argc,char** argv) {
     SDL_SetMainReady();
     if(!SDL_Init(SDL_INIT_GAMEPAD)){std::cerr<<"SDL_Init failed: "<<safeText(SDL_GetError())<<"\n";return 1;}
     struct Guard{~Guard(){SDL_Quit();}} guard;
-    std::cout<<"GameInput2SDL3 POC 0.3.0 / SDL version "<<SDL_GetVersion()<<"\n";
+    std::cout<<"GameInput2SDL3 POC 0.4.0 / SDL version "<<SDL_GetVersion()<<"\n";
     try {
         if(mode=="--selftest")return selftest();
         if(mode=="--diagnose")return diagnose(seconds);

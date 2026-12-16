@@ -91,6 +91,7 @@ class Backend {
     std::map<std::uint32_t,Device> devices_;
     Ledger ledger_;
     bool complete_=false;
+    const bool standaloneEvents_;
     std::string lastError_;
     bool stop(Device& d) noexcept {
         if(d.mainActive&&SDL_RumbleGamepad(d.pad.get(),0,0,0))d.mainActive=false;
@@ -100,7 +101,7 @@ class Backend {
         return !d.mainActive&&!d.triggerActive;
     }
 public:
-    Backend()=default;
+    explicit Backend(bool standaloneEvents=true):standaloneEvents_(standaloneEvents){}
     Backend(const Backend&)=delete;
     Backend& operator=(const Backend&)=delete;
     ~Backend(){
@@ -116,8 +117,10 @@ public:
     const Ledger& ledger()const noexcept{return ledger_;}
     const std::string& lastError()const noexcept{return lastError_;}
     Frame scan(){
-        SDL_Event evt{};
-        for(unsigned i=0;i<256&&SDL_PollEvent(&evt);++i){} // pump on main thread
+        if(standaloneEvents_) {
+            SDL_Event evt{};
+            for(unsigned i=0;i<256&&SDL_PollEvent(&evt);++i){} // standalone owns the event queue
+        }
         SDL_UpdateGamepads();
         JoystickLock lock;
         Frame f; int count=0;

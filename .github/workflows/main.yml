@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  POC_VERSION: '0.3.0'
+  POC_VERSION: '0.4.0'
 jobs:
   build:
     if: github.ref == 'refs/heads/gameinput2sdl3' || github.base_ref == 'gameinput2sdl3'
@@ -52,6 +52,24 @@ jobs:
           "SDL_DLL=$dll" >> $env:GITHUB_ENV
           "SDL_LICENSE=$license" >> $env:GITHUB_ENV
           Write-Host "Verified SDL3 $env:SDL_VERSION SDK SHA256 $digest"
+      - name: Acquire pinned official GameInput SDK v0 and v1 (build only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'gameinput-sdk-4.1.324'
+          nuget.exe install Microsoft.GameInput -Version 4.1.324 -Source https://api.nuget.org/v3/index.json -OutputDirectory $dir -NonInteractive -DirectDownload
+          if ($LASTEXITCODE -ne 0) { throw 'SDK acquisition failed' }
+          $root = Join-Path $dir 'Microsoft.GameInput.4.1.324'
+          $v1 = @(Get-ChildItem -LiteralPath $root -Recurse -Filter GameInput.h -File | Where-Object { $_.Directory.Name -ieq 'v1' -and (Test-Path (Join-Path $_.Directory.Parent.FullName 'v0/GameInput.h')) })
+          if ($v1.Count -eq 0) { throw 'Missing archived v0/v1 SDK header pair' }
+          $roots = @($v1 | ForEach-Object { $_.Directory.Parent.FullName } | Sort-Object -Unique)
+          $include = $roots[0]
+          foreach ($version in @('v0','v1')) {
+            $hashes = @($roots | ForEach-Object { (Get-FileHash (Join-Path $_ "$version/GameInput.h") -Algorithm SHA256).Hash } | Sort-Object -Unique)
+            if ($hashes.Count -ne 1) { throw "Ambiguous $version headers" }
+            Write-Host "Microsoft.GameInput 4.1.324 $version SHA256 $($hashes[0])"
+          }
+          "GAMEINPUT_SDK_INCLUDE=$include" >> $env:GITHUB_ENV
       - name: Build and run portable core tests plus historical GameInput value layout check
         shell: cmd
         run: |
@@ -80,6 +98,19 @@ jobs:
           dumpbin /dependents package\gameinput2sdl3_poc.exe > package\DEPENDENCIES.txt
           if errorlevel 1 exit /b 1
           type package\DEPENDENCIES.txt
+      - name: Build experimental GameInput DLL and independent archived SDK probes
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /LD /I"%SDL_INCLUDE%" /I"%GAMEINPUT_SDK_INCLUDE%" sdl3_poc\dll_experimental.cpp /Fe:package\gameinput.dll /link "%SDL_LIB%" /IMPLIB:experimental_gameinput.lib
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%SDL_INCLUDE%" /I"%GAMEINPUT_SDK_INCLUDE%" sdl3_poc\dll_probe_v0.cpp sdl3_poc\dll_probe_v1.cpp /Fe:package\gameinput_dll_probe.exe /link "%SDL_LIB%"
+          if errorlevel 1 exit /b 1
+          dumpbin /exports package\gameinput.dll > package\DLL_EXPORTS.txt
+          if errorlevel 1 exit /b 1
+          dumpbin /dependents package\gameinput.dll > package\DLL_DEPENDENCIES.txt
+          if errorlevel 1 exit /b 1
       - name: Verify real SDL integration with two virtual gamepads
         shell: pwsh
         run: |
@@ -100,17 +131,27 @@ jobs:
             & .\gameinput2sdl3_poc.exe --help
             if ($LASTEXITCODE -ne 0) { throw "Help failed" }
           } finally { Pop-Location }
+      - name: Verify experimental DLL using independent official v0 and v1 SDK client
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Push-Location package
+          try {
+            & .\gameinput_dll_probe.exe 2>&1 | Tee-Object -FilePath DLL_PROBE.txt
+            if ($LASTEXITCODE -ne 0) { throw "Experimental DLL probe failed: $LASTEXITCODE" }
+            if (!(Select-String -Quiet -SimpleMatch "Official SDK v0/v1 SDL virtual DLL probe PASS" DLL_PROBE.txt)) { throw "DLL probe marker missing" }
+          } finally { Pop-Location }
       - name: Package standalone POC and checksums
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           Copy-Item -LiteralPath $env:SDL_LICENSE -Destination package/SDL3-LICENSE.txt
-          Copy-Item README.md,SDL3_ROADMAP.md,POC_RECETTE.md,SDL3_BACKEND_CONTRACT.md,LICENSE -Destination package
+          Copy-Item README.md,SDL3_ROADMAP.md,POC_RECETTE.md,SDL3_BACKEND_CONTRACT.md,DLL_EXPERIMENTAL.md,LICENSE -Destination package
           @("version=$env:POC_VERSION", "commit=$env:GITHUB_SHA", "architecture=${{ matrix.arch }}", "SDL=$env:SDL_VERSION", "SDL_SDK_SHA256=$env:SDL_SDK_SHA256") | Set-Content package/BUILD_INFO.txt
           Get-ChildItem package -File | Sort-Object Name | ForEach-Object {
             "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(),$_.Name
           } | Set-Content package/SHA256SUMS.txt
-      - name: Upload standalone POC (not a gameinput.dll)
+      - name: Upload POC and isolated DLL probe
         uses: actions/upload-artifact@v4
         with:
           name: gameinput2sdl3-poc-${{ env.POC_VERSION }}-${{ matrix.arch }}
@@ -149,7 +190,7 @@ jobs:
           out = Path("release_assets")
           out.mkdir()
           required = {"gameinput2sdl3_poc.exe", "SDL3.dll", "SDL3-LICENSE.txt",
-                      "LICENSE", "BUILD_INFO.txt", "SELFTEST.txt", "DIAGNOSTIC_SMOKE.txt", "POC_RECETTE.md", "SDL3_BACKEND_CONTRACT.md", "SHA256SUMS.txt"}
+                      "LICENSE", "BUILD_INFO.txt", "SELFTEST.txt", "DIAGNOSTIC_SMOKE.txt", "POC_RECETTE.md", "SDL3_BACKEND_CONTRACT.md", "DLL_EXPERIMENTAL.md", "gameinput.dll", "gameinput_dll_probe.exe", "DLL_PROBE.txt", "DLL_EXPORTS.txt", "DLL_DEPENDENCIES.txt", "SHA256SUMS.txt"}
           for arch in ("x86", "x64"):
               p = Path("staging") / arch
               assert all(f.is_file() and not f.is_symlink() for f in p.iterdir()), "unexpected artifact layout"
@@ -160,6 +201,7 @@ jobs:
               assert "SDL virtual integration PASS" in (p/"SELFTEST.txt").read_text(encoding="utf-8-sig")
               assert "SDL diagnostic integration PASS" in (p/"SELFTEST.txt").read_text(encoding="utf-8-sig")
               assert "SDL backend contract PASS" in (p/"SELFTEST.txt").read_text(encoding="utf-8-sig")
+              assert "Official SDK v0/v1 SDL virtual DLL probe PASS" in (p/"DLL_PROBE.txt").read_text(encoding="utf-8-sig")
               smoke = (p/"DIAGNOSTIC_SMOKE.txt").read_text(encoding="utf-8-sig")
               assert f"GameInput2SDL3 POC {version}" in smoke and "SUMMARY scans=" in smoke
               entries = {}
@@ -199,14 +241,15 @@ jobs:
           cat > notes.md <<EOF
           ## GameInput2SDL3 POC $POC_VERSION
 
-          **Experimental standalone diagnostic, not a gameinput.dll replacement.**
+          **Experimental diagnostic and opt-in v0/v1 gameinput.dll for isolated probes only.**
           SDL3 3.4.22, independent of Steamworks. Enumerate and observe mapped gamepads,
           SDL connection IDs, GameInput value mapping, reconnect and optional four-channel vibration.
           New --diagnose mode: mapped/unmapped joystick inventory, runtime hints, per-generation
           button/axis coverage and topology summary. Includes POC_RECETTE.md.
           New injectable backend contract, scoped connection leases, immutable values,
           explicit owner-thread/close rules and mock/real virtual integration tests.
-          No COM interface, no game DLL and no game-process lifecycle claim.
+          Experimental v0/v1 COM views, current-reading and optional rumble; no callback/history implementation.
+          Explicit opt-in; no claim of game compatibility or shared SDL lifecycle. See DLL_EXPERIMENTAL.md.
 
           Both Windows x86 and x64 builds, core tests, historical GameInput value layout
           checks, and SDL virtual two-gamepad self-tests must pass before publication.

@@ -1,12 +1,12 @@
-# GameInput2SDL3 — POC 0.3.0 (expérimental)
+# GameInput2SDL3 — POC 0.4.0 (expérimental)
 
-**Exécutable de diagnostic autonome, pas une DLL de remplacement GameInput.** La branche conserve les anciens fichiers XInput comme référence historique mais le workflow SDL3 compile exclusivement `sdl3_poc/`. Ne pas installer l'ancien projet Visual Studio dans un jeu en pensant utiliser SDL3.
+**Sonde autonome et première DLL expérimentale, réservée aux tests isolés.** La branche conserve les anciens fichiers XInput comme référence historique mais le workflow SDL3 compile exclusivement `sdl3_poc/`. Ne pas installer l'ancien projet Visual Studio dans un jeu en pensant utiliser SDL3.
 
-Ce POC expérimente le backend SDL3 indépendamment de Steam : inventaire des manettes SDL-mappées, VID/PID et autres informations disponibles, ID d'instance de session, transitions attach/detach, conversion positionnelle vers les boutons/axes/gâchettes GameInput v0/v1, snapshots observés séparés par appareil, et test volontaire des 4 canaux de vibration. Seul SDL décide du backend système et des mappings disponibles ; SDL3 sous Wine ne signifie pas automatiquement accès natif à hidraw. Aucun identifiant matériel persistant, aucun polling autonome dans une DLL, aucune API COM ni injection de jeu dans ce POC.
+Ce POC expérimente le backend SDL3 indépendamment de Steam : inventaire des manettes SDL-mappées, VID/PID et autres informations disponibles, ID d'instance de session, transitions attach/detach, conversion positionnelle vers les boutons/axes/gâchettes GameInput v0/v1, snapshots observés séparés par appareil, et test volontaire des 4 canaux de vibration. Seul SDL décide du backend système et des mappings disponibles ; SDL3 sous Wine ne signifie pas automatiquement accès natif à hidraw. Aucun identifiant matériel persistant, aucun polling autonome dans une DLL, aucune injection en jeu ; la DLL expérimentale couvre uniquement un sous-ensemble des API COM.
 
 ## Téléchargement et test
 
-Télécharger le POC depuis la [prérelease SDL3 POC 0.3.0](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/sdl3-poc-0.3.0). Le workflow [GameInput2SDL3 standalone POC](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/workflows/main.yml) publie une prérelease versionnée seulement après réussite des builds et tests x86/x64, sans remplacer Latest. Les artefacts restent disponibles dans le run du commit exact. Chaque archive possède une somme SHA256 ; une version déjà publiée n'est pas écrasée. Décompresser dans un dossier de diagnostic : garder `SDL3.dll` à côté de `gameinput2sdl3_poc.exe`. Ne pas remplacer `gameinput.dll` d'un jeu.
+Télécharger le POC depuis la [prérelease SDL3 POC 0.4.0](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/sdl3-poc-0.4.0). Le workflow [GameInput2SDL3 standalone POC](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/workflows/main.yml) publie une prérelease versionnée seulement après réussite des builds et tests x86/x64, sans remplacer Latest. Les artefacts restent disponibles dans le run du commit exact. Chaque archive possède une somme SHA256 ; une version déjà publiée n'est pas écrasée. Décompresser dans un dossier de diagnostic : garder `SDL3.dll` à côté de `gameinput2sdl3_poc.exe`. Ne pas remplacer `gameinput.dll` d'un jeu.
 
 Sous Windows (PowerShell) :
 
@@ -38,7 +38,11 @@ Batocera 44 utilise son propre lanceur Wine/Proton : ne pas présumer que les ch
 
 ### Contrat de backend (0.3.0)
 
-`backend_contract.hpp` expose des valeurs indépendantes de SDL et des baux de connexion limités à une session. Un adaptateur réel `sdl_port.hpp` et un backend simulé vérifient les lectures immuables, le routage des quatre canaux, le refus des identités obsolètes et des appels hors thread propriétaire. Le selftest vérifie aussi la fermeture explicite et l'arrêt des sorties. Voir [contrat et limites d'intégration DLL](SDL3_BACKEND_CONTRACT.md). Aucun GameInputCreate, IUnknown, callback COM ou chargement en jeu à ce stade.
+`backend_contract.hpp` expose des valeurs indépendantes de SDL et des baux de connexion limités à une session. Un adaptateur réel `sdl_port.hpp` et un backend simulé vérifient les lectures immuables, le routage des quatre canaux, le refus des identités obsolètes et des appels hors thread propriétaire. Le selftest vérifie aussi la fermeture explicite et l'arrêt des sorties. Voir [contrat et limites d'intégration DLL](SDL3_BACKEND_CONTRACT.md). Le POC 0.4 ajoute une DLL expérimentale avec GameInputCreate et IUnknown, mais aucun callback COM ou chargement en jeu.
+
+### Première DLL (0.4.0)
+
+Voir [DLL expérimentale et commandes de test](DLL_EXPERIMENTAL.md). L'activation est explicitement requise ; ne pas installer dans un jeu.
 
 ### Vibration (facultative)
 
