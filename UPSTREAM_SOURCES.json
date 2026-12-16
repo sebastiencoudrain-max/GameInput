@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "branch": "Gameinput",
-  "integrationState": "shared-contract-beta",
+  "integrationState": "exclusive-facade-beta",
   "sources": {
     "xinput": {
       "branch": "dev-1.5.0",
@@ -25,5 +25,5 @@
     "runtimeBase": "6d94bf96389f2abaf70e95a548af5b7c8b416ac1",
     "scope": "RENNSPORT with MultiPad=1 and Hotplug=0; stable publication gated on CI"
   },
-  "unifiedVersion": "0.1.0-beta.1"
+  "unifiedVersion": "0.1.0-beta.2"
 }

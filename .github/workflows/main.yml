@@ -54,7 +54,7 @@ jobs:
       - name: Upload beta contract verification (not a game DLL)
         uses: actions/upload-artifact@v4
         with:
-          name: gameinput-unified-0.1.0-beta.1-xinput-contract-${{ matrix.arch }}
+          name: gameinput-unified-xinput-contract-${{ matrix.arch }}
           path: |
             unified_xinput_contract.txt
             unified/VERSION

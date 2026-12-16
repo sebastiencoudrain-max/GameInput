@@ -1,6 +1,6 @@
 # Gameinput — integration branch
 
-**GameInput unified 0.1.0-beta.1:** shared value/backend contract and XInput adapter in [unified/](unified/README.md). XInput dev and SDL3 POC 0.7 still build independently; no installable unified gameinput.dll yet. Both engines have independent RENNSPORT acceptance in scoped profiles. No production release is published here. See [integration plan and source pins](INTEGRATION.md) and [SDL3 POC source](backends/sdl3/README.md).
+**GameInput unified 0.1.0-beta.2:** experimental common DLL with exclusive XInput or SDL3 selection in [unified/](unified/README.md). Independent XInput dev and SDL3 POC 0.7 builds remain unchanged. Both engines have independent RENNSPORT acceptance in scoped profiles. No production release is published here. See [integration plan and source pins](INTEGRATION.md) and [SDL3 POC source](backends/sdl3/README.md).
 
 Below is the original XInput development documentation. Its release links refer to the dedicated upstream branches, not to this integration build.
 

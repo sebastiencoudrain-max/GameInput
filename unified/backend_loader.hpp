@@ -1,0 +1,122 @@
+#pragma once
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <delayimp.h>
+#include <cstring>
+#include <string>
+#include <memory>
+#include <vector>
+#include "selection.hpp"
+#include "xinput_win32.hpp"
+
+namespace unified {
+struct Config {
+    std::wstring directory;
+    Mode mode=Mode::invalid;
+    bool share=false,logging=false;
+};
+inline std::wstring modulePath(HMODULE module) {
+    std::wstring name(32768,L'\0');
+    const auto n=GetModuleFileNameW(module,name.data(),static_cast<DWORD>(name.size()));
+    if(!n||n>=name.size())return {};
+    name.resize(n);return name;
+}
+inline Config loadConfig(const void* anchor) {
+    Config cfg;
+    HMODULE self=nullptr;
+    if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+        reinterpret_cast<LPCWSTR>(anchor),&self))return cfg;
+    const auto path=modulePath(self);
+    const auto slash=path.find_last_of(L"\\/");
+    if(slash==std::wstring::npos)return cfg;
+    cfg.directory=path.substr(0,slash+1);
+    const auto ini=cfg.directory+L"gameinput.ini";
+    wchar_t mode[64]{};
+    const auto n=GetPrivateProfileStringW(L"Backend",L"Mode",L"xinput",mode,
+        static_cast<DWORD>(sizeof(mode)/sizeof(mode[0])),ini.c_str());
+    if(n>=sizeof(mode)/sizeof(mode[0])-1)return cfg;
+    cfg.mode=parseMode(std::wstring_view(mode,n));
+    cfg.share=GetPrivateProfileIntW(L"SDL3",L"ShareSDL",0,ini.c_str())==1;
+    cfg.logging=GetPrivateProfileIntW(L"Logging",L"Enabled",1,ini.c_str())==1;
+    return cfg;
+}
+template<class T> T getProc(HMODULE module,const char* name) noexcept {
+    const auto raw=GetProcAddress(module,name);T func=nullptr;
+    static_assert(sizeof(raw)==sizeof(func));
+    std::memcpy(&func,&raw,sizeof(func));return func;
+}
+struct XInputBinding {
+    HMODULE module=nullptr;
+    GetState get=nullptr;
+    SetState set=nullptr;
+};
+#ifdef GAMEINPUT_UNIFIED_TEST_TRANSPORT
+// Compiled only into the isolated CI fixture. Never shipped in runtime package.
+inline DWORD WINAPI fixtureGet(DWORD slot,XINPUT_STATE* sample) {
+    if(slot>=2)return ERROR_DEVICE_NOT_CONNECTED;
+    *sample={};
+    sample->dwPacketNumber=1;
+    sample->Gamepad.wButtons=slot==0?XINPUT_GAMEPAD_A:XINPUT_GAMEPAD_B;
+    sample->Gamepad.sThumbLX=-32768;sample->Gamepad.sThumbLY=32767;
+    sample->Gamepad.bLeftTrigger=255;
+    return ERROR_SUCCESS;
+}
+inline DWORD WINAPI fixtureSet(DWORD slot,XINPUT_VIBRATION*) {
+    return slot<2?ERROR_SUCCESS:ERROR_DEVICE_NOT_CONNECTED;
+}
+#endif
+inline XInputBinding loadXInput() noexcept {
+#ifdef GAMEINPUT_UNIFIED_TEST_TRANSPORT
+    return {nullptr,fixtureGet,fixtureSet};
+#else
+    for(const auto* name:{L"xinput1_4.dll",L"xinput1_3.dll",L"xinput9_1_0.dll"}) {
+        const auto mod=LoadLibraryExW(name,nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
+        if(!mod)continue;
+        const auto get=getProc<GetState>(mod,"XInputGetState");
+        const auto set=getProc<SetState>(mod,"XInputSetState");
+        if(get)return {mod,get,set};
+        FreeLibrary(mod);
+    }
+    return {};
+#endif
+}
+// Only the selected SDL backend may resolve SDL imports. Retain the module
+// reference for the pinned facade's life (delay-IAT addresses remain valid).
+inline HMODULE sdlModule=nullptr;
+inline bool samePath(HMODULE module,const std::wstring& expected) {
+    const auto actual=modulePath(module);
+    return !actual.empty()&&CompareStringOrdinal(actual.c_str(),-1,expected.c_str(),-1,TRUE)==CSTR_EQUAL;
+}
+inline HRESULT resolveSdlImports() noexcept {
+    // Delay helper may raise SEH on a missing entry point. No C++ objects in
+    // this function: failure is returned instead of crossing the factory ABI.
+    __try {return __HrLoadAllImportsForDll("SDL3.dll");}
+    __except(EXCEPTION_EXECUTE_HANDLER) {return HRESULT_FROM_WIN32(ERROR_PROC_NOT_FOUND);}
+}
+inline HRESULT loadSdl(const std::wstring& directory) {
+    if(directory.empty())return E_INVALIDARG;
+    const auto full=directory+L"SDL3.dll";
+    if(sdlModule)return samePath(sdlModule,full)?resolveSdlImports():HRESULT_FROM_WIN32(ERROR_BUSY);
+    if(auto existing=GetModuleHandleW(L"SDL3.dll");existing&&!samePath(existing,full))
+        return HRESULT_FROM_WIN32(ERROR_BUSY);
+    const auto module=LoadLibraryExW(full.c_str(),nullptr,
+        LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR|LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
+    if(!module)return HRESULT_FROM_WIN32(GetLastError());
+    if(!samePath(module,full)){FreeLibrary(module);return HRESULT_FROM_WIN32(ERROR_INVALID_DLL);}
+    sdlModule=module;
+    return resolveSdlImports();
+}
+inline FARPROC WINAPI delayHook(unsigned notification,PDelayLoadInfo info) noexcept {
+    if(notification==dliNotePreLoadLibrary&&info&&info->szDll&&
+        _stricmp(info->szDll,"SDL3.dll")==0) {
+        // The facade has explicitly admitted the local module. All SDL calls
+        // are guarded by successful selection. No unqualified search intended.
+        if(!sdlModule)RaiseException(ERROR_MOD_NOT_FOUND,EXCEPTION_NONCONTINUABLE,0,nullptr);
+        FARPROC value=nullptr;static_assert(sizeof(value)==sizeof(sdlModule));
+        std::memcpy(&value,&sdlModule,sizeof(value));return value;
+    }
+    return nullptr;
+}
+}

@@ -1,0 +1,156 @@
+name: Gameinput unified beta.2 - exclusive runtime
+on:
+  push:
+    branches: [Gameinput]
+  pull_request:
+    branches: [Gameinput]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86, x64]
+    env:
+      SDL_VERSION: "3.4.22"
+      SDL_SDK_SHA256: "8e2abf2c6a0d91593b1cc9af6da5368f916da7fc8defae1bb1921247ba30954b"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python scripts/check-integration-sources.py
+      - name: Download pinned SDL3 Visual C++ release and verify integrity
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = "https://github.com/libsdl-org/SDL/releases/download/release-$env:SDL_VERSION/SDL3-devel-$env:SDL_VERSION-VC.zip"
+          $zip = Join-Path $env:RUNNER_TEMP 'sdl3-sdk.zip'
+          Invoke-WebRequest $url -OutFile $zip
+          $digest = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($digest -ne $env:SDL_SDK_SHA256) { throw "SDL3 SDK checksum mismatch: $digest" }
+          $dir = Join-Path $env:RUNNER_TEMP 'sdl3-sdk'
+          Expand-Archive -LiteralPath $zip -DestinationPath $dir -Force
+          $include = @(Get-ChildItem $dir -Recurse -Filter SDL.h -File | Where-Object { $_.Directory.Name -eq 'SDL3' })
+          $libs = @(Get-ChildItem $dir -Recurse -Filter SDL3.lib -File | Where-Object { $_.Directory.Name -eq '${{ matrix.arch }}' })
+          if ($include.Count -ne 1 -or $libs.Count -ne 1) { throw "Unexpected SDL3 SDK layout (headers=$($include.Count), libraries=$($libs.Count))" }
+          $dll = Join-Path $libs[0].Directory.FullName 'SDL3.dll'
+          if (!(Test-Path -LiteralPath $dll)) { throw 'Matching SDL3.dll missing' }
+          $license = Join-Path $include[0].Directory.Parent.Parent.FullName 'LICENSE.txt'
+          if (!(Test-Path -LiteralPath $license)) {
+            $licenses = @(Get-ChildItem $dir -Recurse -Filter LICENSE.txt -File)
+            if ($licenses.Count -ne 1) { throw 'SDL3 license missing or ambiguous' }
+            $license = $licenses[0].FullName
+          }
+          "SDL_INCLUDE=$($include[0].Directory.Parent.FullName)" >> $env:GITHUB_ENV
+          "SDL_LIB=$($libs[0].FullName)" >> $env:GITHUB_ENV
+          "SDL_DLL=$dll" >> $env:GITHUB_ENV
+          "SDL_LICENSE=$license" >> $env:GITHUB_ENV
+          Write-Host "Verified SDL3 $env:SDL_VERSION SDK SHA256 $digest"
+      - name: Acquire pinned official GameInput SDK v0 and v1 (build only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'gameinput-sdk-4.1.324'
+          nuget.exe install Microsoft.GameInput -Version 4.1.324 -Source https://api.nuget.org/v3/index.json -OutputDirectory $dir -NonInteractive -DirectDownload
+          if ($LASTEXITCODE -ne 0) { throw 'SDK acquisition failed' }
+          $root = Join-Path $dir 'Microsoft.GameInput.4.1.324'
+          $v1 = @(Get-ChildItem -LiteralPath $root -Recurse -Filter GameInput.h -File | Where-Object { $_.Directory.Name -ieq 'v1' -and (Test-Path (Join-Path $_.Directory.Parent.FullName 'v0/GameInput.h')) })
+          if ($v1.Count -eq 0) { throw 'Missing archived v0/v1 SDK header pair' }
+          $roots = @($v1 | ForEach-Object { $_.Directory.Parent.FullName } | Sort-Object -Unique)
+          $include = $roots[0]
+          foreach ($version in @('v0','v1')) {
+            $hashes = @($roots | ForEach-Object { (Get-FileHash (Join-Path $_ "$version/GameInput.h") -Algorithm SHA256).Hash } | Sort-Object -Unique)
+            if ($hashes.Count -ne 1) { throw "Ambiguous $version headers" }
+            Write-Host "Microsoft.GameInput 4.1.324 $version SHA256 $($hashes[0])"
+          }
+          "GAMEINPUT_SDK_INCLUDE=$include" >> $env:GITHUB_ENV
+      - name: Compile the unified DLL, independent SDK probes and isolated fixture DLL
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          mkdir package
+          mkdir fixtures
+          rc /nologo /fo package\version.res unified\version.rc
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /LD /I"%SDL_INCLUDE%" /I"%GAMEINPUT_SDK_INCLUDE%" unified\gameinput_unified.cpp package\version.res /Fe:package\gameinput.dll /link "%SDL_LIB%" delayimp.lib /DELAYLOAD:SDL3.dll /IMPLIB:unified_runtime.lib
+          if errorlevel 1 exit /b 1
+          del package\version.res
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /LD /DGAMEINPUT_UNIFIED_TEST_TRANSPORT /I"%SDL_INCLUDE%" /I"%GAMEINPUT_SDK_INCLUDE%" unified\gameinput_unified.cpp /Fe:fixtures\gameinput.dll /link "%SDL_LIB%" delayimp.lib /DELAYLOAD:SDL3.dll /IMPLIB:unified_fixture.lib
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%GAMEINPUT_SDK_INCLUDE%" unified\tests\facade_probe_v0.cpp unified\tests\facade_probe_v1.cpp /Fe:facade_probe.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%SDL_INCLUDE%" /I"%GAMEINPUT_SDK_INCLUDE%" unified\tests\sdl_facade_probe.cpp backends\sdl3\sdl3_poc\dll_probe_v1.cpp /Fe:sdl_facade_probe.exe /link "%SDL_LIB%"
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT unified\tests\selection_tests.cpp /Fe:selection_tests.exe
+          if errorlevel 1 exit /b 1
+          selection_tests.exe
+          if errorlevel 1 exit /b 1
+          dumpbin /exports package\gameinput.dll > package\EXPORTS.txt
+          if errorlevel 1 exit /b 1
+          dumpbin /dependents package\gameinput.dll > package\DEPENDENCIES.txt
+          if errorlevel 1 exit /b 1
+      - name: Prove XInput-only mode does not load or require SDL3 and verify native SDK surfaces
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $log = Join-Path $PWD 'package/EXCLUSIVE_TESTS.txt'
+          $probe = Join-Path $PWD 'facade_probe.exe'
+          foreach ($case in @('default','xinput','missing','invalid','synthetic')) {
+            $dir = Join-Path $PWD "isolated-$case"
+            New-Item -ItemType Directory -Path $dir | Out-Null
+            $source = if ($case -eq 'synthetic') { 'fixtures/gameinput.dll' } else { 'package/gameinput.dll' }
+            Copy-Item $source "$dir/gameinput.dll"
+            if ($case -ne 'default') {
+              $mode = switch ($case) {
+                'missing' { 'SDL3' }
+                'invalid' { 'hybrid' }
+                default { 'XInput' }
+              }
+              @('[Backend]',"Mode=$mode",'[Logging]','Enabled=0') | Set-Content -Encoding ascii "$dir/gameinput.ini"
+            }
+            if (Test-Path "$dir/SDL3.dll") { throw 'SDL DLL unexpectedly present' }
+            & $probe "$dir/gameinput.dll" $case 2>&1 | Tee-Object -FilePath $log -Append
+            if ($LASTEXITCODE -ne 0) { throw "Exclusive test $case failed: $LASTEXITCODE" }
+          }
+      - name: Prove SDL3 exclusive mode through same public GameInput v0/v1 factory
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $PWD 'isolated-sdl3'
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          Copy-Item package/gameinput.dll,sdl_facade_probe.exe $dir
+          Copy-Item -LiteralPath $env:SDL_DLL -Destination "$dir/SDL3.dll"
+          @('[Backend]','Mode=SDL3','[SDL3]','ShareSDL=0','[Logging]','Enabled=1') | Set-Content -Encoding ascii "$dir/gameinput.ini"
+          $log = Join-Path $PWD 'package/SDL3_VIRTUAL_TEST.txt'
+          Push-Location $dir
+          try {
+            & .\sdl_facade_probe.exe 2>&1 | Tee-Object -FilePath $log
+            if ($LASTEXITCODE -ne 0) { throw "SDL shutdown probe failed: $LASTEXITCODE" }
+            & .\sdl_facade_probe.exe --game-test 2>&1 | Tee-Object -FilePath $log -Append
+            if ($LASTEXITCODE -ne 0) { throw "SDL game probe failed: $LASTEXITCODE" }
+          } finally { Pop-Location }
+      - name: Package verified unified runtime only
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $info = (Get-Item package/gameinput.dll).VersionInfo
+          if ($info.FileVersion -ne '0.1.0-beta.2' -or !$info.IsPreRelease) { throw 'Wrong beta metadata' }
+          Copy-Item unified/gameinput.ini,unified/README.md,unified/VERSION,LICENSE,THIRD_PARTY_NOTICES.md package
+          Copy-Item -LiteralPath $env:SDL_DLL -Destination package/SDL3.dll
+          Copy-Item -LiteralPath $env:SDL_LICENSE -Destination package/SDL3-LICENSE.txt
+          @("Source: $env:GITHUB_SHA","Version: 0.1.0-beta.2","Architecture: ${{ matrix.arch }}","Default backend: XInput; SDL3.dll is optional in XInput mode") | Set-Content -Encoding ascii package/BUILD_INFO.txt
+          Push-Location package
+          try {
+            Get-ChildItem -File | Sort-Object Name | ForEach-Object {
+              "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)"
+            } | Set-Content -Encoding ascii SHA256SUMS.txt
+          } finally { Pop-Location }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: gameinput-unified-0.1.0-beta.2-${{ matrix.arch }}
+          path: package/
+          if-no-files-found: error

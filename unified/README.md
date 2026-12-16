@@ -1,31 +1,33 @@
-# GameInput unified — 0.1.0-beta.1
+# GameInput unified — 0.1.0-beta.2
 
-First integration beta milestone: **shared backend value contract**, not an installable unified gameinput.dll. Use the existing XInput stable 1.5.0 or SDL3 POC 0.7.0 for games; the two upstream runtime builds are intentionally unchanged.
+**Experimental installable beta, not a stable replacement.** One `gameinput.dll` with common GameInput v0/v1 COM facade and exactly one selected backend per process. Existing XInput 1.5.0 and SDL3 POC 0.7 remain separate unchanged reference implementations.
 
-## Boundary
-- `backend.hpp` exposes the exact pinned portable SDL3 contract under the neutral namespace alias `gameinput_backend`. No SDL SDK or Windows dependencies at this boundary. There is one definition, not an independently maintained copy.
-- `xinput_backend.hpp` implements this contract with injectable XInput transport. Four logical slots (IDs 1–4), connection epochs, state-change snapshots, explicit incomplete inventory, immutable reads, scoped leases and separate output outcomes.
-- `xinput_win32.hpp` adapts actual native XInput function signatures through caller-provided function pointers. No static XInput or SDL imports; the eventual facade will control DLL loading and lifetime. Tests use synthetic functions, not physical hardware.
-- The existing `gi_sdl::SdlPort` implements the very same interface. A cross-backend test compares actual SDL virtual inputs with injected XInput inputs through `InputSession`.
-- XInput axes use the legacy normalization (no SDL Y inversion); triggers retain native 8-bit scaling. Native mapping parity is checked against the existing conversion function for all 65,536 button masks.
-- VID/PID/revision are unknown for XInput, not fabricated. Slot and epoch are logical identities, not physical proof. Inventory errors preserve last confirmed snapshots with partial status. A confirmed disconnect invalidates its lease.
-- The new XInput adapter supports two motor requests only and returns unsupported for trigger channels; old DLL's four-to-two mixing stays untouched. Shared facade compatibility policy is a later milestone. XInput has no hardware timeout in its API: pulse expiry is serviced by regular owner polling, and explicit close stops owned outputs. No autonomous scheduler is implemented here. If a stop fails, it is reported and the owning transport must retry before teardown. Never install this test adapter as a game runtime.
+## Installation & configuration
 
-## Tests
+Choose the archive for the game's executable architecture (x64 or x86). Back up the existing game-local DLL and INI. Copy `gameinput.dll` and `gameinput.ini` beside the actual game EXE; retain the usual Wine/Proton `gameinput=n,b` override where needed. Never install to System32. Default XInput:
 
-Portable Linux:
-```sh
-g++ -std=c++17 -Wall -Wextra -Werror -pedantic -pthread unified/tests/xinput_backend_tests.cpp -o unified-tests
-./unified-tests
+```ini
+[Backend]
+Mode=XInput
+
+[SDL3]
+ShareSDL=0
+
+[Logging]
+Enabled=1
 ```
-Windows CI: same portable tests and injected Win32 adapter/mapping parity on x86/x64. SDL3 CI: shared boundary virtual-gamepad test and existing upstream SDL3 regression tests. No physical input or output tests in this milestone.
 
-## Next beta milestones
+For SDL3 choose `Mode=SDL3` and copy the matching **SDL3.dll** (pinned 3.4.22) beside gameinput.dll. XInput mode does not load or require SDL3.dll. SDL3 requests without the matching local library, or invalid `Auto`/`Hybrid` values fail explicitly. No silent fallback or hot switching. INI is relative to the DLL, not current working directory. Successful mode selection is fixed until process exit. The optional ShareSDL=1 is only for a compatible already initialized same-module SDL owner; it is experimental. The optional 256 KiB log is gameinput-unified-PID.log; restore previous DLL/INI on failure.
 
-1. Shared contract and XInput adapter (beta.1).
-2. Shared COM facade v0/v1, preserve legacy behavior, exclusive INI selection, optional SDL3 load. Require XInput-only mode to succeed without SDL3.dll.
-3. Auto-selection with explicit fallback policy, diagnostics and no hot switch by default.
-4. Hybrid ownership only after identity/correlation validation; one input/output owner for each logical device.
-5. Cross-backend stress, actual games and distribution tests before stable.
+## Architecture and limitations
 
-Continue independent specialized development; do not merge the beta branch into stable.
+- Facade derived from the exact pinned SDL3 POC 0.7 history/callback v0/v1 facade, kept separately here for review; the SDL3 subtree is unchanged. The shared portable interface from beta.1 drives either the real SDL3 port or XInput adapter with one worker and immutable readings/epochs. No claim of full GameInput API coverage.
+- XInput dynamically resolves XInputGetState/SetState from Windows system directory (1.4, 1.3, 9.1.0). SDL calls use MSVC delay imports, resolved explicitly only after admission of the exact game-local SDL3.dll; mismatching already-loaded SDL module refused. No SDL code on the XInput execution path. SDL SDK and import library are only build dependencies until SDL mode is selected.
+- Four logical XInput slots, no false vendor/product IDs or physical identity claims; current beta COM behavior is inherited from SDL3, not identical to stable XInput 1.5 (e.g. configuration/profile, identity and polling/journal semantics). XInput output preserves legacy four-to-two motor mixing at facade; SDL uses four separate channels where available. Owner polls every 8 ms; pulses bounded 250 ms, expire on owner polls. No guarantee of sustained vibration or stop after process kill; explicit stop/owner shutdown. Sticky mode and pinned DLL until process exit; diagnostic exports GameInputUnifiedPump and GameInputUnifiedShutdown, not required by the game. Existing SDL lifecycle limitations apply.
+- No hybrid/automatic fallback, guide button, directinput, unsupported SDK methods or physical correlation introduced in this beta. No service-specific workaround or dependency.
+
+## CI / verification
+
+Windows x86/x64 builds with official archived SDK clients, priority tests for default/explicit XInput with no SDL3.dll, invalid INI and missing SDL failure, injected two-slot fixture (separate non-shipping DLL), SDL3 actual virtual gamepad autonomous SDK regression (both v0 and v1). The previously synchronized dedicated pipelines still build and test independently. CI artifacts contain only the production-beta runtime, sidecar, optional SDL dependency and reports/checksums; no fixture DLL or test injection. Real game/Proton/hardware tests are separate from CI; prior specialized validations do not transfer automatically to this unified DLL.
+
+Next: validate beta.2 separately in RENNSPORT with both modes, compare differences against 1.5.0 and POC 0.7. Then beta.3 explicit automatic selection; later hybrid only after identity and routing proof.
