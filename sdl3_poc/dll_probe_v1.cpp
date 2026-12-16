@@ -68,3 +68,49 @@ bool ProbeV1(IUnknown* legacy,IUnknown* expectedDevice,bool pressed,SDL_Joystick
     std::puts("Official SDK v1 virtual reading/identity PASS");
     return true;
 }
+
+// Separate v1 view checks on the autonomous owner mode. Shared variables
+// are atomic; no reliance on a pump call to trigger a reading callback.
+#include <atomic>
+#include <thread>
+namespace {
+struct AutonomousV1 {
+    IGameInput* input{};
+    IGameInputDevice* expected{};
+    DWORD client=GetCurrentThreadId();
+    std::atomic<unsigned> calls{0};
+    std::atomic<bool> valid{true};
+    static void CALLBACK read(GameInputCallbackToken token,void* ctx,IGameInputReading* r){
+        auto& self=*static_cast<AutonomousV1*>(ctx);
+        if(GetCurrentThreadId()==self.client)self.valid=false;
+        IGameInputDevice* d=nullptr;r->GetDevice(&d);
+        if(d!=self.expected)self.valid=false;
+        IGameInputReading* current=nullptr;
+        if(self.input->GetCurrentReading(GameInputKindGamepad,d,&current)!=S_OK||current!=r)self.valid=false;
+        if(current)current->Release();if(d)d->Release();
+        self.input->StopCallback(token);++self.calls;
+    }
+};
+}
+bool ProbeV1Autonomous(IUnknown* legacy,IUnknown* expected,SDL_Joystick* joy){
+    IGameInput* input=nullptr;CHECK(legacy->QueryInterface(__uuidof(IGameInput),reinterpret_cast<void**>(&input))==S_OK&&input);
+    IGameInputDevice* device=nullptr;CHECK(expected->QueryInterface(__uuidof(IGameInputDevice),reinterpret_cast<void**>(&device))==S_OK&&device);
+    AutonomousV1 observation{};observation.input=input;observation.expected=device;
+    GameInputCallbackToken token=0;
+    CHECK(input->RegisterReadingCallback(device,GameInputKindGamepad,&observation,AutonomousV1::read,&token)==S_OK&&token);
+    CHECK(SDL_SetJoystickVirtualButton(joy,SDL_GAMEPAD_BUTTON_EAST,true));
+    for(unsigned i=0;i<500&&observation.calls==0;++i)SDL_Delay(2);
+    CHECK(observation.calls==1&&observation.valid);
+    CHECK(input->UnregisterCallback(token));
+    CHECK(SDL_SetJoystickVirtualButton(joy,SDL_GAMEPAD_BUTTON_EAST,false));
+    SDL_Delay(40);CHECK(observation.calls==1);
+    HRESULT result=E_FAIL;
+    std::thread client([&]{
+        IGameInputReading* r=nullptr;result=input->GetCurrentReading(GameInputKindGamepad,device,&r);
+        if(r)r->Release();
+    });
+    client.join();CHECK(result==S_OK);
+    device->Release();input->Release();
+    std::puts("Official SDK v1 autonomous callback/reentrant read PASS");
+    return true;
+}

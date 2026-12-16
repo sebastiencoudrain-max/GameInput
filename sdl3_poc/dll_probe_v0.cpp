@@ -64,6 +64,8 @@ struct Observations {
 int main(int argc,char** argv) {
     const bool hardware=argc==2&&std::strcmp(argv[1],"--hardware")==0;
     CHECK(argc==1||hardware);
+    CHECK(SetEnvironmentVariableW(L"GAMEINPUT2SDL3_AUTONOMOUS",L"0"));
+    CHECK(SetEnvironmentVariableW(L"GAMEINPUT2SDL3_SHARE_SDL",L"0"));
     // Explicit local DLL only, no system GameInput.
     HMODULE dll=LoadLibraryW(L".\\gameinput.dll");CHECK(dll);
     auto factory=proc<Factory>(dll,"GameInputCreate");auto shutdown=proc<Shutdown>(dll,"GameInputSDL3Shutdown");auto pump=proc<Shutdown>(dll,"GameInputSDL3Pump");

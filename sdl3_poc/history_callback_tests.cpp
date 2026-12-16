@@ -60,6 +60,13 @@ int main(){
     second.reset();CHECK(callbacks.deliver(7)&&delivered==2);
     CHECK(callbacks.add(first,[](std::uint64_t,int){}));
     callbacks.clear();CHECK(callbacks.deliver(7)&&delivered==2);
+    auto third=std::make_shared<int>(0);
+    CHECK(callbacks.add(first,[&](std::uint64_t,int){callbacks.removeScope(first);++delivered;}));
+    CHECK(callbacks.add(first,[&](std::uint64_t,int){CHECK(false);}));
+    CHECK(callbacks.add(third,[&](std::uint64_t,int){++delivered;}));
+    CHECK(callbacks.deliver(0)&&delivered==4);
+    CHECK(callbacks.deliver(0)&&delivered==5);
+    callbacks.removeScope(third);CHECK(callbacks.deliver(0)&&delivered==5);
     // Retained values remain valid after eviction, clear, and owner release.
     History<std::shared_ptr<const int>,2> owned;
     auto retained=std::make_shared<const int>(42);

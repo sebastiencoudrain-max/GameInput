@@ -83,4 +83,20 @@ WINEPREFIX="$HOME/.local/share/gameinput2sdl3-poc-prefix" PROTONPATH="/chemin/re
 WINEPREFIX="$HOME/.local/share/gameinput2sdl3-poc-prefix" PROTONPATH="/chemin/reel/vers/GE-Proton" umu-run "$PWD/gameinput_dll_probe.exe" --hardware
 ```
 
-Déconnecter les autres manettes pour le probe virtuel (sinon il refuse le fixture ambigu). Le premier mode valide le journal, les callbacks et la déconnexion virtuels, pas un jeu réel. Le mode hardware n'envoie aucune vibration ni ne valide une manipulation physique. Garder les sorties et BUILD_INFO.txt ; en cas d'échec, noter l'étape et le HRESULT. Ne pas installer cette DLL dans RENNSPORT : aucun pompage autonome, thread COM non propriétaire et coexistence SDL non validés.
+Déconnecter les autres manettes pour le probe virtuel (sinon il refuse le fixture ambigu). Le premier mode valide le journal, les callbacks et la déconnexion virtuels, pas un jeu réel. Le mode hardware n'envoie aucune vibration ni ne valide une manipulation physique. Garder les sorties et BUILD_INFO.txt ; en cas d'échec, noter l'étape et le HRESULT. La DLL 0.5 demeure un banc de laboratoire, ne pas installer dans RENNSPORT.
+
+## POC 0.6.0 : modes autonomes en banc isolé
+
+```powershell
+.\gameinput_autonomous_probe.exe
+.\gameinput_autonomous_probe.exe --shared
+```
+
+Sous Proton, ouvrir un préfixe de laboratoire indépendant avec le même runner que le jeu, depuis le répertoire du package :
+
+```sh
+WINEPREFIX="$HOME/.local/share/gameinput2sdl3-poc-prefix" PROTONPATH="/chemin/reel/vers/GE-Proton" umu-run "$PWD/gameinput_autonomous_probe.exe"
+WINEPREFIX="$HOME/.local/share/gameinput2sdl3-poc-prefix" PROTONPATH="/chemin/reel/vers/GE-Proton" umu-run "$PWD/gameinput_autonomous_probe.exe" --shared
+```
+
+Le probe crée ses propres joysticks virtuels et sélectionne leur ID exact. Déconnecter les autres manettes ; ne pas exécuter dans le processus du jeu. Relever les marqueurs `SDL autonomous SDK v0/v1 PASS`, `Official SDK v1 autonomous callback/reentrant read PASS` et, en partagé, `SDL shared-owner lifecycle PASS`. Conserver les rapports, HRESULT et BUILD_INFO.txt. Un PASS virtuel n'est pas une validation physique ni un PASS RENNSPORT.

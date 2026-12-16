@@ -72,6 +72,14 @@ public:
         auto entry=it->second;Guard guard(busy_);
         return call(token,entry,event);
     }
+    void removeScope(const Scope& scope) noexcept {
+        for(auto it=entries_.begin();it!=entries_.end();){
+            if(it->second->scope.lock()!=scope){++it;continue;}
+            it->second->active=false;
+            if(it->first==current_){++it;continue;}
+            it=entries_.erase(it);
+        }
+    }
     void clear() noexcept {if(!busy_)entries_.clear();}
 };
 }

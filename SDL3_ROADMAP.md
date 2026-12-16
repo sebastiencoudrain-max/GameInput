@@ -9,7 +9,8 @@ La branche `gameinput2sdl3` part d'une ancienne base XInput (historique conserv�
 | POC 0.3 | Contrat de backend injectable ; adapter les vues GameInput v0/v1 et lifetime de 1.5 sans supposer la stabilité des IDs physiques ; gestion des threads, SDL_Init/SDL_Quit sur thread approprié et coexistence éventuelle avec SDL du jeu | Contrat portable 0.3.0, adaptateur SDL réel, tests du cycle de session et du routage ; plan de projection v0/v1 et de coexistence, ABI COM/SDK indépendant à faire. Voir [contrat](SDL3_BACKEND_CONTRACT.md). |
 | POC 0.4 | Premier gameinput.dll expérimental, ABI SDK indépendante x86/x64, erreurs et fallback explicites ; aucun partage de profils ambigu | Première DLL de laboratoire v0/v1, lecture courante et rumble, vérification clients SDK indépendants ; callbacks/historique, coexistence, recette Proton et jeu encore à faire. Voir [limites](DLL_EXPERIMENTAL.md). |
 | POC 0.5 | Journal borné et callbacks SDK v0/v1, test de stress virtuel, pompage explicite et gates avant essai jeu | Implémentation de laboratoire ; recette réelle non exécutée. Voir [DLL](DLL_EXPERIMENTAL.md). |
-| POC 0.6 (proposé) | Recette autonome et DLL sous Proton, stratégie de pompage/threads et coexistence SDL, puis essai RENNSPORT/Batocera, multi, hotplug et moteurs si supportés | À faire ; ne pas installer la DLL de laboratoire dans un jeu avant validation des gates. |
+| POC 0.6 | Worker optionnel, accès COM sérialisés, shutdown et partage explicite de la même SDL3.dll | Implémentation de laboratoire, tests indépendants exclusif/partagé et concurrence ; recette Proton/jeu non effectuée. |
+| POC 0.7 (proposé) | Recette autonome et DLL isolée sous Proton puis gates RENNSPORT/Batocera (cycle de vie réel, verrous, multi, hotplug et moteurs si supportés) | À faire ; ne pas installer la DLL de laboratoire dans un jeu avant validation des gates. |
 
 ### Leçons réutilisées
 
