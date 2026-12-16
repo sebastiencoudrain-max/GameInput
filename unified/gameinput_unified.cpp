@@ -26,6 +26,7 @@
 #include "../backends/sdl3/sdl3_poc/owner_loop.hpp"
 #include "trace.hpp"
 #include "backend_loader.hpp"
+#include "hybrid_backend.hpp"
 #include <SDL3/SDL_main.h>
 #include <atomic>
 #include <cstring>
@@ -252,12 +253,17 @@ struct Runtime {
     const unified::Mode mode;
     std::mutex stateLock;
     std::atomic<uint64_t> lastFrame{0},readCount{0},readErrors{0};
-    uint64_t lastReport=0;
+    std::atomic<uint64_t> noReading{0},oldReference{0},missingDevice{0},staleFrame{0},otherErrors{0};
+    uint64_t lastReport=0,hybridRevision=0;
+    const unified::Mode hybridPrimary;
     struct PendingMotor {Lease lease;Motors value;uint32_t duration;uint64_t issued;};
     std::map<uint64_t,PendingMotor> pendingMotors;
     // Never destroyed from loader lock. The module is pinned; owner explicitly closes.
     std::unique_ptr<Backend> backend;
     std::unique_ptr<unified::Win32XInputTransport> xtransport;
+    std::unique_ptr<SdlPort> sdlPort;
+    std::unique_ptr<unified::XInputBackend> xPort;
+    unified::HybridBackend* hybridPort=nullptr;
     std::unique_ptr<InputBackend> port;
     std::unique_ptr<InputSession> session;
     std::map<uint64_t,std::shared_ptr<Device>> devices;
@@ -267,15 +273,21 @@ struct Runtime {
     std::map<uint64_t,std::vector<Event>> deferredEnumeration;
     std::atomic<bool> closed{false};
     bool refreshing=false;
-    explicit Runtime(Worker* w,unified::Mode selected,unified::XInputBinding binding)
-        :worker(w),gameMode(true),mode(selected) {
-        if(mode==unified::Mode::sdl3){
+    explicit Runtime(Worker* w,unified::Mode selected,unified::XInputBinding binding,const unified::HybridConfig& hybrid)
+        :worker(w),gameMode(true),mode(selected),hybridPrimary(hybrid.primary) {
+        if(mode==unified::Mode::sdl3||mode==unified::Mode::hybrid){
             backend=std::make_unique<Backend>(false);
-            port=std::make_unique<SdlPort>(*backend);
-        }else{
-            xtransport=std::make_unique<unified::Win32XInputTransport>(binding.get,binding.set);
-            port=std::make_unique<unified::XInputBackend>(*xtransport);
+            sdlPort=std::make_unique<SdlPort>(*backend);
         }
+        if(mode==unified::Mode::xinput||mode==unified::Mode::hybrid){
+            xtransport=std::make_unique<unified::Win32XInputTransport>(binding.get,binding.set);
+            xPort=std::make_unique<unified::XInputBackend>(*xtransport);
+        }
+        if(mode==unified::Mode::hybrid){
+            auto combined=std::make_unique<unified::HybridBackend>(*xPort,*sdlPort,hybrid);
+            hybridPort=combined.get();port=std::move(combined);
+        }else if(mode==unified::Mode::sdl3)port=std::move(sdlPort);
+        else port=std::move(xPort);
         session=std::make_unique<InputSession>(*port);
     }
     bool owns()const noexcept{return worker?worker->owns():std::this_thread::get_id()==owner;}
@@ -295,9 +307,16 @@ struct Runtime {
         std::lock_guard<std::mutex> guard(stateLock);
         if(closed)return GAMEINPUT_E_DEVICE_DISCONNECTED;
         const auto stamp=lastFrame.load();
-        if(!stamp||micros()-stamp>500000u){++readErrors;return E_FAIL;}
+        if(!stamp||micros()-stamp>500000u){++readErrors;++staleFrame;return E_FAIL;}
         const auto result=std::forward<F>(f)();
-        if(SUCCEEDED(result))++readCount;else ++readErrors;
+        if(SUCCEEDED(result))++readCount;
+        else {
+            ++readErrors;
+            if(result==GAMEINPUT_E_READING_NOT_FOUND)++noReading;
+            else if(result==GAMEINPUT_E_REFERENCE_READING_TOO_OLD)++oldReference;
+            else if(result==GAMEINPUT_E_DEVICE_NOT_FOUND||result==GAMEINPUT_E_DEVICE_DISCONNECTED)++missingDevice;
+            else ++otherErrors;
+        }
         return result;
     }
     uint64_t epochFor(IGameInputDevice* device,bool includeHistory=false) const noexcept {
@@ -323,6 +342,21 @@ struct Runtime {
         for(const auto& item:pending)for(const auto& event:item.second)
             if(!callbacks.enumerate(item.first,event))callbackOk=false;
         auto frame=session->poll();
+        if(hybridPort&&hybridRevision!=hybridPort->status().revision){
+            const auto& status=hybridPort->status();hybridRevision=status.revision;
+            trace("hybrid primary=%s primary_count=%u secondary_count=%u visible=%u complete=%u,%u partition=%s stop_pending=%u",
+                unified::modeName(hybridPrimary),static_cast<unsigned>(status.primaryCount),static_cast<unsigned>(status.secondaryCount),
+                static_cast<unsigned>(status.visible),static_cast<unsigned>(status.primaryComplete),static_cast<unsigned>(status.secondaryComplete),
+                unified::partitionName(status.partition),static_cast<unsigned>(status.stopPending));
+            for(const auto& item:hybridPort->candidates())
+                trace("hybrid candidate provider=%s native_id=%u epoch=%llu VID=%04x PID=%04x",unified::modeName(item.key.provider),
+                    static_cast<unsigned>(item.key.connection.id),static_cast<unsigned long long>(item.key.connection.epoch),
+                    static_cast<unsigned>(item.value.vendor),static_cast<unsigned>(item.value.product));
+            for(const auto& item:hybridPort->routes())
+                trace("hybrid route owner=%s native_id=%u logical_id=%u epoch=%llu",unified::modeName(item.source.provider),
+                    static_cast<unsigned>(item.source.connection.id),static_cast<unsigned>(item.logical.connection.id),
+                    static_cast<unsigned long long>(item.logical.connection.epoch));
+        }
         if(frame.access!=Access::ok){lastFrame=0;return E_FAIL;}
         std::vector<Event> events;
         {std::lock_guard<std::mutex> guardState(stateLock);
@@ -374,7 +408,12 @@ struct Runtime {
             }
             if(micros()-lastReport>=5000000u){
                 lastReport=micros();
-                trace("heartbeat devices=%u history=%u reads=%llu errors=%llu",static_cast<unsigned>(devices.size()),static_cast<unsigned>(history.entries().size()),static_cast<unsigned long long>(readCount.load()),static_cast<unsigned long long>(readErrors.load()));
+                trace("heartbeat devices=%u history=%u reads=%llu errors=%llu no_reading=%llu old_reference=%llu missing_device=%llu stale_frame=%llu other=%llu",
+                    static_cast<unsigned>(devices.size()),static_cast<unsigned>(history.entries().size()),
+                    static_cast<unsigned long long>(readCount.load()),static_cast<unsigned long long>(readErrors.load()),
+                    static_cast<unsigned long long>(noReading.load()),static_cast<unsigned long long>(oldReference.load()),
+                    static_cast<unsigned long long>(missingDevice.load()),static_cast<unsigned long long>(staleFrame.load()),
+                    static_cast<unsigned long long>(otherErrors.load()));
             }
         }
         for(const auto& event:events)if(!callbacks.deliver(event))callbackOk=false;
@@ -505,7 +544,7 @@ struct Runtime {
         for(auto& d:devices)d.second->disconnect();
         latest.clear();history.clear();devices.clear();pendingMotors.clear();}
         if(result!=Access::ok&&port)port->stopOutputs(); // best-effort retry on owner
-        session.reset();port.reset();backend.reset();xtransport.reset();
+        session.reset();port.reset();hybridPort=nullptr;xPort.reset();sdlPort.reset();backend.reset();xtransport.reset();
         if(gameMode)trace("explicit shutdown completed");
         return result==Access::ok?S_OK:E_FAIL;
     }
@@ -515,7 +554,7 @@ template<class F> HRESULT guarded(F&& f) noexcept {
 }
 void Device::SetRumbleState(const GameInputRumbleParams* p) noexcept {
     auto value=p?motors(p->lowFrequency,p->highFrequency,p->leftTrigger,p->rightTrigger):Motors{};
-    if(p&&runtime_.mode==unified::Mode::xinput){
+    if(p&&(runtime_.mode==unified::Mode::xinput||(runtime_.mode==unified::Mode::hybrid&&unified::hybridXInput(lease_.connection.id)))){
         const auto classic=input_math::ClassicRumble(p->lowFrequency,p->highFrequency,p->leftTrigger,p->rightTrigger);
         value={classic.low,classic.high,0,0}; // legacy XInput four-to-two policy
     }
@@ -636,8 +675,11 @@ int moduleAnchor=0;
 // with resolved delay-import addresses, retained for pinned module lifetime.
 HRESULT startBackend(const unified::Config& cfg,unified::Mode selected) {
         unified::XInputBinding binding{};
-        bool sdlReference=false;
-        if(selected==unified::Mode::sdl3){
+        struct InitGuard {
+            bool sdl=false;HMODULE xinput=nullptr;bool keep=false;
+            ~InitGuard(){if(!keep){if(sdl)SDL_QuitSubSystem(SDL_INIT_GAMEPAD);if(xinput)FreeLibrary(xinput);}}
+        } guard;
+        if(selected==unified::Mode::sdl3||selected==unified::Mode::hybrid){
             const auto loaded=unified::loadSdl(cfg.directory);
             if(FAILED(loaded)){trace("SDL local load failed hr=%08lx",static_cast<unsigned long>(loaded));return loaded;}
             if(SDL_GetVersion()!=SDL_VERSIONNUM(3,4,22))return HRESULT_FROM_WIN32(ERROR_REVISION_MISMATCH);
@@ -646,20 +688,18 @@ HRESULT startBackend(const unified::Config& cfg,unified::Mode selected) {
                 return HRESULT_FROM_WIN32(ERROR_BUSY);
             if(!existing)SDL_SetMainReady();
             if(!SDL_InitSubSystem(SDL_INIT_GAMEPAD)){trace("SDL init failed: %s",SDL_GetError());return E_FAIL;}
-            sdlReference=true;
-        }else{
+            guard.sdl=true;
+        }
+        if(selected==unified::Mode::xinput||selected==unified::Mode::hybrid){
             binding=unified::loadXInput();
             if(!binding.get)return HRESULT_FROM_WIN32(ERROR_MOD_NOT_FOUND);
+            guard.xinput=binding.module;
         }
-        struct InitGuard {
-            bool sdl;HMODULE xinput;bool keep=false;
-            ~InitGuard(){if(!keep){if(sdl)SDL_QuitSubSystem(SDL_INIT_GAMEPAD);if(xinput)FreeLibrary(xinput);}}
-        } guard{sdlReference,binding.module};
         auto w=std::make_unique<Worker>();
         auto slot=std::make_shared<Runtime*>(nullptr);
         Worker* raw=w.get();
-        if(!w->start(std::chrono::milliseconds(8),[raw,slot,selected,binding]{
-            auto candidate=std::make_unique<Runtime>(raw,selected,binding);
+        if(!w->start(std::chrono::milliseconds(8),[raw,slot,selected,binding,hybrid=cfg.hybrid]{
+            auto candidate=std::make_unique<Runtime>(raw,selected,binding,hybrid);
             // Prime the latest frame before publishing the facade. An empty
             // complete inventory is valid; a transient failure can recover.
             const auto initial=candidate->refresh();
@@ -704,21 +744,26 @@ extern "C" __declspec(dllexport) HRESULT WINAPI GameInputCreate(IGameInput** out
             auto log=std::make_unique<GameTrace>(cfg.directory);
             if(log->valid())gameTrace.store(log.release());
         }
-        if(cfg.mode==unified::Mode::invalid){trace("invalid Backend Mode/Priority/Fallback configuration");return E_INVALIDARG;}
-        trace("GameInput unified 0.1.0-beta.3 requested=%s priority=%s,%s fallback=%u",
+        if(cfg.mode==unified::Mode::invalid){trace("invalid Backend/Hybrid configuration");return E_INVALIDARG;}
+        trace("GameInput unified 0.1.0-beta.4 requested=%s priority=%s,%s fallback=%u",
             unified::modeName(cfg.mode),unified::modeName(cfg.priority.first),unified::modeName(cfg.priority.second),
             static_cast<unsigned>(cfg.fallback));
         HMODULE module=nullptr;
         if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN|GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
             reinterpret_cast<LPCWSTR>(&moduleAnchor),&module))return HRESULT_FROM_WIN32(GetLastError());
         const auto plan=unified::makePlan(cfg.mode,cfg.priority,cfg.fallback);
-        const auto chosen=unified::choose<HRESULT>(plan,E_INVALIDARG,[&](unified::Mode candidate){
+        const auto attempt=[&](unified::Mode candidate){
             trace("backend attempt=%s",unified::modeName(candidate));
             const auto result=startBackend(cfg,candidate);
             if(FAILED(result))trace("backend failed=%s hr=%08lx",unified::modeName(candidate),static_cast<unsigned long>(result));
             return result;
-        },[](HRESULT hr){return SUCCEEDED(hr);});
-        if(!unified::exclusive(chosen.selected)){
+        };
+        unified::Selection<HRESULT> chosen;
+        if(cfg.mode==unified::Mode::hybrid){
+            const auto hr=attempt(cfg.mode);
+            chosen={SUCCEEDED(hr)?cfg.mode:unified::Mode::invalid,hr,1};
+        }else chosen=unified::choose<HRESULT>(plan,E_INVALIDARG,attempt,[](HRESULT hr){return SUCCEEDED(hr);});
+        if(chosen.selected==unified::Mode::invalid){
             trace("backend selection failed attempts=%u hr=%08lx",chosen.attempts,static_cast<unsigned long>(chosen.status));
             return chosen.status;
         }
@@ -744,7 +789,7 @@ extern "C" __declspec(dllexport) HRESULT WINAPI GameInputUnifiedShutdown() noexc
         HRESULT hr=E_FAIL;
         if(w){if(w->stop())hr=workerClose;}
         else hr=r->shutdown();
-        if(r->closed&&r->mode==unified::Mode::sdl3)SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+        if(r->closed&&(r->mode==unified::Mode::sdl3||r->mode==unified::Mode::hybrid))SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
         {std::lock_guard<std::mutex> lock(factoryLock);stopping=false;}
         return hr;
     });
@@ -760,14 +805,15 @@ extern "C" __declspec(dllexport) HRESULT WINAPI GameInputUnifiedPump() noexcept 
 
 
 
-// Diagnostics only: 0 = not selected, 1 = XInput, 2 = SDL3.
+// Diagnostics only: 0 = not selected, 1 = XInput, 2 = SDL3, 3 = Hybrid.
 extern "C" __declspec(dllexport) HRESULT WINAPI GameInputUnifiedGetBackend(UINT32* selected) noexcept {
     if(!selected)return E_POINTER;*selected=0;
     return guarded([&]()->HRESULT{
         std::lock_guard<std::mutex> lock(factoryLock);
         if(starting||stopping)return HRESULT_FROM_WIN32(ERROR_BUSY);
         if(!runtime||runtime->closed)return S_FALSE;
-        *selected=runtime->mode==unified::Mode::xinput?1u:2u;
+        *selected=runtime->mode==unified::Mode::xinput?1u:runtime->mode==unified::Mode::sdl3?2u:3u;
         return S_OK;
     });
 }
+

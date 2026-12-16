@@ -1,4 +1,4 @@
-name: Gameinput unified beta.3 - automatic runtime
+name: Gameinput unified beta.4 - hybrid runtime
 on:
   push:
     branches: [Gameinput]
@@ -89,6 +89,12 @@ jobs:
           if errorlevel 1 exit /b 1
           selection_tests.exe
           if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT unified\tests\hybrid_backend_tests.cpp /Fe:hybrid_backend_tests.exe
+          if errorlevel 1 exit /b 1
+          hybrid_backend_tests.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%SDL_INCLUDE%" /I"%GAMEINPUT_SDK_INCLUDE%" unified\tests\hybrid_facade_probe.cpp /Fe:hybrid_facade_probe.exe /link "%SDL_LIB%"
+          if errorlevel 1 exit /b 1
           dumpbin /exports package\gameinput.dll > package\EXPORTS.txt
           if errorlevel 1 exit /b 1
           dumpbin /dependents package\gameinput.dll > package\DEPENDENCIES.txt
@@ -103,8 +109,10 @@ jobs:
             @{ Name='default'; Mode=''; Priority=''; Fallback=''; Fixture=''; Selected='xinput'; Attempts=1 },
             @{ Name='xinput'; Mode='XInput'; Priority='invalid'; Fallback='invalid'; Fixture=''; Selected='xinput'; Attempts=1 },
             @{ Name='missing'; Mode='SDL3'; Priority='XInput,SDL3'; Fallback='true'; Fixture=''; Selected=''; Attempts=1 },
-            @{ Name='invalid'; Mode='hybrid'; Priority=''; Fallback=''; Fixture=''; Selected=''; Attempts=0 },
+            @{ Name='invalid'; Mode='invalid-mode'; Priority=''; Fallback=''; Fixture=''; Selected=''; Attempts=0 },
             @{ Name='synthetic'; Mode='XInput'; Priority=''; Fallback=''; Fixture='connected'; Selected='xinput'; Attempts=1 },
+            @{ Name='hybrid-missing'; Mode='Hybrid'; Priority='XInput,SDL3'; Fallback='true'; Fixture=''; Selected=''; Attempts=1 },
+            @{ Name='hybrid-invalid'; Mode='Hybrid'; Priority='XInput,XInput'; Fallback='true'; Fixture=''; Selected=''; Attempts=0 },
             @{ Name='auto-xinput'; Mode='Auto'; Priority='XInput,SDL3'; Fallback='true'; Fixture=''; Selected='xinput'; Attempts=1 },
             @{ Name='auto-sdl-fallback'; Mode='Auto'; Priority='SDL3,XInput'; Fallback='true'; Fixture=''; Selected='xinput'; Attempts=2 },
             @{ Name='auto-no-fallback'; Mode='Auto'; Priority='SDL3,XInput'; Fallback='false'; Fixture=''; Selected=''; Attempts=1 },
@@ -189,16 +197,43 @@ jobs:
               Remove-Item Env:GAMEINPUT_UNIFIED_TEST_XINPUT -ErrorAction SilentlyContinue
             }
           }
+      - name: Verify both providers simultaneously, safe partition and revocation
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $log = Join-Path $PWD 'package/HYBRID_TESTS.txt'
+          foreach ($case in @('conservative','manual','reverse')) {
+            $dir = Join-Path $PWD "hybrid-$case"
+            New-Item -ItemType Directory -Path $dir | Out-Null
+            Copy-Item fixtures/gameinput.dll,hybrid_facade_probe.exe $dir
+            Copy-Item -LiteralPath $env:SDL_DLL -Destination "$dir/SDL3.dll"
+            $env:GAMEINPUT_UNIFIED_TEST_XINPUT = 'connected'
+            Push-Location $dir
+            try {
+              & .\hybrid_facade_probe.exe $case 2>&1 | Tee-Object -FilePath $log -Append
+              if ($LASTEXITCODE -ne 0) { throw "Hybrid $case failed: $LASTEXITCODE" }
+              $trace = Get-ChildItem 'gameinput-unified-*.log' -File
+              if (@($trace).Count -ne 1) { throw 'Hybrid trace absent' }
+              $content = Get-Content $trace.FullName
+              if (!($content | Select-String -Quiet -SimpleMatch 'backend selected=hybrid attempts=1')) { throw 'Hybrid not selected' }
+              if (!($content | Select-String -Quiet -SimpleMatch 'hybrid candidate provider=xinput') -or !($content | Select-String -Quiet -SimpleMatch 'hybrid candidate provider=sdl3')) { throw 'Both engines not observed' }
+              if ($case -eq 'manual' -and (!($content | Select-String -Quiet -SimpleMatch 'partition=manual-active') -or !($content | Select-String -Quiet -SimpleMatch 'partition=manual-revoked'))) { throw 'Missing partition lifecycle' }
+              $content | Select-String 'hybrid (primary|candidate|route)|backend selected=' | ForEach-Object { $_.Line } | Add-Content $log
+            } finally {
+              Pop-Location
+              Remove-Item Env:GAMEINPUT_UNIFIED_TEST_XINPUT -ErrorAction SilentlyContinue
+            }
+          }
       - name: Package verified unified runtime only
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $info = (Get-Item package/gameinput.dll).VersionInfo
-          if ($info.FileVersion -ne '0.1.0-beta.3' -or !$info.IsPreRelease) { throw 'Wrong beta metadata' }
+          if ($info.FileVersion -ne '0.1.0-beta.4' -or !$info.IsPreRelease) { throw 'Wrong beta metadata' }
           Copy-Item unified/gameinput.ini,unified/README.md,unified/VERSION,LICENSE,THIRD_PARTY_NOTICES.md package
           Copy-Item -LiteralPath $env:SDL_DLL -Destination package/SDL3.dll
           Copy-Item -LiteralPath $env:SDL_LICENSE -Destination package/SDL3-LICENSE.txt
-          @("Source: $env:GITHUB_SHA","Version: 0.1.0-beta.3","Architecture: ${{ matrix.arch }}","Provided INI: Auto, XInput then SDL3; missing INI defaults to XInput") | Set-Content -Encoding ascii package/BUILD_INFO.txt
+          @("Source: $env:GITHUB_SHA","Version: 0.1.0-beta.4","Architecture: ${{ matrix.arch }}","Provided INI: Hybrid, XInput primary; missing INI defaults to XInput") | Set-Content -Encoding ascii package/BUILD_INFO.txt
           Push-Location package
           try {
             Get-ChildItem -File | Sort-Object Name | ForEach-Object {
@@ -207,6 +242,6 @@ jobs:
           } finally { Pop-Location }
       - uses: actions/upload-artifact@v4
         with:
-          name: gameinput-unified-0.1.0-beta.3-${{ matrix.arch }}
+          name: gameinput-unified-0.1.0-beta.4-${{ matrix.arch }}
           path: package/
           if-no-files-found: error

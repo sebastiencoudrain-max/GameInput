@@ -12,7 +12,7 @@ int main() {
     static_assert(parseMode(L" sDL3 ")==Mode::sdl3);
     static_assert(parseMode(L"Auto")==Mode::automatic);
     static_assert(parseMode(L"")==Mode::invalid);
-    static_assert(parseMode(L"hybrid")==Mode::invalid);
+    static_assert(parseMode(L"hybrid")==Mode::hybrid);
     static_assert(parsePriority(L" xInput , SDL3 ").first==Mode::xinput);
     static_assert(parsePriority(L"SDL3,XInput").first==Mode::sdl3);
     static_assert(!parsePriority(L"XInput,XInput").valid());
@@ -56,3 +56,4 @@ int main() {
                     }
     std::cout<<checks<<" startup selection policy checks PASS\n";
 }
+

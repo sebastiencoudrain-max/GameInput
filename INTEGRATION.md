@@ -1,6 +1,6 @@
 # Gameinput — integration branch / branche d'intégration
 
-**GameInput unified 0.1.0-beta.3 — experimental common DLL, automatic startup selection.** The XInput engine and SDL3 engine currently build and run separately. Do not mix or overwrite their DLLs. No production release is created from this branch.
+**GameInput unified 0.1.0-beta.4 — experimental common DLL, simultaneous hybrid provider inventory and conservative ownership.** Specialized engines still build separately. Do not mix or overwrite their standalone DLLs. No production release is created from this branch.
 
 This branch is the shared development laboratory for the future multi-backend GameInput runtime. The specialized branches remain independently maintained:
 
@@ -48,3 +48,8 @@ See [unified/README.md](unified/README.md). One shared v0/v1 facade based on the
 ## 0.1.0-beta.3 — automatic startup policy
 
 Auto considers initialization success only: ordered XInput/SDL3 attempts, explicit opt-out from fallback, last error if both fail. Empty inventory or reconnect cannot change backend. Chosen mode is immutable for a process. Manual paths preserve beta.2 behavior. See [INI and test notes](unified/README.md). CI packages only verified runtime, not fixture DLLs. No hybrid, new stable release or physical game acceptance implied.
+
+
+## 0.1.0-beta.4 — hybrid ownership laboratory
+
+Both providers initialize and poll in the common facade. Default hybrid publishes only the primary provider; the secondary is diagnostic-only while physical identity is uncertain. An explicitly asserted session-local partition can exercise mixed routing in controlled fixtures. No matching by VID/PID, logical slot or name; topology or incomplete inventory revokes manual ownership and stops prior outputs before restoring primary-only publication. Per-device output routing preserves XInput two-channel mixing and SDL four-channel output. Auto/exclusive behavior remains unchanged. Physical deduplication and runtime hot switching remain future work. See [unified configuration and limitations](unified/README.md).

@@ -9,6 +9,7 @@
 #include <memory>
 #include <vector>
 #include "selection.hpp"
+#include "hybrid_config.hpp"
 #include "xinput_win32.hpp"
 
 namespace unified {
@@ -17,6 +18,7 @@ struct Config {
     Mode mode=Mode::invalid;
     Priority priority{Mode::xinput,Mode::sdl3};
     bool fallback=true;
+    HybridConfig hybrid;
     bool share=false,logging=false;
 };
 inline std::wstring modulePath(HMODULE module) {
@@ -43,19 +45,35 @@ inline Config loadConfig(const void* anchor) {
     cfg.mode=parseMode(std::wstring_view(mode,n));
     // Manual selection never consults Auto-only options; this preserves
     // beta.2 behavior even if a stale Auto configuration has bad values.
-    if(cfg.mode==Mode::automatic){
+    if(cfg.mode==Mode::automatic||cfg.mode==Mode::hybrid){
         wchar_t priority[64]{},fallback[32]{};
         const auto pn=GetPrivateProfileStringW(L"Backend",L"Priority",L"XInput,SDL3",
             priority,static_cast<DWORD>(sizeof(priority)/sizeof(priority[0])),ini.c_str());
         const auto fn=GetPrivateProfileStringW(L"Backend",L"Fallback",L"true",
             fallback,static_cast<DWORD>(sizeof(fallback)/sizeof(fallback[0])),ini.c_str());
-        if(pn>=sizeof(priority)/sizeof(priority[0])-1||fn>=sizeof(fallback)/sizeof(fallback[0])-1){
+        if(pn>=sizeof(priority)/sizeof(priority[0])-1||(cfg.mode==Mode::automatic&&fn>=sizeof(fallback)/sizeof(fallback[0])-1)){
             cfg.mode=Mode::invalid;return cfg;
         }
         cfg.priority=parsePriority(std::wstring_view(priority,pn));
         const auto parsed=parseFallback(std::wstring_view(fallback,fn));
-        if(!cfg.priority.valid()||!parsed){cfg.mode=Mode::invalid;return cfg;}
-        cfg.fallback=*parsed;
+        if(!cfg.priority.valid()||(cfg.mode==Mode::automatic&&!parsed)){cfg.mode=Mode::invalid;return cfg;}
+        if(cfg.mode==Mode::automatic)cfg.fallback=*parsed;
+        else {
+            cfg.fallback=false;
+            cfg.hybrid.primary=cfg.priority.first;
+            wchar_t manual[32]{},exclude[256]{},include[256]{};
+            const auto mn=GetPrivateProfileStringW(L"Hybrid",L"ManualOwnership",L"false",manual,32,ini.c_str());
+            const auto en=GetPrivateProfileStringW(L"Hybrid",L"PrimaryExclude",L"none",exclude,256,ini.c_str());
+            const auto in=GetPrivateProfileStringW(L"Hybrid",L"SecondaryInclude",L"none",include,256,ini.c_str());
+            const auto enabled=parseFallback(std::wstring_view(manual,mn));
+            if(mn>=31||en>=255||in>=255||!enabled||
+                !parseIds(std::wstring_view(exclude,en),cfg.hybrid.excludePrimary)||
+                !parseIds(std::wstring_view(include,in),cfg.hybrid.includeSecondary)){
+                cfg.mode=Mode::invalid;return cfg;
+            }
+            cfg.hybrid.manual=*enabled;
+            if(!validHybrid(cfg.hybrid)){cfg.mode=Mode::invalid;return cfg;}
+        }
     }
     cfg.share=GetPrivateProfileIntW(L"SDL3",L"ShareSDL",0,ini.c_str())==1;
     return cfg;
@@ -144,4 +162,5 @@ inline FARPROC WINAPI delayHook(unsigned notification,PDelayLoadInfo info) noexc
     return nullptr;
 }
 }
+
 

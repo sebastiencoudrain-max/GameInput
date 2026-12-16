@@ -1,6 +1,6 @@
 # Gameinput — integration branch
 
-**GameInput unified 0.1.0-beta.3:** experimental common DLL with automatic startup selection or explicit XInput/SDL3 in [unified/](unified/README.md). Independent XInput dev and SDL3 POC 0.7 builds remain unchanged. Both engines have independent RENNSPORT acceptance in scoped profiles. No production release is published here. See [integration plan and source pins](INTEGRATION.md) and [SDL3 POC source](backends/sdl3/README.md).
+**GameInput unified 0.1.0-beta.4:** experimental common DLL with simultaneous hybrid inventory, conservative ownership, automatic startup selection or explicit XInput/SDL3 in [unified/](unified/README.md). Independent XInput dev and SDL3 POC 0.7 builds remain unchanged. Both engines have independent RENNSPORT acceptance in scoped profiles. No production release is published here. See [integration plan and source pins](INTEGRATION.md) and [SDL3 POC source](backends/sdl3/README.md).
 
 Below is the original XInput development documentation. Its release links refer to the dedicated upstream branches, not to this integration build.
 

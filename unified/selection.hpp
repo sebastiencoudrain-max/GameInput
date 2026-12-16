@@ -3,7 +3,7 @@
 #include <optional>
 #include <string_view>
 namespace unified {
-enum class Mode { invalid, xinput, sdl3, automatic };
+enum class Mode { invalid, xinput, sdl3, automatic, hybrid };
 constexpr bool space(wchar_t c) noexcept{return c==L' '||c==L'\t'||c==L'\r'||c==L'\n';}
 constexpr std::wstring_view trim(std::wstring_view s) noexcept {
     while(!s.empty()&&space(s.front()))s.remove_prefix(1);
@@ -21,11 +21,11 @@ constexpr bool same(std::wstring_view a,std::wstring_view b) noexcept {
 }
 constexpr Mode parseMode(std::wstring_view value) noexcept {
     return same(value,L"xinput")?Mode::xinput:same(value,L"sdl3")?Mode::sdl3:
-        same(value,L"auto")?Mode::automatic:Mode::invalid;
+        same(value,L"auto")?Mode::automatic:same(value,L"hybrid")?Mode::hybrid:Mode::invalid;
 }
 constexpr bool exclusive(Mode m)noexcept{return m==Mode::xinput||m==Mode::sdl3;}
 constexpr const char* modeName(Mode mode) noexcept {
-    return mode==Mode::xinput?"xinput":mode==Mode::sdl3?"sdl3":mode==Mode::automatic?"auto":"invalid";
+    return mode==Mode::xinput?"xinput":mode==Mode::sdl3?"sdl3":mode==Mode::automatic?"auto":mode==Mode::hybrid?"hybrid":"invalid";
 }
 struct Priority {
     Mode first=Mode::invalid,second=Mode::invalid;
@@ -72,3 +72,4 @@ Selection<Result> choose(Plan plan,Result invalid,Attempt&& tryStart,Success&& s
     return out;
 }
 }
+

@@ -1,4 +1,4 @@
-name: Gameinput unified beta.3 - portable contract and policy
+name: Gameinput unified beta.4 - portable contract and hybrid policy
 on:
   push:
     branches: [Gameinput]
@@ -26,3 +26,9 @@ jobs:
           set -euo pipefail
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined unified/tests/selection_tests.cpp -o selection-tests
           ./selection-tests
+
+      - name: Verify conservative hybrid ownership, mixed routes and revocation with UBSan
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -pthread unified/tests/hybrid_backend_tests.cpp -o hybrid-tests
+          ./hybrid-tests
