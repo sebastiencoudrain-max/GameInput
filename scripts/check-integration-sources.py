@@ -16,4 +16,5 @@ if actual != entry["tree"]:
     raise SystemExit(f"SDL3 snapshot drift: pinned={entry['tree']} actual={actual}")
 print(f"Verified SDL3 source tree: {actual} (upstream {entry['commit']})")
 print(f"XInput baseline: {manifest['sources']['xinput']['commit']}")
-print("Integration branch contains two independent engines; not a unified runtime.")
+assert manifest["unifiedVersion"] == (root / "unified" / "VERSION").read_text(encoding="utf-8").strip()
+print(f"Unified {manifest['unifiedVersion']}: shared contract; game runtimes remain independent.")

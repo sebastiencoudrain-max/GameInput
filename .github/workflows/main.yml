@@ -35,6 +35,32 @@ jobs:
         shell: pwsh
         run: python scripts/check-integration-sources.py
 
+      - name: Build and verify unified beta.1 XInput contract
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /MT /W4 /WX unified\tests\xinput_backend_tests.cpp /Fe:unified_xinput_tests.exe
+          if errorlevel 1 exit /b 1
+          unified_xinput_tests.exe > unified_xinput_contract.txt
+          if errorlevel 1 exit /b 1
+          type unified_xinput_contract.txt
+          cl /nologo /EHsc /std:c++17 /MT /W4 unified\tests\xinput_win32_tests.cpp /Fe:unified_win32_tests.exe
+          if errorlevel 1 exit /b 1
+          unified_win32_tests.exe >> unified_xinput_contract.txt
+          if errorlevel 1 exit /b 1
+          type unified_xinput_contract.txt
+
+      - name: Upload beta contract verification (not a game DLL)
+        uses: actions/upload-artifact@v4
+        with:
+          name: gameinput-unified-0.1.0-beta.1-xinput-contract-${{ matrix.arch }}
+          path: |
+            unified_xinput_contract.txt
+            unified/VERSION
+            unified/README.md
+          if-no-files-found: error
+
       - name: Setup MSBuild
         uses: microsoft/setup-msbuild@v2
         with:

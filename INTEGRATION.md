@@ -1,6 +1,6 @@
 # Gameinput — integration branch / branche d'intégration
 
-**Experimental convergence branch, no unified DLL yet.** The XInput engine and SDL3 engine currently build and run separately. Do not mix or overwrite their DLLs. No production release is created from this branch.
+**GameInput unified 0.1.0-beta.1 — shared backend contract, no installable unified DLL yet.** The XInput engine and SDL3 engine currently build and run separately. Do not mix or overwrite their DLLs. No production release is created from this branch.
 
 This branch is the shared development laboratory for the future multi-backend GameInput runtime. The specialized branches remain independently maintained:
 
@@ -27,7 +27,7 @@ The initial source commits are parents of the integration bootstrap; this update
 5. Develop hybrid ownership and duplicate detection only with confirmed device correlation; route inputs and outputs through one owner per physical device. No inferred identity from VID/PID or slot alone.
 6. Controlled hot switch, state neutralization, cancellation, generation changes, stress and physical Windows/Proton/RENNSPORT tests.
 
-Both independently published backends have scoped maintainer-reported RENNSPORT gameplay acceptance. XInput RC1 profile MultiPad=1 / Hotplug=0: three controllers respond, reconnects, vibrations, repeated starts/exits. SDL3 POC 0.7 requires matching SDL3.dll and gameinput-sdl3.ini: three active controllers respond, vibration, 30 min stability, restart and reported reconnect; logical USB wake with a local Bluetooth-priority service remains unresolved. Neither result establishes full API conformance, simultaneous multiplayer, other games or combined-runtime compatibility. The future version name is not committed; this branch is named exactly Gameinput.
+Both independently published backends have scoped maintainer-reported RENNSPORT gameplay acceptance. XInput RC1 profile MultiPad=1 / Hotplug=0: three controllers respond, reconnects, vibrations, repeated starts/exits. SDL3 POC 0.7 requires matching SDL3.dll and gameinput-sdl3.ini: three active controllers respond, vibration, 30 min stability, restart and reported reconnect; logical USB wake with a local Bluetooth-priority service remains unresolved. Neither result establishes full API conformance, simultaneous multiplayer, other games or combined-runtime compatibility. The first integration milestone is version 0.1.0-beta.1; branch name remains exactly Gameinput.
 
 ## Updating the integration branch
 
@@ -36,3 +36,7 @@ Develop XInput features on dev-1.5.0 (or its next dedicated dev branch) and SDL3
 ## Source synchronization and next milestone
 
 XInput development remains at the pinned dev-1.5.0 revision, already includes RC1 engine and subsequent development fixes/documentation. The accepted stable reference uses the exact RC1 engine, version metadata and release docs only; do not merge the stable publication workflow into this branch. SDL3 is now imported at POC 0.7.0. No new unified runtime or production release is created by this import. Next: a common backend adapter contract and shared facade, preserving single engine behavior (exclusive backends first). The host-specific USB wake issue is deferred; the generic DLL should not depend on any particular Batocera service. Continue both specialized branches independently and port reviewed changes here.
+
+## 0.1.0-beta.1 — first common backend implementation
+
+See [unified/README.md](unified/README.md). The exact existing portable contract is now exposed under a neutral alias. XInput transport/adapter and real SDL3 port use the same session and value types. CI tests XInput mapping against the unchanged legacy converter and real SDL virtual input against injected XInput. No existing game DLL is changed. The next milestone is a shared COM facade and exclusive configuration; no game-ready beta binary is published by this contract milestone.

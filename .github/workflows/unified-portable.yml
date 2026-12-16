@@ -1,0 +1,22 @@
+name: Gameinput unified beta.1 - portable contract
+on:
+  push:
+    branches: [Gameinput]
+  pull_request:
+    branches: [Gameinput]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 scripts/check-integration-sources.py
+      - name: Build and test portable backend with UBSan
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -pthread unified/tests/xinput_backend_tests.cpp -o unified-tests
+          ./unified-tests
