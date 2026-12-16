@@ -17,6 +17,7 @@
 #include "idle_monitor.h"
 #include "configuration.h"
 #include "game_logger.h"
+#include "com_lifetime.h"
 
 // Initialize logging on first API use, not under the Windows loader lock.
 // The setting is read once per process; 0 disables all logging.
@@ -171,6 +172,8 @@ public:
 class GameInputDevice : public IGameInputDevice {
 private:
 	GameInputDeviceState* _deviceState;
+	// The binding owns one reference throughout its lifetime.
+	std::atomic<ULONG> _references{1};
 	DWORD _lastRumbleResult = ERROR_SUCCESS;
 	int _lastRumbleSlot = -1;
 
@@ -183,22 +186,23 @@ public:
 	HRESULT STDMETHODCALLTYPE QueryInterface(const IID& riid, void** ppvObj) noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		if (ppvObj == nullptr)
-			return E_POINTER;
-		*ppvObj = nullptr;
-		return E_NOINTERFACE;
+		return com_lifetime::QuerySingleInterface<IGameInputDevice>(this, riid, ppvObj);
 	}
+
+	// Internal snapshot ownership must not log during DLL teardown.
+	ULONG RetainDevice() noexcept { return com_lifetime::RetainAnchored(_references); }
+	ULONG DropDevice() noexcept { return com_lifetime::ReleaseAnchored(_references); }
 
 	ULONG STDMETHODCALLTYPE AddRef() noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		return 0;
+		return RetainDevice();
 	}
 
 	ULONG STDMETHODCALLTYPE Release() noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		return 0;
+		return DropDevice();
 	}
 
 	const GameInputDeviceInfo* STDMETHODCALLTYPE GetDeviceInfo() noexcept override
@@ -450,24 +454,26 @@ private:
 	int _lastObservedSlot = -1;
 	uint64_t _lastSlotSequence = 0;
 	GameInputDeviceState* _deviceState;
-	IGameInputDevice* _device;
+	GameInputDevice* _device;
 	ULONGLONG _nextProbeTime = 0;
 	bool _reportedNoController = false;
 
 public:
-	explicit GameInputReading(GameInputDeviceState* deviceState, IGameInputDevice* device)
+	explicit GameInputReading(GameInputDeviceState* deviceState, GameInputDevice* device)
 		: _deviceState(deviceState), _device(device)
 	{
 		LOG_FUNCTION_CALL;
 	}
 
 	// Immutable snapshots are allocated only for newly captured multi-mode samples.
-	GameInputReading(GameInputDeviceState* state, IGameInputDevice* device,
+	GameInputReading(GameInputDeviceState* state, GameInputDevice* device,
 		const xinput_slots::State& sample) noexcept
 		: _immutable(true), _order(sample.order), _generation(sample.generation),
 		  _timestamp(sample.timestamp), _sequence(sample.sequence),
 		  _deviceState(state), _device(device)
 	{
+		// A captured sample owns a device reference, independently of client GetDevice calls.
+		_device->RetainDevice();
 		ConvertXInputToGameInput(sample.sample, &_captured);
 #ifdef GAMEINPUT_SNAPSHOT_TEST
 		++liveSnapshots;
@@ -476,6 +482,7 @@ public:
 
 	~GameInputReading()
 	{
+		if (_immutable) _device->DropDevice();
 #ifdef GAMEINPUT_SNAPSHOT_TEST
 		if (_immutable) --liveSnapshots;
 #endif
@@ -488,23 +495,13 @@ public:
 	HRESULT STDMETHODCALLTYPE QueryInterface(const IID& riid, void** ppvObj) noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		if (ppvObj == nullptr)
-			return E_POINTER;
-		*ppvObj = nullptr;
-		if (_immutable && (IsEqualIID(riid, __uuidof(IUnknown)) ||
-			IsEqualIID(riid, __uuidof(IGameInputReading))))
-		{
-			*ppvObj = static_cast<IGameInputReading*>(this);
-			AddRef();
-			return S_OK;
-		}
-		return E_NOINTERFACE;
+		return com_lifetime::QuerySingleInterface<IGameInputReading>(this, riid, ppvObj);
 	}
 
 	ULONG STDMETHODCALLTYPE AddRef() noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		return RetainSnapshot();
+		return _immutable ? RetainSnapshot() : com_lifetime::RetainAnchored(_references);
 	}
 
 	ULONG RetainSnapshot() noexcept
@@ -526,7 +523,7 @@ public:
 	ULONG STDMETHODCALLTYPE Release() noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		return DropSnapshot();
+		return _immutable ? DropSnapshot() : com_lifetime::ReleaseAnchored(_references);
 	}
 
 	GameInputKind STDMETHODCALLTYPE GetInputKind() noexcept override
@@ -822,6 +819,8 @@ struct DeviceBinding
 
 class GameInput : public IGameInput {
 private:
+	// The module-owned singleton (or explicit test owner) retains one anchor.
+	std::atomic<ULONG> _references{1};
 	XInputBackend _backend;
 	const bool _multi;
 	DeviceBinding _legacy{ _backend, -1 };
@@ -1014,22 +1013,19 @@ public:
 	HRESULT STDMETHODCALLTYPE QueryInterface(const IID& riid, void** ppvObj) noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		if (ppvObj == nullptr)
-			return E_POINTER;
-		*ppvObj = nullptr;
-		return E_NOINTERFACE;
+		return com_lifetime::QuerySingleInterface<IGameInput>(this, riid, ppvObj);
 	}
 
 	ULONG STDMETHODCALLTYPE AddRef() noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		return 0;
+		return com_lifetime::RetainAnchored(_references);
 	}
 
 	ULONG STDMETHODCALLTYPE Release() noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		return 0;
+		return com_lifetime::ReleaseAnchored(_references);
 	}
 
 	uint64_t STDMETHODCALLTYPE GetCurrentTimestamp() noexcept override
@@ -1049,6 +1045,7 @@ public:
 
 		if (auto* binding = FindBinding(device))
 		{
+			binding->reading.AddRef();
 			*reading = &binding->reading;
 			return S_OK;
 		}
@@ -1075,6 +1072,7 @@ public:
 				const auto sequence = binding->reading.GetSequenceNumber(GameInputKindGamepad);
 				if (std::exchange(binding->lastSequence, sequence) != sequence)
 				{
+					binding->reading.AddRef();
 					*reading = &binding->reading;
 					return S_OK;
 				}
@@ -1131,6 +1129,7 @@ public:
 				if (callbackToken != nullptr)
 					*callbackToken = token;
 				// Preserve the original single virtual device, even without hardware.
+				// The callback borrows the device; a client retaining it must AddRef.
 				callbackFunc(token, context, &_legacy.device, TimestampMicroseconds(), GameInputDeviceConnected, GameInputDeviceConnected);
 				return S_OK;
 			}
@@ -1304,13 +1303,14 @@ extern "C" __declspec(dllexport) HRESULT __stdcall GameInputCreate(_COM_Outptr_ 
 
 	if (gameInput == nullptr)
 		return E_POINTER;
+	*gameInput = nullptr;
 
 	// Keep the default compatible with games expecting one virtual controller.
 	// Opt in before the first GameInputCreate call; restart to change modes.
 	static const bool multi = configuration::Effective().multi;
 
-	// COM ownership and explicit shutdown are not yet implemented. Therefore
-	// autonomous monitoring is opt-in and pins this DLL for the entire process.
+	// The singleton keeps an internal anchor; it is not deleted by the last client Release.
+	// Autonomous monitoring is opt-in and pins this DLL for the entire process.
 	// An ordinary FreeLibrary must never unmap a running worker. Allocate a
 	// process-lifetime instance so CRT DLL teardown cannot join it under the
 	// loader lock. The default call-driven singleton remains unloadable.
@@ -1331,13 +1331,19 @@ extern "C" __declspec(dllexport) HRESULT __stdcall GameInputCreate(_COM_Outptr_ 
 		LOG_SAFE(AixLog::Severity::info, "autonomous hotplug enabled; DLL pinned until process exit");
 		return instance;
 	}();
-	if (autonomous)
-		*gameInput = autonomous;
-	else
+	try
 	{
-		static GameInput gameInputSingleton{ multi };
-		*gameInput = &gameInputSingleton;
+		GameInput* instance = autonomous;
+		if (!instance)
+		{
+			static GameInput gameInputSingleton{ multi };
+			instance = &gameInputSingleton;
+		}
+		// Each successful factory call transfers one client-owned reference.
+		instance->AddRef();
+		*gameInput = instance;
+		return S_OK;
 	}
-
-	return S_OK;
+	catch (const std::bad_alloc&) { return E_OUTOFMEMORY; }
+	catch (...) { return E_FAIL; }
 }

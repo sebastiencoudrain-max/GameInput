@@ -54,8 +54,9 @@ namespace
         bool overflow = false;
     };
 
-    // Retain a reference to each enumerated device; the 1.1.0 singleton has
-    // no-op AddRef/Release. The inventory order is NOT an XInput slot number.
+    // Callback pointers are borrowed. Retain each device explicitly; this
+    // also works with older DLLs that used no-op AddRef/Release.
+    // The inventory order is NOT an XInput slot number.
     void CALLBACK OnDevice(GameInputCallbackToken, void* context,
         IGameInputDevice* device, uint64_t, GameInputDeviceStatus current,
         GameInputDeviceStatus)

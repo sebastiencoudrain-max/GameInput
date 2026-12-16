@@ -26,6 +26,8 @@ static void CALLBACK OnDevice(GameInputCallbackToken token, void* context,
     auto& data = *static_cast<CallbackState*>(context);
     if ((current & GameInputDeviceConnected) != 0)
     {
+        device->AddRef();
+        if (data.device) data.device->Release();
         data.device = device;
         data.token = token;
         data.timestamp = timestamp;
@@ -112,6 +114,7 @@ int wmain(int argc, wchar_t** argv)
     data.device->SetRumbleState(nullptr);
     readingDevice->Release();
     reading->Release();
+    data.device->Release();
     input->Release();
     wchar_t modulePath[32768]{};
     const DWORD pathLength=GetModuleFileNameW(dll,modulePath,32768);
