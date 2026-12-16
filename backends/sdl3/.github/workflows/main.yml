@@ -1,0 +1,270 @@
+name: GameInput2SDL3 standalone POC
+on:
+  push:
+    branches: [gameinput2sdl3]
+  pull_request:
+    branches: [gameinput2sdl3]
+  workflow_dispatch:
+permissions:
+  contents: read
+env:
+  POC_VERSION: '0.4.0'
+jobs:
+  build:
+    if: github.ref == 'refs/heads/gameinput2sdl3' || github.base_ref == 'gameinput2sdl3'
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86, x64]
+    env:
+      SDL_VERSION: "3.4.22"
+      SDL_SDK_SHA256: "8e2abf2c6a0d91593b1cc9af6da5368f916da7fc8defae1bb1921247ba30954b"
+    steps:
+      - name: Checkout POC
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Download pinned SDL3 Visual C++ release and verify integrity
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $url = "https://github.com/libsdl-org/SDL/releases/download/release-$env:SDL_VERSION/SDL3-devel-$env:SDL_VERSION-VC.zip"
+          $zip = Join-Path $env:RUNNER_TEMP 'sdl3-sdk.zip'
+          Invoke-WebRequest $url -OutFile $zip
+          $digest = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($digest -ne $env:SDL_SDK_SHA256) { throw "SDL3 SDK checksum mismatch: $digest" }
+          $dir = Join-Path $env:RUNNER_TEMP 'sdl3-sdk'
+          Expand-Archive -LiteralPath $zip -DestinationPath $dir -Force
+          $include = @(Get-ChildItem $dir -Recurse -Filter SDL.h -File | Where-Object { $_.Directory.Name -eq 'SDL3' })
+          $libs = @(Get-ChildItem $dir -Recurse -Filter SDL3.lib -File | Where-Object { $_.Directory.Name -eq '${{ matrix.arch }}' })
+          if ($include.Count -ne 1 -or $libs.Count -ne 1) { throw "Unexpected SDL3 SDK layout (headers=$($include.Count), libraries=$($libs.Count))" }
+          $dll = Join-Path $libs[0].Directory.FullName 'SDL3.dll'
+          if (!(Test-Path -LiteralPath $dll)) { throw 'Matching SDL3.dll missing' }
+          $license = Join-Path $include[0].Directory.Parent.Parent.FullName 'LICENSE.txt'
+          if (!(Test-Path -LiteralPath $license)) {
+            $licenses = @(Get-ChildItem $dir -Recurse -Filter LICENSE.txt -File)
+            if ($licenses.Count -ne 1) { throw 'SDL3 license missing or ambiguous' }
+            $license = $licenses[0].FullName
+          }
+          "SDL_INCLUDE=$($include[0].Directory.Parent.FullName)" >> $env:GITHUB_ENV
+          "SDL_LIB=$($libs[0].FullName)" >> $env:GITHUB_ENV
+          "SDL_DLL=$dll" >> $env:GITHUB_ENV
+          "SDL_LICENSE=$license" >> $env:GITHUB_ENV
+          Write-Host "Verified SDL3 $env:SDL_VERSION SDK SHA256 $digest"
+      - name: Acquire pinned official GameInput SDK v0 and v1 (build only)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $dir = Join-Path $env:RUNNER_TEMP 'gameinput-sdk-4.1.324'
+          nuget.exe install Microsoft.GameInput -Version 4.1.324 -Source https://api.nuget.org/v3/index.json -OutputDirectory $dir -NonInteractive -DirectDownload
+          if ($LASTEXITCODE -ne 0) { throw 'SDK acquisition failed' }
+          $root = Join-Path $dir 'Microsoft.GameInput.4.1.324'
+          $v1 = @(Get-ChildItem -LiteralPath $root -Recurse -Filter GameInput.h -File | Where-Object { $_.Directory.Name -ieq 'v1' -and (Test-Path (Join-Path $_.Directory.Parent.FullName 'v0/GameInput.h')) })
+          if ($v1.Count -eq 0) { throw 'Missing archived v0/v1 SDK header pair' }
+          $roots = @($v1 | ForEach-Object { $_.Directory.Parent.FullName } | Sort-Object -Unique)
+          $include = $roots[0]
+          foreach ($version in @('v0','v1')) {
+            $hashes = @($roots | ForEach-Object { (Get-FileHash (Join-Path $_ "$version/GameInput.h") -Algorithm SHA256).Hash } | Sort-Object -Unique)
+            if ($hashes.Count -ne 1) { throw "Ambiguous $version headers" }
+            Write-Host "Microsoft.GameInput 4.1.324 $version SHA256 $($hashes[0])"
+          }
+          "GAMEINPUT_SDK_INCLUDE=$include" >> $env:GITHUB_ENV
+      - name: Build and run portable core tests plus historical GameInput value layout check
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT sdl3_poc\core_tests.cpp /Fe:core_tests.exe
+          if errorlevel 1 exit /b 1
+          core_tests.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT sdl3_poc\contract_tests.cpp /Fe:contract_tests.exe
+          if errorlevel 1 exit /b 1
+          contract_tests.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT sdl3_poc\abi_value_tests.cpp /Fe:abi_value_tests.exe
+          if errorlevel 1 exit /b 1
+          abi_value_tests.exe
+          if errorlevel 1 exit /b 1
+      - name: Build the real SDL3 executable (no XInput or Steamworks adapter)
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          mkdir package
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%SDL_INCLUDE%" sdl3_poc\main.cpp /Fe:package\gameinput2sdl3_poc.exe /link "%SDL_LIB%"
+          if errorlevel 1 exit /b 1
+          dumpbin /dependents package\gameinput2sdl3_poc.exe > package\DEPENDENCIES.txt
+          if errorlevel 1 exit /b 1
+          type package\DEPENDENCIES.txt
+      - name: Build experimental GameInput DLL and independent archived SDK probes
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /LD /I"%SDL_INCLUDE%" /I"%GAMEINPUT_SDK_INCLUDE%" sdl3_poc\dll_experimental.cpp /Fe:package\gameinput.dll /link "%SDL_LIB%" /IMPLIB:experimental_gameinput.lib
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%SDL_INCLUDE%" /I"%GAMEINPUT_SDK_INCLUDE%" sdl3_poc\dll_probe_v0.cpp sdl3_poc\dll_probe_v1.cpp /Fe:package\gameinput_dll_probe.exe /link "%SDL_LIB%"
+          if errorlevel 1 exit /b 1
+          dumpbin /exports package\gameinput.dll > package\DLL_EXPORTS.txt
+          if errorlevel 1 exit /b 1
+          dumpbin /dependents package\gameinput.dll > package\DLL_DEPENDENCIES.txt
+          if errorlevel 1 exit /b 1
+      - name: Verify real SDL integration with two virtual gamepads
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Copy-Item -LiteralPath $env:SDL_DLL -Destination package/SDL3.dll
+          Push-Location package
+          try {
+            & .\gameinput2sdl3_poc.exe --selftest 2>&1 | Tee-Object -FilePath SELFTEST.txt
+            if ($LASTEXITCODE -ne 0) { throw "SDL virtual integration failed: $LASTEXITCODE" }
+            if (!(Select-String -Quiet -SimpleMatch "SDL diagnostic integration PASS" SELFTEST.txt)) { throw "Diagnostic fixture did not pass" }
+            if (!(Select-String -Quiet -SimpleMatch "SDL backend contract PASS" SELFTEST.txt)) { throw "Backend contract fixture did not pass" }
+            & .\gameinput2sdl3_poc.exe --diagnose 1 2>&1 | Tee-Object -FilePath DIAGNOSTIC_SMOKE.txt
+            if ($LASTEXITCODE -ne 0) { throw "Diagnostic smoke failed: $LASTEXITCODE" }
+            if (!(Select-String -Quiet -Pattern "SUMMARY .*status=(observed|no-mapped-gamepad)$" DIAGNOSTIC_SMOKE.txt)) { throw "Diagnostic summary missing or incomplete" }
+            if (!(Select-String -Quiet -SimpleMatch "GameInput2SDL3 POC $env:POC_VERSION" DIAGNOSTIC_SMOKE.txt)) { throw "Executable version mismatch" }
+            & .\gameinput2sdl3_poc.exe --diagnose 0
+            if ($LASTEXITCODE -ne 2) { throw "Invalid duration not rejected" }
+            & .\gameinput2sdl3_poc.exe --help
+            if ($LASTEXITCODE -ne 0) { throw "Help failed" }
+          } finally { Pop-Location }
+      - name: Verify experimental DLL using independent official v0 and v1 SDK client
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Push-Location package
+          try {
+            & .\gameinput_dll_probe.exe 2>&1 | Tee-Object -FilePath DLL_PROBE.txt
+            if ($LASTEXITCODE -ne 0) { throw "Experimental DLL probe failed: $LASTEXITCODE" }
+            if (!(Select-String -Quiet -SimpleMatch "Official SDK v0/v1 SDL virtual DLL probe PASS" DLL_PROBE.txt)) { throw "DLL probe marker missing" }
+          } finally { Pop-Location }
+      - name: Package standalone POC and checksums
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Copy-Item -LiteralPath $env:SDL_LICENSE -Destination package/SDL3-LICENSE.txt
+          Copy-Item README.md,SDL3_ROADMAP.md,POC_RECETTE.md,SDL3_BACKEND_CONTRACT.md,DLL_EXPERIMENTAL.md,LICENSE -Destination package
+          @("version=$env:POC_VERSION", "commit=$env:GITHUB_SHA", "architecture=${{ matrix.arch }}", "SDL=$env:SDL_VERSION", "SDL_SDK_SHA256=$env:SDL_SDK_SHA256") | Set-Content package/BUILD_INFO.txt
+          Get-ChildItem package -File | Sort-Object Name | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(),$_.Name
+          } | Set-Content package/SHA256SUMS.txt
+      - name: Upload POC and isolated DLL probe
+        uses: actions/upload-artifact@v4
+        with:
+          name: gameinput2sdl3-poc-${{ env.POC_VERSION }}-${{ matrix.arch }}
+          path: package/
+          if-no-files-found: error
+
+  publish:
+    name: Publish SDL3 POC prerelease
+    needs: build
+    if: github.event_name == 'push' && github.ref == 'refs/heads/gameinput2sdl3'
+    runs-on: ubuntu-latest
+    concurrency:
+      group: gameinput2sdl3-poc-publication
+      cancel-in-progress: false
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Download exact successful builds and verify per-file checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          for arch in x86 x64; do
+            name="gameinput2sdl3-poc-$POC_VERSION-$arch"
+            mkdir -p "staging/$arch"
+            gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "staging/$arch"
+          done
+          python3 - <<'PY'
+          from pathlib import Path
+          import hashlib, os, zipfile
+
+          version = os.environ["POC_VERSION"]
+          sha = os.environ["GITHUB_SHA"]
+          out = Path("release_assets")
+          out.mkdir()
+          required = {"gameinput2sdl3_poc.exe", "SDL3.dll", "SDL3-LICENSE.txt",
+                      "LICENSE", "BUILD_INFO.txt", "SELFTEST.txt", "DIAGNOSTIC_SMOKE.txt", "POC_RECETTE.md", "SDL3_BACKEND_CONTRACT.md", "DLL_EXPERIMENTAL.md", "gameinput.dll", "gameinput_dll_probe.exe", "DLL_PROBE.txt", "DLL_EXPORTS.txt", "DLL_DEPENDENCIES.txt", "SHA256SUMS.txt"}
+          for arch in ("x86", "x64"):
+              p = Path("staging") / arch
+              assert all(f.is_file() and not f.is_symlink() for f in p.iterdir()), "unexpected artifact layout"
+              names = {f.name for f in p.iterdir()}
+              assert required <= names, f"{arch}: missing required files {required-names}"
+              info = dict(l.split("=", 1) for l in (p/"BUILD_INFO.txt").read_text(encoding="utf-8-sig").splitlines())
+              assert info["version"] == version and info["commit"] == sha and info["architecture"] == arch, info
+              assert "SDL virtual integration PASS" in (p/"SELFTEST.txt").read_text(encoding="utf-8-sig")
+              assert "SDL diagnostic integration PASS" in (p/"SELFTEST.txt").read_text(encoding="utf-8-sig")
+              assert "SDL backend contract PASS" in (p/"SELFTEST.txt").read_text(encoding="utf-8-sig")
+              assert "Official SDK v0/v1 SDL virtual DLL probe PASS" in (p/"DLL_PROBE.txt").read_text(encoding="utf-8-sig")
+              smoke = (p/"DIAGNOSTIC_SMOKE.txt").read_text(encoding="utf-8-sig")
+              assert f"GameInput2SDL3 POC {version}" in smoke and "SUMMARY scans=" in smoke
+              entries = {}
+              for line in (p/"SHA256SUMS.txt").read_text(encoding="utf-8-sig").splitlines():
+                  digest, name = line.split(maxsplit=1)
+                  assert name in names and name != "SHA256SUMS.txt" and name not in entries, name
+                  assert hashlib.sha256((p/name).read_bytes()).hexdigest() == digest.lower(), name
+                  entries[name] = digest
+              assert set(entries) == names-{"SHA256SUMS.txt"}, f"{arch}: checksum coverage mismatch"
+              archive = out/f"gameinput2sdl3-poc-{version}-{arch}.zip"
+              with zipfile.ZipFile(archive, "w", zipfile.ZIP_DEFLATED) as z:
+                  for f in sorted(p.iterdir()):
+                      z.write(f, f.name)
+              with zipfile.ZipFile(archive) as z:
+                  assert z.testzip() is None and set(z.namelist()) == names
+              print(f"Verified {arch}, commit {sha}, {len(entries)} checksums, {archive.name}")
+          sums = [f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}" for f in sorted(out.glob("*.zip"))]
+          (out/"SHA256SUMS.txt").write_text("\n".join(sums)+"\n")
+          PY
+          cat release_assets/SHA256SUMS.txt
+      - name: Publish immutable version-tagged prerelease (never Latest)
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="sdl3-poc-$POC_VERSION"
+          # Each numbered POC is immutable. A future version must change POC_VERSION.
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json isDraft,isPrerelease,targetCommitish,url > existing.json 2>/dev/null; then
+            jq -e '.isDraft == false and .isPrerelease == true' existing.json >/dev/null
+            echo "Version $tag already published; no overwrite or tag movement."
+            cat existing.json
+            exit 0
+          fi
+          # Refuse to attach binaries to any pre-existing tag, including an orphaned tag.
+          gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$tag" \
+            --jq "[.[] | select(.ref == \"refs/tags/$tag\")] | length" > existing-tag.txt
+          test "$(cat existing-tag.txt)" = "0"
+          cat > notes.md <<EOF
+          ## GameInput2SDL3 POC $POC_VERSION
+
+          **Experimental diagnostic and opt-in v0/v1 gameinput.dll for isolated probes only.**
+          SDL3 3.4.22, independent of Steamworks. Enumerate and observe mapped gamepads,
+          SDL connection IDs, GameInput value mapping, reconnect and optional four-channel vibration.
+          New --diagnose mode: mapped/unmapped joystick inventory, runtime hints, per-generation
+          button/axis coverage and topology summary. Includes POC_RECETTE.md.
+          New injectable backend contract, scoped connection leases, immutable values,
+          explicit owner-thread/close rules and mock/real virtual integration tests.
+          Experimental v0/v1 COM views, current-reading and optional rumble; no callback/history implementation.
+          Explicit opt-in; no claim of game compatibility or shared SDL lifecycle. See DLL_EXPERIMENTAL.md.
+
+          Both Windows x86 and x64 builds, core tests, historical GameInput value layout
+          checks, and SDL virtual two-gamepad self-tests must pass before publication.
+          Physical controller and Wine/Proton compatibility remain to be tested.
+
+          - Commit: $GITHUB_SHA
+          - CI: https://github.com/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+
+          Extract the archive and keep SDL3.dll next to gameinput2sdl3_poc.exe.
+          Run the executable with --diagnose 60. Verify SHA256SUMS.txt.
+          No stable GameInput2XInput release or RC1 is replaced.
+          EOF
+          gh release create "$tag" release_assets/*.zip release_assets/SHA256SUMS.txt \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "GameInput2SDL3 POC $POC_VERSION (experimental)" \
+            --prerelease --latest=false --notes-file notes.md
+          gh release view "$tag" --repo "$GITHUB_REPOSITORY" \
+            --json tagName,isPrerelease,isDraft,targetCommitish,url,assets

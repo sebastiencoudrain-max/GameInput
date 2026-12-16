@@ -1,3 +1,11 @@
+# Gameinput — integration branch
+
+**Experimental branch:** two backend implementations are maintained side by side, not a unified gameinput.dll yet. No production release is published here. See [integration plan and source pins](INTEGRATION.md) and [SDL3 POC source](backends/sdl3/README.md).
+
+Below is the original XInput development documentation. Its release links refer to the dedicated upstream branches, not to this integration build.
+
+---
+
 # GameInput2XInput
 
 A partial Windows GameInput compatibility library backed by XInput, for games that use GameInput. It can be used under compatible Wine/Proton runners, including Batocera. It is not Microsoft's GameInput runtime.

@@ -1,0 +1,385 @@
+#define NOMINMAX
+#define WIN32_LEAN_AND_MEAN
+#define SDL_MAIN_HANDLED
+#include <windows.h>
+#include "../gameinput.h"
+// Archived SDK v1, pinned build-only dependency. See the 1.5 adapter.
+#pragma push_macro("GAMEINPUT_E_DEVICE_DISCONNECTED")
+#pragma push_macro("GAMEINPUT_E_DEVICE_NOT_FOUND")
+#pragma push_macro("GAMEINPUT_E_READING_NOT_FOUND")
+#pragma push_macro("GAMEINPUT_E_REFERENCE_READING_TOO_OLD")
+#undef GAMEINPUT_E_DEVICE_DISCONNECTED
+#undef GAMEINPUT_E_DEVICE_NOT_FOUND
+#undef GAMEINPUT_E_READING_NOT_FOUND
+#undef GAMEINPUT_E_REFERENCE_READING_TOO_OLD
+#define GameInputCreate GameInputV1SdkClientFactory
+#include <v1/GameInput.h>
+#undef GameInputCreate
+#pragma pop_macro("GAMEINPUT_E_REFERENCE_READING_TOO_OLD")
+#pragma pop_macro("GAMEINPUT_E_READING_NOT_FOUND")
+#pragma pop_macro("GAMEINPUT_E_DEVICE_NOT_FOUND")
+#pragma pop_macro("GAMEINPUT_E_DEVICE_DISCONNECTED")
+#include "sdl_port.hpp"
+#include <SDL3/SDL_main.h>
+#include <atomic>
+#include <cstring>
+#include <mutex>
+#include <new>
+
+namespace gi1=GameInput::v1;
+using namespace gi_sdl;
+namespace {
+static_assert(GAMEINPUT_API_VERSION==1);
+static_assert(sizeof(gi1::GameInputGamepadState)==sizeof(State));
+static_assert(sizeof(GameInputGamepadState)==sizeof(State));
+static_assert(static_cast<unsigned>(gi1::GameInputKindGamepad)==static_cast<unsigned>(GameInputKindGamepad));
+template<class T> HRESULT unsupported(T** out) noexcept {
+    if(!out)return E_POINTER;*out=nullptr;return E_NOTIMPL;
+}
+template<class T> HRESULT tokenUnsupported(T* token) noexcept {if(token)*token=0;return E_NOTIMPL;}
+template<class T> bool noState(T* value) noexcept {if(value)*value={};return false;}
+template<class T> class Ref {
+public:
+    T* p=nullptr;
+    ~Ref(){if(p)p->Release();}
+    Ref()=default;Ref(const Ref&)=delete;Ref& operator=(const Ref&)=delete;
+};
+template<class T,class U> HRESULT as(U* source,T** out) noexcept {
+    if(!out)return E_POINTER;*out=nullptr;
+    if(!source)return E_POINTER;
+    void* v=nullptr;
+    HRESULT hr=source->QueryInterface(__uuidof(T),&v);
+    if(SUCCEEDED(hr))*out=static_cast<T*>(v);
+    return hr;
+}
+template<class V0,class V1> class View : public V1 {
+protected:
+    V0& owner_;
+    explicit View(V0& owner):owner_(owner){}
+public:
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void** out) noexcept override{return owner_.QueryInterface(id,out);}
+    ULONG STDMETHODCALLTYPE AddRef() noexcept override{return owner_.AddRef();}
+    ULONG STDMETHODCALLTYPE Release() noexcept override{return owner_.Release();}
+};
+template<class V0,class V1> HRESULT query(V0* owner,V1* view,REFIID id,void** out) noexcept {
+    if(!out)return E_POINTER;*out=nullptr;
+    if(id==__uuidof(IUnknown)||id==__uuidof(V0))*out=static_cast<V0*>(owner);
+    else if(id==__uuidof(V1))*out=static_cast<V1*>(view);
+    else return E_NOINTERFACE;
+    owner->AddRef();return S_OK;
+}
+template<class Interface,class Self> class Counted : public Interface {
+    std::atomic<ULONG> refs_{1};
+public:
+    ULONG STDMETHODCALLTYPE AddRef() noexcept override{return ++refs_;}
+    ULONG STDMETHODCALLTYPE Release() noexcept override{auto n=--refs_;if(!n)delete static_cast<Self*>(this);return n;}
+};
+
+struct Runtime;
+class Device;
+class DeviceV1 final : public View<::IGameInputDevice,gi1::IGameInputDevice> {
+    gi1::GameInputDeviceInfo info_{};
+public:
+    DeviceV1(::IGameInputDevice& owner,const ControllerValue& c,const char* name);
+    HRESULT STDMETHODCALLTYPE GetDeviceInfo(const gi1::GameInputDeviceInfo** info) noexcept override {
+        if(!info)return E_POINTER;*info=&info_;return S_OK;
+    }
+    gi1::GameInputDeviceStatus STDMETHODCALLTYPE GetDeviceStatus() noexcept override {
+        return owner_.GetDeviceStatus()&GameInputDeviceConnected?gi1::GameInputDeviceConnected:gi1::GameInputDeviceNoStatus;
+    }
+    HRESULT STDMETHODCALLTYPE CreateForceFeedbackEffect(uint32_t,const gi1::GameInputForceFeedbackParams*,gi1::IGameInputForceFeedbackEffect** x) noexcept override{return unsupported(x);}
+    bool STDMETHODCALLTYPE IsForceFeedbackMotorPoweredOn(uint32_t) noexcept override{return false;}
+    void STDMETHODCALLTYPE SetForceFeedbackMotorGain(uint32_t,float) noexcept override{}
+    void STDMETHODCALLTYPE SetRumbleState(const gi1::GameInputRumbleParams* p) noexcept override{
+        if(!p){owner_.SetRumbleState(nullptr);return;}
+        const ::GameInputRumbleParams v{p->lowFrequency,p->highFrequency,p->leftTrigger,p->rightTrigger};owner_.SetRumbleState(&v);
+    }
+};
+static APP_LOCAL_DEVICE_ID idFor(Connection c) noexcept {
+    APP_LOCAL_DEVICE_ID id{};
+    // Only session-scoped, no fabricated physical identity or reuse on hotplug.
+    static_assert(sizeof(id)>=sizeof(c.id)+sizeof(c.epoch));
+    std::memcpy(&id,&c.id,sizeof(c.id));
+    std::memcpy(reinterpret_cast<unsigned char*>(&id)+sizeof(c.id),&c.epoch,sizeof(c.epoch));
+    return id;
+}
+DeviceV1::DeviceV1(::IGameInputDevice& owner,const ControllerValue& c,const char* name):View(owner) {
+    info_.vendorId=c.vendor;info_.productId=c.product;
+    info_.usage={1,5};info_.deviceId=idFor(c.connection);info_.deviceRootId=info_.deviceId;
+    info_.deviceFamily=gi1::GameInputFamilyHid;
+    info_.supportedInput=gi1::GameInputKindGamepad;
+    info_.supportedRumbleMotors=static_cast<gi1::GameInputRumbleMotors>((c.mainRumble?3u:0u)|(c.triggerRumble?12u:0u));
+    info_.displayName=name;
+    static const gi1::GameInputGamepadInfo labels{
+        gi1::GameInputLabelXboxStart,gi1::GameInputLabelXboxBack,gi1::GameInputLabelXboxA,gi1::GameInputLabelXboxB,
+        gi1::GameInputLabelXboxX,gi1::GameInputLabelXboxY,gi1::GameInputLabelXboxDPadUp,gi1::GameInputLabelXboxDPadDown,
+        gi1::GameInputLabelXboxDPadLeft,gi1::GameInputLabelXboxDPadRight,gi1::GameInputLabelXboxLeftShoulder,
+        gi1::GameInputLabelXboxRightShoulder,gi1::GameInputLabelXboxLeftStickButton,gi1::GameInputLabelXboxRightStickButton};
+    info_.gamepadInfo=&labels;
+}
+class Device final : public Counted<::IGameInputDevice,Device> {
+    Runtime& runtime_;
+    const ControllerValue value_;
+    const Lease lease_;
+    GameInputDeviceInfo info_{};
+    GameInputString name_{};
+    std::atomic<bool> connected_{true};
+    DeviceV1 v1_;
+public:
+    Device(Runtime& r,const ControllerValue& c,Lease l):runtime_(r),value_(c),lease_(l),v1_(*this,value_,value_.name.c_str()) {
+        info_.infoSize=static_cast<uint32_t>(sizeof(info_));info_.vendorId=c.vendor;info_.productId=c.product;info_.revisionNumber=c.revision;
+        info_.usage={1,5};info_.deviceId=idFor(c.connection);info_.deviceRootId=info_.deviceId;
+        info_.deviceFamily=GameInputFamilyHid;info_.supportedInput=GameInputKindGamepad;
+        info_.supportedRumbleMotors=static_cast<GameInputRumbleMotors>((c.mainRumble?3u:0u)|(c.triggerRumble?12u:0u));
+        name_.sizeInBytes=static_cast<uint32_t>(value_.name.size()+1);name_.data=value_.name.c_str();
+        // UTF-8 code point count (SDL names are UTF-8); no raw HID descriptor.
+        for(char ch:value_.name)if((static_cast<unsigned char>(ch)&0xc0u)!=0x80u)++name_.codePointCount;
+        info_.displayName=&name_;
+        static const GameInputGamepadInfo labels{GameInputLabelXboxStart,GameInputLabelXboxBack,GameInputLabelXboxA,GameInputLabelXboxB,
+            GameInputLabelXboxX,GameInputLabelXboxY,GameInputLabelXboxDPadUp,GameInputLabelXboxDPadDown,GameInputLabelXboxDPadLeft,
+            GameInputLabelXboxDPadRight,GameInputLabelXboxLeftShoulder,GameInputLabelXboxRightShoulder,GameInputLabelXboxLeftStickButton,GameInputLabelXboxRightStickButton};
+        info_.gamepadInfo=&labels;
+    }
+    Lease lease()const noexcept{return lease_;}
+    void disconnect()noexcept{connected_=false;}
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void** out) noexcept override{return query<::IGameInputDevice,gi1::IGameInputDevice>(this,&v1_,id,out);}
+    const GameInputDeviceInfo* STDMETHODCALLTYPE GetDeviceInfo() noexcept override{return &info_;}
+    GameInputDeviceStatus STDMETHODCALLTYPE GetDeviceStatus() noexcept override{return connected_?GameInputDeviceConnected|GameInputDeviceInputEnabled:GameInputDeviceNoStatus;}
+    void STDMETHODCALLTYPE GetBatteryState(GameInputBatteryState* s) noexcept override{if(s){*s={};s->status=GameInputBatteryUnknown;}}
+    HRESULT STDMETHODCALLTYPE CreateForceFeedbackEffect(uint32_t,const GameInputForceFeedbackParams*,IGameInputForceFeedbackEffect** x) noexcept override{return unsupported(x);}
+    bool STDMETHODCALLTYPE IsForceFeedbackMotorPoweredOn(uint32_t) noexcept override{return false;}
+    void STDMETHODCALLTYPE SetForceFeedbackMotorGain(uint32_t,float) noexcept override{}
+    HRESULT STDMETHODCALLTYPE SetHapticMotorState(uint32_t,const GameInputHapticFeedbackParams*) noexcept override{return E_NOTIMPL;}
+    void STDMETHODCALLTYPE SetRumbleState(const GameInputRumbleParams* p) noexcept override;
+    void STDMETHODCALLTYPE SetInputSynchronizationState(bool) noexcept override{}
+    void STDMETHODCALLTYPE SendInputSynchronizationHint() noexcept override{}
+    void STDMETHODCALLTYPE PowerOff() noexcept override{}
+    HRESULT STDMETHODCALLTYPE CreateRawDeviceReport(uint32_t,GameInputRawDeviceReportKind,IGameInputRawDeviceReport** x) noexcept override{return unsupported(x);}
+    HRESULT STDMETHODCALLTYPE GetRawDeviceFeature(uint32_t,IGameInputRawDeviceReport** x) noexcept override{return unsupported(x);}
+    HRESULT STDMETHODCALLTYPE SetRawDeviceFeature(IGameInputRawDeviceReport*) noexcept override{return E_NOTIMPL;}
+    HRESULT STDMETHODCALLTYPE SendRawDeviceOutput(IGameInputRawDeviceReport*) noexcept override{return E_NOTIMPL;}
+    HRESULT STDMETHODCALLTYPE SendRawDeviceOutputWithResponse(IGameInputRawDeviceReport*,IGameInputRawDeviceReport** x) noexcept override{return unsupported(x);}
+    HRESULT STDMETHODCALLTYPE ExecuteRawDeviceIoControl(uint32_t,size_t,const void*,size_t,void*,size_t* size) noexcept override{if(size)*size=0;return E_NOTIMPL;}
+    bool STDMETHODCALLTYPE AcquireExclusiveRawDeviceAccess(uint64_t) noexcept override{return false;}
+    void STDMETHODCALLTYPE ReleaseExclusiveRawDeviceAccess() noexcept override{}
+};
+
+class ReadingV1 final : public View<::IGameInputReading,gi1::IGameInputReading> {
+public:
+    explicit ReadingV1(::IGameInputReading& owner):View(owner){}
+    gi1::GameInputKind STDMETHODCALLTYPE GetInputKind() noexcept override{return gi1::GameInputKindGamepad;}
+    uint64_t STDMETHODCALLTYPE GetTimestamp() noexcept override{return owner_.GetTimestamp();}
+    void STDMETHODCALLTYPE GetDevice(gi1::IGameInputDevice** x) noexcept override{
+        if(!x)return;*x=nullptr;Ref<::IGameInputDevice> old;owner_.GetDevice(&old.p);if(old.p)as(old.p,x);
+    }
+    uint32_t STDMETHODCALLTYPE GetControllerAxisCount() noexcept override{return 0;}
+    uint32_t STDMETHODCALLTYPE GetControllerAxisState(uint32_t,float*) noexcept override{return 0;}
+    uint32_t STDMETHODCALLTYPE GetControllerButtonCount() noexcept override{return 0;}
+    uint32_t STDMETHODCALLTYPE GetControllerButtonState(uint32_t,bool*) noexcept override{return 0;}
+    uint32_t STDMETHODCALLTYPE GetControllerSwitchCount() noexcept override{return 0;}
+    uint32_t STDMETHODCALLTYPE GetControllerSwitchState(uint32_t,gi1::GameInputSwitchPosition*) noexcept override{return 0;}
+    uint32_t STDMETHODCALLTYPE GetKeyCount() noexcept override{return 0;}
+    uint32_t STDMETHODCALLTYPE GetKeyState(uint32_t,gi1::GameInputKeyState*) noexcept override{return 0;}
+    bool STDMETHODCALLTYPE GetMouseState(gi1::GameInputMouseState* x) noexcept override{return noState(x);}
+    bool STDMETHODCALLTYPE GetArcadeStickState(gi1::GameInputArcadeStickState* x) noexcept override{return noState(x);}
+    bool STDMETHODCALLTYPE GetFlightStickState(gi1::GameInputFlightStickState* x) noexcept override{return noState(x);}
+    bool STDMETHODCALLTYPE GetGamepadState(gi1::GameInputGamepadState* x) noexcept override{
+        if(!x)return false;::GameInputGamepadState s{};
+        if(!owner_.GetGamepadState(&s))return noState(x);
+        *x={static_cast<gi1::GameInputGamepadButtons>(s.buttons),s.leftTrigger,s.rightTrigger,s.leftThumbstickX,s.leftThumbstickY,s.rightThumbstickX,s.rightThumbstickY};return true;
+    }
+    bool STDMETHODCALLTYPE GetRacingWheelState(gi1::GameInputRacingWheelState* x) noexcept override{return noState(x);}
+    bool STDMETHODCALLTYPE GetUiNavigationState(gi1::GameInputUiNavigationState* x) noexcept override{return noState(x);}
+};
+class Reading final : public Counted<::IGameInputReading,Reading> {
+    Device& device_;const Snapshot value_;ReadingV1 v1_;
+public:
+    Reading(Device& d,Snapshot s):device_(d),value_(s),v1_(*this){device_.AddRef();}
+    ~Reading(){device_.Release();}
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void** out) noexcept override{return query<::IGameInputReading,gi1::IGameInputReading>(this,&v1_,id,out);}
+    GameInputKind STDMETHODCALLTYPE GetInputKind() noexcept override{return GameInputKindGamepad;}
+    uint64_t STDMETHODCALLTYPE GetSequenceNumber(GameInputKind kind) noexcept override{return kind&GameInputKindGamepad?value_.sequence:0;}
+    uint64_t STDMETHODCALLTYPE GetTimestamp() noexcept override{return value_.timestamp;}
+    void STDMETHODCALLTYPE GetDevice(IGameInputDevice** x) noexcept override{if(x){device_.AddRef();*x=&device_;}}
+    bool STDMETHODCALLTYPE GetRawReport(IGameInputRawDeviceReport** x) noexcept override{if(x)*x=nullptr;return false;}
+    uint32_t STDMETHODCALLTYPE GetControllerAxisCount() noexcept override{return 0;}
+    uint32_t STDMETHODCALLTYPE GetControllerAxisState(uint32_t,float*) noexcept override{return 0;}
+    uint32_t STDMETHODCALLTYPE GetControllerButtonCount() noexcept override{return 0;}
+    uint32_t STDMETHODCALLTYPE GetControllerButtonState(uint32_t,bool*) noexcept override{return 0;}
+    uint32_t STDMETHODCALLTYPE GetControllerSwitchCount() noexcept override{return 0;}
+    uint32_t STDMETHODCALLTYPE GetControllerSwitchState(uint32_t,GameInputSwitchPosition*) noexcept override{return 0;}
+    uint32_t STDMETHODCALLTYPE GetKeyCount() noexcept override{return 0;}
+    uint32_t STDMETHODCALLTYPE GetKeyState(uint32_t,GameInputKeyState*) noexcept override{return 0;}
+    bool STDMETHODCALLTYPE GetMouseState(GameInputMouseState* x) noexcept override{return noState(x);}
+    uint32_t STDMETHODCALLTYPE GetTouchCount() noexcept override{return 0;}
+    uint32_t STDMETHODCALLTYPE GetTouchState(uint32_t,GameInputTouchState*) noexcept override{return 0;}
+    bool STDMETHODCALLTYPE GetMotionState(GameInputMotionState* x) noexcept override{return noState(x);}
+    bool STDMETHODCALLTYPE GetArcadeStickState(GameInputArcadeStickState* x) noexcept override{return noState(x);}
+    bool STDMETHODCALLTYPE GetFlightStickState(GameInputFlightStickState* x) noexcept override{return noState(x);}
+    bool STDMETHODCALLTYPE GetGamepadState(GameInputGamepadState* x) noexcept override{
+        if(!x)return false;const auto& s=value_.state;
+        *x={static_cast<GameInputGamepadButtons>(s.buttons),s.leftTrigger,s.rightTrigger,s.leftThumbstickX,s.leftThumbstickY,s.rightThumbstickX,s.rightThumbstickY};return true;
+    }
+    bool STDMETHODCALLTYPE GetRacingWheelState(GameInputRacingWheelState* x) noexcept override{return noState(x);}
+    bool STDMETHODCALLTYPE GetUiNavigationState(GameInputUiNavigationState* x) noexcept override{return noState(x);}
+};
+
+struct Runtime {
+    const std::thread::id owner=std::this_thread::get_id();
+    // Never destroyed from loader lock. The module is pinned; owner explicitly closes.
+    std::unique_ptr<Backend> backend;
+    std::unique_ptr<SdlPort> port;
+    std::unique_ptr<InputSession> session;
+    std::map<uint64_t,Device*> devices;
+    bool closed=false;
+    Runtime():backend(std::make_unique<Backend>(false)),port(std::make_unique<SdlPort>(*backend)),session(std::make_unique<InputSession>(*port)){}
+    bool owns()const noexcept{return std::this_thread::get_id()==owner;}
+    HRESULT refresh() {
+        if(!owns())return RPC_E_WRONG_THREAD;
+        if(closed)return GAMEINPUT_E_DEVICE_DISCONNECTED;
+        auto frame=session->poll();
+        for(auto it=devices.begin();it!=devices.end();) {
+            const auto token=it->second->lease().connection;
+            const auto found=std::find_if(frame.batch.controllers.begin(),frame.batch.controllers.end(),[token](const auto& c){return c.connection==token;});
+            if(found==frame.batch.controllers.end()){it->second->disconnect();it->second->Release();it=devices.erase(it);}
+            else ++it;
+        }
+        for(const auto& c:frame.batch.controllers)if(!devices.count(c.connection.epoch)){
+            // Insert a null slot first; rollback if allocation fails.
+            auto it=devices.emplace(c.connection.epoch,nullptr).first;
+            try{it->second=new Device(*this,c,session->lease(c.connection));}
+            catch(...){devices.erase(it);throw;}
+        }
+        return frame.access==Access::ok?S_OK:E_FAIL;
+    }
+    HRESULT shutdown() noexcept {
+        if(!owns())return RPC_E_WRONG_THREAD;
+        if(closed)return S_FALSE;
+        closed=true;
+        const auto result=session->close();
+        for(auto& d:devices){d.second->disconnect();d.second->Release();}
+        devices.clear();session.reset();port.reset();backend.reset();
+        SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+        return result==Access::ok?S_OK:E_FAIL;
+    }
+};
+void Device::SetRumbleState(const GameInputRumbleParams* p) noexcept {
+    try {
+        if(!runtime_.owns()||runtime_.closed)return;
+        // An incomplete scan refuses new output inside InputSession; it still
+        // permits a stop. Never send to a stale lease or another pad.
+        runtime_.refresh();
+        runtime_.session->output(lease_,p?motors(p->lowFrequency,p->highFrequency,p->leftTrigger,p->rightTrigger):Motors{},p?250u:0u);
+    }catch(...){}
+}
+
+class InputV1 final : public View<::IGameInput,gi1::IGameInput> {
+public:
+    explicit InputV1(::IGameInput& owner):View(owner){}
+    uint64_t STDMETHODCALLTYPE GetCurrentTimestamp() noexcept override{return owner_.GetCurrentTimestamp();}
+    HRESULT STDMETHODCALLTYPE GetCurrentReading(gi1::GameInputKind kind,gi1::IGameInputDevice* device,gi1::IGameInputReading** x) noexcept override{
+        if(!x)return E_POINTER;*x=nullptr;Ref<::IGameInputDevice> d;Ref<::IGameInputReading> reading;
+        if(device&&FAILED(as(device,&d.p)))return GAMEINPUT_E_DEVICE_NOT_FOUND;
+        const auto hr=owner_.GetCurrentReading(static_cast<GameInputKind>(kind),d.p,&reading.p);
+        return FAILED(hr)?hr:as(reading.p,x);
+    }
+    HRESULT STDMETHODCALLTYPE GetNextReading(gi1::IGameInputReading*,gi1::GameInputKind,gi1::IGameInputDevice*,gi1::IGameInputReading** x) noexcept override{return unsupported(x);}
+    HRESULT STDMETHODCALLTYPE GetPreviousReading(gi1::IGameInputReading*,gi1::GameInputKind,gi1::IGameInputDevice*,gi1::IGameInputReading** x) noexcept override{return unsupported(x);}
+    HRESULT STDMETHODCALLTYPE RegisterReadingCallback(gi1::IGameInputDevice*,gi1::GameInputKind,void*,gi1::GameInputReadingCallback,gi1::GameInputCallbackToken* t) noexcept override{return tokenUnsupported(t);}
+    HRESULT STDMETHODCALLTYPE RegisterDeviceCallback(gi1::IGameInputDevice*,gi1::GameInputKind,gi1::GameInputDeviceStatus,gi1::GameInputEnumerationKind,void*,gi1::GameInputDeviceCallback,gi1::GameInputCallbackToken* t) noexcept override{return tokenUnsupported(t);}
+    HRESULT STDMETHODCALLTYPE RegisterSystemButtonCallback(gi1::IGameInputDevice*,gi1::GameInputSystemButtons,void*,gi1::GameInputSystemButtonCallback,gi1::GameInputCallbackToken* t) noexcept override{return tokenUnsupported(t);}
+    HRESULT STDMETHODCALLTYPE RegisterKeyboardLayoutCallback(gi1::IGameInputDevice*,void*,gi1::GameInputKeyboardLayoutCallback,gi1::GameInputCallbackToken* t) noexcept override{return tokenUnsupported(t);}
+    void STDMETHODCALLTYPE StopCallback(gi1::GameInputCallbackToken) noexcept override{}
+    bool STDMETHODCALLTYPE UnregisterCallback(gi1::GameInputCallbackToken) noexcept override{return false;}
+    HRESULT STDMETHODCALLTYPE CreateDispatcher(gi1::IGameInputDispatcher** x) noexcept override{return unsupported(x);}
+    HRESULT STDMETHODCALLTYPE FindDeviceFromId(const APP_LOCAL_DEVICE_ID* id,gi1::IGameInputDevice** x) noexcept override{
+        if(!x)return E_POINTER;*x=nullptr;Ref<::IGameInputDevice> result;
+        const auto hr=owner_.FindDeviceFromId(id,&result.p);return FAILED(hr)?hr:as(result.p,x);
+    }
+    HRESULT STDMETHODCALLTYPE FindDeviceFromPlatformString(LPCWSTR,gi1::IGameInputDevice** x) noexcept override{return unsupported(x);}
+    void STDMETHODCALLTYPE SetFocusPolicy(gi1::GameInputFocusPolicy) noexcept override{}
+};
+class Input final : public Counted<::IGameInput,Input> {
+    Runtime& runtime_;InputV1 v1_;
+public:
+    explicit Input(Runtime& r):runtime_(r),v1_(*this){}
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void** out) noexcept override{return query<::IGameInput,gi1::IGameInput>(this,&v1_,id,out);}
+    uint64_t STDMETHODCALLTYPE GetCurrentTimestamp() noexcept override{return micros();}
+    HRESULT STDMETHODCALLTYPE GetCurrentReading(GameInputKind kind,IGameInputDevice* device,IGameInputReading** x) noexcept override{
+        if(!x)return E_POINTER;*x=nullptr;
+        if(!(kind&GameInputKindGamepad))return GAMEINPUT_E_READING_NOT_FOUND;
+        try{
+            const auto hr=runtime_.refresh();if(FAILED(hr))return hr;
+            for(const auto& item:runtime_.devices) {
+                auto d=item.second;
+                if(device&&device!=static_cast<IGameInputDevice*>(d))continue;
+                auto read=runtime_.session->read(d->lease());
+                if(read.access!=Access::ok||!read.snapshot)continue;
+                *x=new Reading(*d,*read.snapshot);return S_OK;
+            }
+            return device?GAMEINPUT_E_DEVICE_DISCONNECTED:GAMEINPUT_E_READING_NOT_FOUND;
+        }catch(const std::bad_alloc&){return E_OUTOFMEMORY;}catch(...){return E_FAIL;}
+    }
+    HRESULT STDMETHODCALLTYPE GetNextReading(IGameInputReading*,GameInputKind,IGameInputDevice*,IGameInputReading** x) noexcept override{return unsupported(x);}
+    HRESULT STDMETHODCALLTYPE GetPreviousReading(IGameInputReading*,GameInputKind,IGameInputDevice*,IGameInputReading** x) noexcept override{return unsupported(x);}
+    HRESULT STDMETHODCALLTYPE GetTemporalReading(uint64_t,IGameInputDevice*,IGameInputReading** x) noexcept override{return unsupported(x);}
+    HRESULT STDMETHODCALLTYPE RegisterReadingCallback(IGameInputDevice*,GameInputKind,float,void*,GameInputReadingCallback,GameInputCallbackToken* t) noexcept override{return tokenUnsupported(t);}
+    HRESULT STDMETHODCALLTYPE RegisterDeviceCallback(IGameInputDevice*,GameInputKind,GameInputDeviceStatus,GameInputEnumerationKind,void*,GameInputDeviceCallback,GameInputCallbackToken* t) noexcept override{return tokenUnsupported(t);}
+    HRESULT STDMETHODCALLTYPE RegisterGuideButtonCallback(IGameInputDevice*,void*,GameInputGuideButtonCallback,GameInputCallbackToken* t) noexcept override{return tokenUnsupported(t);}
+    HRESULT STDMETHODCALLTYPE RegisterKeyboardLayoutCallback(IGameInputDevice*,void*,GameInputKeyboardLayoutCallback,GameInputCallbackToken* t) noexcept override{return tokenUnsupported(t);}
+    void STDMETHODCALLTYPE StopCallback(GameInputCallbackToken) noexcept override{}
+    bool STDMETHODCALLTYPE UnregisterCallback(GameInputCallbackToken,uint64_t) noexcept override{return false;}
+    HRESULT STDMETHODCALLTYPE CreateDispatcher(IGameInputDispatcher** x) noexcept override{return unsupported(x);}
+    HRESULT STDMETHODCALLTYPE CreateAggregateDevice(GameInputKind,IGameInputDevice** x) noexcept override{return unsupported(x);}
+    HRESULT STDMETHODCALLTYPE FindDeviceFromId(const APP_LOCAL_DEVICE_ID* id,IGameInputDevice** x) noexcept override{
+        if(!x)return E_POINTER;*x=nullptr;if(!id)return E_POINTER;
+        try{
+            const auto hr=runtime_.refresh();if(FAILED(hr))return hr;
+            for(const auto& d:runtime_.devices)if(!std::memcmp(id,&d.second->GetDeviceInfo()->deviceId,sizeof(*id))){
+                d.second->AddRef();*x=d.second;return S_OK;
+            }
+            return GAMEINPUT_E_DEVICE_NOT_FOUND;
+        }catch(const std::bad_alloc&){return E_OUTOFMEMORY;}catch(...){return E_FAIL;}
+    }
+    HRESULT STDMETHODCALLTYPE FindDeviceFromObject(IUnknown*,IGameInputDevice** x) noexcept override{return unsupported(x);}
+    HRESULT STDMETHODCALLTYPE FindDeviceFromPlatformHandle(HANDLE,IGameInputDevice** x) noexcept override{return unsupported(x);}
+    HRESULT STDMETHODCALLTYPE FindDeviceFromPlatformString(LPCWSTR,IGameInputDevice** x) noexcept override{return unsupported(x);}
+    HRESULT STDMETHODCALLTYPE EnableOemDeviceSupport(uint16_t,uint16_t,uint8_t,uint8_t) noexcept override{return E_NOTIMPL;}
+    void STDMETHODCALLTYPE SetFocusPolicy(GameInputFocusPolicy) noexcept override{}
+};
+Runtime* runtime=nullptr; // pinned and explicit owner shutdown; no SDL in static destructors
+std::mutex factoryLock;
+int moduleAnchor=0;
+}
+#ifdef _M_IX86
+#pragma comment(linker,"/EXPORT:GameInputCreate=_GameInputCreate@4")
+#pragma comment(linker,"/EXPORT:GameInputSDL3Shutdown=_GameInputSDL3Shutdown@0")
+#endif
+extern "C" __declspec(dllexport) HRESULT WINAPI GameInputCreate(IGameInput** output) noexcept {
+    if(!output)return E_POINTER;*output=nullptr;
+    try{
+        std::lock_guard<std::mutex> lock(factoryLock);
+        wchar_t opt[2]{};
+        if(GetEnvironmentVariableW(L"GAMEINPUT2SDL3_EXPERIMENTAL",opt,2)!=1||opt[0]!=L'1')
+            return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+        if(!runtime){
+            // Do not share pre-initialized SDL in this experimental DLL. The
+            // caller must invoke factory on its main thread outside DllMain.
+            if(SDL_WasInit(0)!=0)return HRESULT_FROM_WIN32(ERROR_BUSY);
+            HMODULE module=nullptr;
+            if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN|GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+                reinterpret_cast<LPCWSTR>(&moduleAnchor),&module))return HRESULT_FROM_WIN32(GetLastError());
+            SDL_SetMainReady();
+            if(!SDL_InitSubSystem(SDL_INIT_GAMEPAD))return E_FAIL;
+            try{runtime=new Runtime;}
+            catch(...){SDL_QuitSubSystem(SDL_INIT_GAMEPAD);throw;}
+        }
+        if(!runtime->owns())return RPC_E_WRONG_THREAD;
+        if(runtime->closed)return GAMEINPUT_E_DEVICE_DISCONNECTED;
+        *output=new Input(*runtime);return S_OK;
+    }catch(const std::bad_alloc&){return E_OUTOFMEMORY;}catch(...){return E_FAIL;}
+}
+extern "C" __declspec(dllexport) HRESULT WINAPI GameInputSDL3Shutdown() noexcept {
+    try{std::lock_guard<std::mutex> lock(factoryLock);return runtime?runtime->shutdown():S_FALSE;}
+    catch(...){return E_FAIL;}
+}

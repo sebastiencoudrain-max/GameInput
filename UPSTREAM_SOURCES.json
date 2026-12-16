@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "branch": "Gameinput",
+  "integrationState": "separate-backends",
+  "sources": {
+    "xinput": {
+      "branch": "dev-1.5.0",
+      "commit": "1ef8bf45e18ff299cd0c488f22e428a64133a00f",
+      "tree": "a19f9fbc895a4f55d557edfc3d3d724189cdc2e8",
+      "location": ".",
+      "relationship": "integration root baseline"
+    },
+    "sdl3": {
+      "branch": "gameinput2sdl3",
+      "commit": "552f604f745a11077216295469ddc0bf8f51cd5f",
+      "tree": "f0e60d41c8f0bc08f93f169e6bdabec945850acc",
+      "location": "backends/sdl3",
+      "relationship": "exact imported subtree"
+    }
+  }
+}

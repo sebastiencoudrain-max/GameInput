@@ -1,0 +1,85 @@
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include "../gameinput.h"
+#include <windows.h>
+#include <cstdio>
+
+using CreateFn = HRESULT (WINAPI*)(IGameInput**);
+
+#define CHECK(expr) do { if (!(expr)) { std::fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #expr); return 1; } } while (0)
+
+struct CallbackState
+{
+    IGameInputDevice* device = nullptr;
+    GameInputCallbackToken token = 0;
+    uint64_t timestamp = 0;
+    unsigned calls = 0;
+};
+
+static void CALLBACK OnDevice(GameInputCallbackToken token, void* context,
+    IGameInputDevice* device, uint64_t timestamp,
+    GameInputDeviceStatus current, GameInputDeviceStatus)
+{
+    auto& data = *static_cast<CallbackState*>(context);
+    if ((current & GameInputDeviceConnected) != 0)
+    {
+        data.device = device;
+        data.token = token;
+        data.timestamp = timestamp;
+        ++data.calls;
+    }
+}
+
+int wmain(int argc, wchar_t** argv)
+{
+    CHECK(argc == 2);
+    SetEnvironmentVariableW(L"GAMEINPUT2XINPUT_LOG", L"0");
+    HMODULE dll = LoadLibraryW(argv[1]);
+    if (dll == nullptr)
+        std::fprintf(stderr, "LoadLibraryW error: %lu\n", GetLastError());
+    CHECK(dll != nullptr);
+    auto create = reinterpret_cast<CreateFn>(GetProcAddress(dll, "GameInputCreate"));
+    CHECK(create != nullptr);
+    CHECK(create(nullptr) == E_POINTER);
+
+    IGameInput* input = nullptr;
+    CHECK(SUCCEEDED(create(&input)) && input != nullptr);
+    const auto start = input->GetCurrentTimestamp();
+    Sleep(20);
+    const auto end = input->GetCurrentTimestamp();
+    CHECK(start > 0 && end > start);
+    CHECK(end - start >= 10000);
+
+    CallbackState data;
+    GameInputCallbackToken token = 999;
+    CHECK(input->RegisterDeviceCallback(nullptr, GameInputKindGamepad,
+        GameInputDeviceConnected, GameInputBlockingEnumeration, &data, nullptr, &token) == E_POINTER);
+    CHECK(token == 0);
+    CHECK(SUCCEEDED(input->RegisterDeviceCallback(nullptr, GameInputKindGamepad,
+        GameInputDeviceConnected, GameInputBlockingEnumeration, &data, OnDevice, &token)));
+    CHECK(data.calls == 1 && data.device != nullptr && token != 0 && token == data.token);
+    CHECK(data.timestamp >= end);
+    CHECK(data.device->GetDeviceInfo() != nullptr);
+    GameInputBatteryState battery = {};
+    data.device->GetBatteryState(&battery);
+    CHECK(battery.status == GameInputBatteryUnknown);
+
+    CHECK(input->GetCurrentReading(GameInputKindGamepad, data.device, nullptr) == E_POINTER);
+    IGameInputReading* reading = nullptr;
+    CHECK(SUCCEEDED(input->GetCurrentReading(GameInputKindGamepad, data.device, &reading)));
+    CHECK(reading != nullptr && reading->GetInputKind() == GameInputKindGamepad);
+    IGameInputDevice* readingDevice = nullptr;
+    reading->GetDevice(&readingDevice);
+    CHECK(readingDevice == data.device);
+    CHECK(!reading->GetGamepadState(nullptr));
+    // Hardware is optional on CI; exercise the polling path without assuming a device.
+    GameInputGamepadState gamepad = {};
+    (void)reading->GetGamepadState(&gamepad);
+    readingDevice->Release();
+    reading->Release();
+    input->Release();
+    CHECK(FreeLibrary(dll) != FALSE);
+    std::puts("DLL smoke test passed");
+    return 0;
+}
