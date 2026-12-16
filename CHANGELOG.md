@@ -2,6 +2,8 @@
 
 ## 1.5.0-dev
 
+- Quality: keep the logger sink's intentionally unused metadata parameter unnamed and mark the header-local timestamp streaming overload inline (C4100/C4505); compile the existing rotating-log regression test with /W4 /WX on both architectures. No input or logging behavior changes.
+
 - dev.4: implement observed previous-reading traversal in multi/v1, immutable v1 single-device journal, explicit failures when no sample exists, typed gamepad reading callbacks (v0 multi threshold zero / v1 both modes); one bounded callback registry, retained queued snapshots, cancellation and optional existing-worker polling. Preserve v0 default mutable semantics, stable releases and physical test scope.
 - dev.5: test both journal modes, cross-version ownership, expiration, disconnect and reentrant/concurrent cancellation; independent SDK v0/v1 binary translation units including hardware-free v1 vtable checks. Fail the measured v0 contract gate on mismatch. Add coverage matrix and physical RC1 checklist.
 

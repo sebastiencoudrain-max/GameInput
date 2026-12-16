@@ -538,7 +538,7 @@ namespace AixLog
 
     /// ostream operators << for the meta data structs
     static std::ostream& operator<<(std::ostream& os, const Severity& log_severity);
-    static std::ostream& operator<<(std::ostream& os, const Timestamp& timestamp);
+    static inline std::ostream& operator<<(std::ostream& os, const Timestamp& timestamp);
     static std::ostream& operator<<(std::ostream& os, const Tag& tag);
     static std::ostream& operator<<(std::ostream& os, const Function& function);
     static std::ostream& operator<<(std::ostream& os, const Conditional& conditional);
@@ -847,7 +847,7 @@ namespace AixLog
         {
         }
 
-        void log(const Metadata& metadata, const std::string& message) override
+        void log(const Metadata& /*metadata*/, const std::string& message) override
         {
 #ifdef UNICODE
             std::wstring wide = std::wstring(message.begin(), message.end());
@@ -1159,7 +1159,7 @@ namespace AixLog
         return os;
     }
 
-    static std::ostream& operator<<(std::ostream& os, const Timestamp& timestamp)
+    static inline std::ostream& operator<<(std::ostream& os, const Timestamp& timestamp)
     {
         Log* log = dynamic_cast<Log*>(os.rdbuf());
         if (log != nullptr)
