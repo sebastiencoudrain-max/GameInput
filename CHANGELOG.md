@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.5.0-dev
+
+- Start the GameInput API/ABI development cycle from the accepted 1.3.0 engine on a dedicated branch.
+- Preserve the legacy ABI header and previous regression tests; compile independent SDK v0/v1 contract probes for x86 and x64 and record header fingerprints, interface IDs, method order, sizes and selected signatures.
+- Development packages are explicitly pre-release; the current engine does not yet implement v1 runtime interfaces.
+
 ## 1.3.0 (stable; maintainer accepted 2026-12-14)
 
 - RENNSPORT physical acceptance: Xbox One controllers, both arcade controllers and Oniverse Walli XHD-9017; hot reconnect and replacement by another controller work in single-controller gameplay. Simultaneous multiplayer not tested.

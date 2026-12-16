@@ -582,7 +582,7 @@ void Draw(HDC dc)
     Text(dc,Sidebar+24,9,L"GameInput Test Center",RGB(235,241,247));
     SelectObject(dc,font);
     Text(dc,16,48,L"TEST CENTER",RGB(143,166,185));
-    Text(dc,16,850,L"1.3.0",RGB(143,166,185));
+    Text(dc,16,850,L"1.5.0-dev",RGB(143,166,185));
     Text(dc,Sidebar+750,14,L"XINPUT / GAMEINPUT",RGB(143,166,185));
     if(page==Page::Controllers){
         Text(dc,Sidebar+24,150,demo?L"DEMO  /  SIMULATED INPUT":(valid?L"INPUT LIVE":L"NO ACTIVE READING"),valid?RGB(87,218,132):RGB(255,178,92));
@@ -617,7 +617,7 @@ void Draw(HDC dc)
             Text(dc,Sidebar+24,304,L"Compare architectures, exports, direct imports and local checksums.");
             Text(dc,Sidebar+24,334,L"Static inspection only; no game code is executed.");
         }else{
-            Text(dc,Sidebar+24,248,L"GameInput2XInput 1.3.0 | GPL-3.0");
+            Text(dc,Sidebar+24,248,L"GameInput2XInput 1.5.0-dev | GPL-3.0");
 #if defined(_WIN64)
             Text(dc,Sidebar+24,282,L"Test Center architecture: x64");
 #else
@@ -962,7 +962,7 @@ int WINAPI wWinMain(HINSTANCE instance,HINSTANCE,LPWSTR cmd,int show)
         width=(std::min)(width,static_cast<int>(work.right-work.left));
         height=(std::min)(height,static_cast<int>(work.bottom-work.top));
     }
-    HWND h=CreateWindowW(cls.lpszClassName,L"GameInput Test Center - 1.3.0",style,CW_USEDEFAULT,CW_USEDEFAULT,
+    HWND h=CreateWindowW(cls.lpszClassName,L"GameInput Test Center - 1.5.0-dev",style,CW_USEDEFAULT,CW_USEDEFAULT,
         width,height,nullptr,nullptr,instance,nullptr);
     if(!h)return 1;
     ShowWindow(h,(smoke||liveSmoke)?SW_SHOWNOACTIVATE:show);UpdateWindow(h);
