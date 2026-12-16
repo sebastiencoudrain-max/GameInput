@@ -5,9 +5,9 @@ VS_VERSION_INFO VERSIONINFO
  PRODUCTVERSION 1,5,0,0
  FILEFLAGSMASK VS_FFI_FILEFLAGSMASK
 #ifdef _DEBUG
- FILEFLAGS VS_FF_DEBUG | VS_FF_PRERELEASE
+ FILEFLAGS VS_FF_DEBUG
 #else
- FILEFLAGS VS_FF_PRERELEASE
+ FILEFLAGS 0
 #endif
  FILEOS VOS_NT_WINDOWS32
  FILETYPE VFT_DLL
@@ -18,11 +18,11 @@ BEGIN
         BLOCK "040904B0"
         BEGIN
             VALUE "FileDescription", "GameInput to XInput compatibility library\0"
-            VALUE "FileVersion", "1.5.0-rc1\0"
+            VALUE "FileVersion", "1.5.0\0"
             VALUE "InternalName", "gameinput2xinput\0"
             VALUE "OriginalFilename", "gameinput2xinput.dll\0"
             VALUE "ProductName", "GameInput2XInput\0"
-            VALUE "ProductVersion", "1.5.0-rc1\0"
+            VALUE "ProductVersion", "1.5.0\0"
         END
     END
     BLOCK "VarFileInfo"

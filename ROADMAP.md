@@ -10,3 +10,7 @@
 Compatibility evidence is recorded in docs/COMPATIBILITY.md. Original upstream code remains archived on original.
 
 See [docs/BRANCHING.md](docs/BRANCHING.md) for branch policy.
+
+## 1.5.0 stable decision
+
+The maintainer accepted RC1 in the scoped RENNSPORT/Batocera profile. Promote on master with unchanged engine, no 1.4 acceptance implied. Continue XInput and separate SDL3 research in parallel; `Gameinput` is experimental convergence. See [release notes](RELEASE_NOTES.md).

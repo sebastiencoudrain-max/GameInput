@@ -1,14 +1,26 @@
-# GameInput2XInput 1.5.0-rc1 — release candidate
+# GameInput2XInput 1.5.0 — stable
 
-This development cycle targets GameInput interface and ABI compatibility. The
-v0 COM milestone implements IUnknown identity and client references, preserving
-the process/module-owned engine, embedded devices and legacy reading anchors.
-Immutable snapshots own a device reference and keep their independent lifetime.
-A module must remain loaded while callers hold references; autonomous mode
-retains its existing opt-in process pin. v1 interfaces are exposed via QueryInterface with distinct SDK vtables and common identity. Current/next/previous immutable observed snapshots and typed gamepad reading callbacks are implemented in v1; v0 multi also receives previous reads and threshold-zero callbacks. The v0 legacy path is preserved. Support remains partial. The CI SDK inventory builds independent
-clients against the checked-in header and official v0 and v1 headers, in
-addition to the existing build, tests and PE checks. Independent v1 DLL and simulated controller tests gate publication. Reports and automated checks do not establish full runtime COM conformance or physical compatibility. See [v1 limitations](docs/GAMEINPUT_V1.md).
+Promoted by the maintainer from the physically tested [1.5.0 RC1](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.5.0-rc1) (source `6d94bf96389f2abaf70e95a548af5b7c8b416ac1`). Only release metadata, documentation and publication workflow are changed for 1.5.0. No new runtime or backend changes.
 
-Stable release: [v1.3.0](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.3.0).
-Use the stable release for ordinary gameplay. This candidate and the development builds are
-pre-releases and do not replace Latest. See the changelog for subsequent work.
+## Accepted scope — 16 December 2026
+
+RENNSPORT, Batocera 44 / Proton, single-player gameplay. Maintainer reports three controllers responding individually (two Xbox 360 USB and one Xbox Wireless Bluetooth), both with and without the local Bluetooth-priority service, with `MultiPad=1` and `Hotplug.Enabled=0`. In-game Bluetooth and USB reconnection, physical vibration, and repeated game start/exit passed in this profile. The default legacy mono mode exposes only one virtual controller, as designed. For this game the recommended local INI is:
+
+```ini
+[General]
+MultiPad=1
+
+[Hotplug]
+Enabled=0
+```
+
+Other games may need different settings. The default remains unchanged. This test does not establish simultaneous multiplayer, all controller types, physical motor-channel independence or vibration stop on exit, autonomous hotplug, Windows physical acceptance, other Proton distributions, complete GameInput ABI/API conformance or formal 1.4 acceptance. SDL3 POC and the Gameinput convergence branch are separate experimental work.
+
+## Changes since 1.3.0
+
+- v0 COM reference ownership, versioned v1 interface views sharing object identity.
+- Versioned immutable observed-reading journal, current/next/previous, typed callbacks and explicit errors for unsupported behavior.
+- Independent SDK clients and v0/v1 ABI, lifecycle, regression, dependency, packaging gates on x86 and x64.
+- Partial APIs; see [limitations](docs/GAMEINPUT_V1.md). Backup any local DLL/config, choose game EXE architecture, use only permitted game-local loading. Restore [1.3.0](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.3.0) if needed.
+
+[Physical validation record](docs/COMPATIBILITY.md) · [French installation guide](docs/INSTALLATION_LINUX_FR.md) · [Changelog](CHANGELOG.md)

@@ -1,6 +1,6 @@
-# Installation sous Linux — GameInput2XInput 1.3.0
+# Installation sous Linux — GameInput2XInput 1.5.0
 
-[English version](LINUX_INSTALLATION.md) · [Version stable](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.3.0) · [Compatibilité](COMPATIBILITY.md)
+[English version](LINUX_INSTALLATION.md) · [Version stable](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.5.0) · [Compatibilité](COMPATIBILITY.md)
 
 ## 1. Périmètre et état des essais
 
@@ -21,7 +21,7 @@ Les procédures ci-dessous sont des instructions d'installation proposées, et n
 ## 2. Préparation commune (les sept cibles)
 
 1. Vérifier que le jeu Windows démarre avec son runner actuel sans la DLL et noter le comportement des manettes. Garder la même version du jeu, le même runner et le même préfixe pour la comparaison. Tester d'abord une manette connectée avant lancement.
-2. Télécharger l'archive runtime [v1.3.0-x64.zip](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/download/v1.3.0/v1.3.0-x64.zip) ou [v1.3.0-x86.zip](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/download/v1.3.0/v1.3.0-x86.zip). Ne pas choisir une archive tools-only ou HID research. Les archives officielles contiennent déjà gameinput.dll.
+2. Télécharger l'archive runtime [v1.5.0-x64.zip](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/download/v1.5.0/v1.5.0-x64.zip) ou [v1.5.0-x86.zip](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/download/v1.5.0/v1.5.0-x86.zip). Ne pas choisir une archive tools-only ou HID research. Les archives officielles contiennent déjà gameinput.dll.
 3. Identifier le véritable EXE qui charge GameInput (pas nécessairement le launcher). Exécuter dans un terminal, avec le chemin réel :
 
 ~~~sh
@@ -65,7 +65,7 @@ Ne pas copier dans system32, syswow64, le répertoire de Proton ou /usr/lib. Ne 
 
 ## Tutoriel débutant — commandes à copier-coller
 
-**Important :** le nom du projet est GameInput2XInput, mais les ZIP officiels 1.3.0 contiennent déjà `gameinput.dll`. Ne pas la renommer. `gameinput2xinput.dll` est le nom intermédiaire de compilation, pas le fichier à rechercher dans les releases. Le fichier INI conserve son propre nom `gameinput2xinput.ini`.
+**Important :** le nom du projet est GameInput2XInput, mais les ZIP officiels 1.5.0 contiennent déjà `gameinput.dll`. Ne pas la renommer. `gameinput2xinput.dll` est le nom intermédiaire de compilation, pas le fichier à rechercher dans les releases. Le fichier INI conserve son propre nom `gameinput2xinput.ini`.
 
 ### A. Ouvrir un terminal et trouver le bon EXE
 
@@ -117,13 +117,13 @@ Copier le bloc entier. Il choisit le ZIP à partir de l'architecture de l'EXE, c
     *PE32*80386*) ARCH=x86 ;;
     *) echo "STOP: unsupported or unknown executable architecture"; exit 1 ;;
   esac
-  BASE=https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/download/v1.3.0
-  ZIP="v1.3.0-$ARCH.zip"
-  WORK="$(mktemp -d "$HOME/gameinput2xinput-1.3.0.XXXXXX")"
+  BASE=https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/download/v1.5.0
+  ZIP="v1.5.0-$ARCH.zip"
+  WORK="$(mktemp -d "$HOME/gameinput2xinput-1.5.0.XXXXXX")"
   cd "$WORK"
   curl -fL --retry 2 "$BASE/$ZIP" -o "$ZIP"
-  curl -fL --retry 2 "$BASE/v1.3.0-SHA256.txt" -o v1.3.0-SHA256.txt
-  grep -F "  $ZIP" v1.3.0-SHA256.txt | sha256sum -c -
+  curl -fL --retry 2 "$BASE/v1.5.0-SHA256.txt" -o v1.5.0-SHA256.txt
+  grep -F "  $ZIP" v1.5.0-SHA256.txt | sha256sum -c -
   unzip -q "$ZIP" -d package
   cd package
   sha256sum -c SHA256.txt
@@ -132,7 +132,7 @@ Copier le bloc entier. Il choisit le ZIP à partir de l'architecture de l'EXE, c
 )
 ~~~
 
-Résultat attendu : `v1.3.0-x64.zip: OK` (ou x86), puis `gameinput.dll: OK` et les autres fichiers vérifiés. Noter la ligne Package ready. Les ZIP sont aussi téléchargeables depuis [Releases](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.3.0). Si curl est absent, télécharger le ZIP et le fichier v1.3.0-SHA256.txt via le navigateur ; extraire dans un nouveau dossier et effectuer les mêmes contrôles avant copie.
+Résultat attendu : `v1.5.0-x64.zip: OK` (ou x86), puis `gameinput.dll: OK` et les autres fichiers vérifiés. Noter la ligne Package ready. Les ZIP sont aussi téléchargeables depuis [Releases](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.5.0). Si curl est absent, télécharger le ZIP et le fichier v1.5.0-SHA256.txt via le navigateur ; extraire dans un nouveau dossier et effectuer les mêmes contrôles avant copie.
 
 ### C. Installer uniquement gameinput.dll et sauvegarder l'original
 
@@ -472,7 +472,7 @@ Ce n'est pas une commande générique pour Proton ou UMU. Ne jamais substituer l
 
 ## 12. Configuration facultative, commune aux sept cibles
 
-La 1.3.0 utilise une configuration locale à côté de la DLL. L'INI est facultatif. Pour un premier essai conserver le mode historique par défaut (une manette virtuelle). Exemple gameinput2xinput.ini :
+La 1.5.0 utilise une configuration locale à côté de la DLL. L'INI est facultatif. Pour un premier essai conserver le mode historique par défaut (une manette virtuelle). Exemple gameinput2xinput.ini :
 
 ~~~ini
 [General]
@@ -488,7 +488,7 @@ MaxFiles=3
 Console=true
 ~~~
 
-Les valeurs d'environnement prévalent sur l'INI ; redémarrer après modification. MultiPad=true est une option expérimentée en CI (jusqu'à quatre slots XInput) ; le multijoueur physique n'est pas validé. Hotplug.Enabled=true avec MultiPad=true active le mode autonome, qui garde la DLL chargée jusqu'à la fin du processus. Ne pas activer les deux options d'emblée pour un jeu non testé. Les journaux 1.3.0 se trouvent auprès de la DLL, sous réserve d'accès en écriture. Si le fichier est absent, vérifier l'INI, GAMEINPUT2XINPUT_LOG et le chargement natif. Aucun backend HID de secours n'est inclus dans la stable.
+Les valeurs d'environnement prévalent sur l'INI ; redémarrer après modification. MultiPad=true est une option expérimentée en CI (jusqu'à quatre slots XInput) ; le multijoueur physique n'est pas validé. Hotplug.Enabled=true avec MultiPad=true active le mode autonome, qui garde la DLL chargée jusqu'à la fin du processus. Ne pas activer les deux options d'emblée pour un jeu non testé. Les journaux 1.5.0 se trouvent auprès de la DLL, sous réserve d'accès en écriture. Si le fichier est absent, vérifier l'INI, GAMEINPUT2XINPUT_LOG et le chargement natif. Aucun backend HID de secours n'est inclus dans la stable.
 
 ## 13. Vérification, dépannage et désinstallation
 
@@ -498,3 +498,7 @@ Les valeurs d'environnement prévalent sur l'INI ; redémarrer après modificati
 - Publier un résultat (réussi, partiel ou échoué) dans les [Issues GitHub](https://github.com/sebastiencoudrain-max/gameinput2xinput/issues/new) avec le [modèle de rapport](COMPATIBILITY.md). Préciser distribution/version, Steam natif/Flatpak ou lanceur, runner exact, jeu/version, architecture et SHA-256, manette et transport, Steam Input, service de réaffectation, résultat avant/après, trace native et retour arrière. Masquer chemins privés, identifiants et numéros de série.
 
 Dernière révision documentaire : 15 décembre 2026. Aucune nouvelle validation matérielle n'est revendiquée par ce guide.
+
+### Profil RENNSPORT validé
+
+Pour RENNSPORT sous Batocera 44, utiliser `MultiPad=1` et `Hotplug.Enabled=0` dans `gameinput2xinput.ini`. Trois manettes USB/BT, reconnexions et vibrations fonctionnent selon le test du mainteneur. Ce résultat en jeu monojoueur ne valide pas le véritable multijoueur ni les autres jeux.

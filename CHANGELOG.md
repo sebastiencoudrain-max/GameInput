@@ -1,6 +1,10 @@
 # Changelog
 
-## 1.5.0-dev
+## 1.5.0 — stable
+
+- Promote the exact RC1 engine after scoped physical acceptance on RENNSPORT/Batocera 44: `MultiPad=1`, `Hotplug.Enabled=0`, USB/BT controllers, reconnect, vibration and repeated launch/exit. Only release metadata, docs and publication changed. Other modes/platforms remain unverified.
+
+## 1.5.0 development history
 
 - dev.4: implement observed previous-reading traversal in multi/v1, immutable v1 single-device journal, explicit failures when no sample exists, typed gamepad reading callbacks (v0 multi threshold zero / v1 both modes); one bounded callback registry, retained queued snapshots, cancellation and optional existing-worker polling. Preserve v0 default mutable semantics, stable releases and physical test scope.
 - dev.5: test both journal modes, cross-version ownership, expiration, disconnect and reentrant/concurrent cancellation; independent SDK v0/v1 binary translation units including hardware-free v1 vtable checks. Fail the measured v0 contract gate on mismatch. Add coverage matrix and physical RC1 checklist.

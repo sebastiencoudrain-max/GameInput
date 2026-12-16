@@ -70,3 +70,7 @@ This version starts from the 1.1.0 stable baseline. The historical 1.1.0 validat
 - [ ] Compare against stable 1.1.0 in controlled games and record regressions.
 
 The DLL exposes one legacy virtual device by default, or up to four connected fixed-slot devices when GAMEINPUT2XINPUT_MULTIPAD=1. The previous milestone passed CI: https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49287856532 . Slot indices are not physical identities. Tests must verify the legacy selection behavior and subsequent multidevice API changes. See [GAMEINPUT_TEST.md](docs/GAMEINPUT_TEST.md).
+
+## 1.5.0 — maintainer's scoped physical acceptance
+
+The exact RC1 runtime (6d94bf96389f2abaf70e95a548af5b7c8b416ac1; CI 49789024298) was accepted in RENNSPORT on Batocera 44 / Proton on 16 December 2026. Maintainer confirms three USB/BT controllers individually usable with MultiPad=1, Hotplug=0; Bluetooth and USB reconnection, vibration, repeated launch/exit, and operation with/without local BT-priority service. Single-player only; do not infer simultaneous multiplayer, all motor capabilities or stop on exit, autonomous mode, other platforms/games, or full ABI conformance. See [release notes](RELEASE_NOTES.md). Stable 1.5.0 changes only version resource, documentation and CI publication relative to tested RC1. Publication requires fresh x86/x64 CI gates.

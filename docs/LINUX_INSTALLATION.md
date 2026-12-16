@@ -1,6 +1,6 @@
-# Linux installation — GameInput2XInput 1.3.0
+# Linux installation — GameInput2XInput 1.5.0
 
-[Guide français](INSTALLATION_LINUX_FR.md) · [Stable release](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.3.0) · [Compatibility register](COMPATIBILITY.md)
+[Guide français](INSTALLATION_LINUX_FR.md) · [Stable release](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.5.0) · [Compatibility register](COMPATIBILITY.md)
 
 ## Scope and evidence
 
@@ -21,7 +21,7 @@ These are installation instructions, not new physical test results. The exact ru
 ## Common preparation for all targets
 
 1. Reproduce the input issue without the adapter. Record the game build, runner, prefix, controller and transport; keep those constant. Start with one controller connected before launch.
-2. Download the matching runtime archive: [v1.3.0-x64.zip](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/download/v1.3.0/v1.3.0-x64.zip) or [v1.3.0-x86.zip](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/download/v1.3.0/v1.3.0-x86.zip). Do not use tools-only or HID research archives as a DLL replacement.
+2. Download the matching runtime archive: [v1.5.0-x64.zip](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/download/v1.5.0/v1.5.0-x64.zip) or [v1.5.0-x86.zip](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/download/v1.5.0/v1.5.0-x86.zip). Do not use tools-only or HID research archives as a DLL replacement.
 3. Identify the actual EXE loading GameInput, not necessarily its launcher. Run:
 
 ~~~sh
@@ -40,7 +40,7 @@ Stop on mismatch. Keep SOURCE.txt and the DLL checksum. Close the game and relat
 
 ## Beginner walkthrough — copy-and-paste commands
 
-**Filename:** official 1.3.0 ZIP files already contain `gameinput.dll`. Do not rename it. `gameinput2xinput.dll` is the intermediate build artifact; `gameinput2xinput.ini` remains the optional configuration filename.
+**Filename:** official 1.5.0 ZIP files already contain `gameinput.dll`. Do not rename it. `gameinput2xinput.dll` is the intermediate build artifact; `gameinput2xinput.ini` remains the optional configuration filename.
 
 ### A. Open a terminal and identify the actual EXE
 
@@ -92,13 +92,13 @@ Paste the entire block. It selects the architecture, verifies the archive agains
     *PE32*80386*) ARCH=x86 ;;
     *) echo "STOP: unsupported or unknown executable architecture"; exit 1 ;;
   esac
-  BASE=https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/download/v1.3.0
-  ZIP="v1.3.0-$ARCH.zip"
-  WORK="$(mktemp -d "$HOME/gameinput2xinput-1.3.0.XXXXXX")"
+  BASE=https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/download/v1.5.0
+  ZIP="v1.5.0-$ARCH.zip"
+  WORK="$(mktemp -d "$HOME/gameinput2xinput-1.5.0.XXXXXX")"
   cd "$WORK"
   curl -fL --retry 2 "$BASE/$ZIP" -o "$ZIP"
-  curl -fL --retry 2 "$BASE/v1.3.0-SHA256.txt" -o v1.3.0-SHA256.txt
-  grep -F "  $ZIP" v1.3.0-SHA256.txt | sha256sum -c -
+  curl -fL --retry 2 "$BASE/v1.5.0-SHA256.txt" -o v1.5.0-SHA256.txt
+  grep -F "  $ZIP" v1.5.0-SHA256.txt | sha256sum -c -
   unzip -q "$ZIP" -d package
   cd package
   sha256sum -c SHA256.txt
@@ -107,7 +107,7 @@ Paste the entire block. It selects the architecture, verifies the archive agains
 )
 ~~~
 
-Expected: v1.3.0-x64.zip: OK (or x86), gameinput.dll: OK and other manifest entries. Save the Package ready path. Browser alternative: download the runtime ZIP and v1.3.0-SHA256.txt from the [release page](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.3.0), extract into a separate directory and check the same hashes.
+Expected: v1.5.0-x64.zip: OK (or x86), gameinput.dll: OK and other manifest entries. Save the Package ready path. Browser alternative: download the runtime ZIP and v1.5.0-SHA256.txt from the [release page](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.5.0), extract into a separate directory and check the same hashes.
 
 ### C. Install gameinput.dll with a unique backup
 
@@ -410,7 +410,7 @@ Do not use system Wine as a substitute for Proton/UMU or reset a prefix. Preserv
 
 ## Optional per-game configuration
 
-1.3.0 reads gameinput2xinput.ini beside the DLL; optional, defaults shown:
+1.5.0 reads gameinput2xinput.ini beside the DLL; optional, defaults shown:
 
 ~~~ini
 [General]
@@ -437,3 +437,7 @@ Close all game processes. Remove only the test DLL and restore the exact origina
 Submit positive, negative or partial results via [GitHub Issues](https://github.com/sebastiencoudrain-max/gameinput2xinput/issues/new) using the [compatibility report template](COMPATIBILITY.md). Record distro/version, launcher (native or Flatpak), exact runner/game build, architecture and SHA-256, controller/transport, Steam Input, reassignment service, baseline/adapter outcome, loader trace and rollback. Redact personal paths, identifiers and serials.
 
 Documentation revised 15 December 2026. No additional physical compatibility is claimed.
+
+### Tested RENNSPORT profile
+
+For RENNSPORT on Batocera 44, use `MultiPad=1` and `Hotplug.Enabled=0` in `gameinput2xinput.ini`. Three USB/BT controllers, reconnects and vibration passed the maintainer's test. Single-player acceptance does not establish simultaneous multiplayer or other games.

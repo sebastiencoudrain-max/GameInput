@@ -1,6 +1,6 @@
-# GameInput2XInput 1.5.0-rc1 — release candidate / version candidate
+# GameInput2XInput 1.5.0 — stable / version stable
 
-The 1.5.0 release candidate starts from the stable 1.3.0 engine and targets GameInput API/ABI compatibility. Versioned v1 adapters use the official archived SDK and share v0 object identity; v1 now has immutable observed-gamepad history in both modes and typed reading callbacks. Full v1 conformance and physical compatibility remain unverified. Use Latest stable for ordinary gameplay. This RC requires physical acceptance; see [Batocera test checklist](docs/RC1_TEST_CHECKLIST_FR.md).
+Version 1.5.0 is promoted from the RC1 accepted by the maintainer on 16 December 2026 for RENNSPORT under Batocera 44 / Proton. The tested game-local profile is `MultiPad=1`, `Hotplug.Enabled=0`: three USB/Bluetooth controllers responded individually, reconnections, vibrations and repeated start/exit passed. The default single-controller mode remains unchanged. This is a partial XInput-backed GameInput compatibility library; other games, true multiplayer, autonomous mode and full v1 conformance are not established by that physical test. See [release notes](RELEASE_NOTES.md) and [compatibility register](docs/COMPATIBILITY.md).
 
 Version 1.3.0 accepted by the maintainer on 14 December 2026 after RENNSPORT physical tests: Xbox One controllers, two arcade controllers and Oniverse Walli XHD-9017 detected and usable; reconnection and controller replacement worked. One active controller in-game; simultaneous multiplayer remains untested. The stable 1.3.0 runtime was unchanged from its tested RC1; the 1.5 development engine differs. Legacy mode remains default; opt-in multi mode exposes up to four XInput slots, and optional autonomous hotplug pins the module until exit. Local INI, rotating logs and graphical diagnostics are included. See [compatibility register](docs/COMPATIBILITY.md), [validation](VALIDATION.md) and [release notes](RELEASE_NOTES.md).
 
@@ -8,7 +8,7 @@ Version 1.3.0 accepted by the maintainer on 14 December 2026 after RENNSPORT phy
 
 GameInput2XInput is a partial Windows GameInput compatibility library backed by XInput. It is not the official Microsoft runtime or a complete GameInput implementation. The DLL is loaded by a Windows game, including games running under Wine/Proton.
 
-## Build prerequisites (1.5 development)
+## Build prerequisites (1.5)
 
 Visual Studio 2022 C++ desktop workload, Windows SDK and NuGet CLI. Run in Developer PowerShell:
 
@@ -26,9 +26,9 @@ See [GAMEINPUT_TEST.md](docs/GAMEINPUT_TEST.md) for the standalone x86/x64 utili
 
 ## Binary downloads / Téléchargements des binaires
 
-[Latest stable](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/latest) · [Previous stable 1.1.0](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.1.0) · [All releases and development pre-releases](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases)
+[Latest stable](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/latest) · [Previous stable 1.3.0](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.3.0) · [All releases and development pre-releases](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases)
 
-[RC1](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.2.0-rc1) is published from the exact tested commit b29b6db; its maintenance branch is `release/1.2.0`. The accepted 1.3.0 is maintained on `release/1.3.0`; master is the stable line. The 1.5.0 development cycle is active on `dev-1.5.0`; 1.4.0 is not a stable release. Previous development and experimental builds remain available as commit-specific pre-releases. See [development notes](RELEASE_NOTES.md). They do not replace the stable Latest release. Look for `v1.3.0-rc1` (when published), `v1.2.0-rc1` or tags beginning with `v1.5.0-dev-`, `v1.3.0-dev-`, `v1.2.0-dev-`, `steaminput-exp-` or `hid-research-`. Every release targets its exact source commit and includes source, SHA-256 checksums and documentation. No executable is committed to source history. Development packages contain the DLL and tools; separate tools-only archives are provided for testing the stable DLL too. Steam Input packages contain the experimental DLL; HID packages contain the standalone metadata and correlation testers. SDL3 is not yet implemented and has no binary release.
+[RC1](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.2.0-rc1) is published from the exact tested commit b29b6db; its maintenance branch is `release/1.2.0`. Previous stable 1.3.0 is retained for rollback; master is now the stable 1.5.0 line. Dedicated development continues on `dev-1.5.0`, `gameinput2sdl3`, and integration branch `Gameinput`; 1.4.0 is not a stable release. Previous development and experimental builds remain available as commit-specific pre-releases. See [development notes](RELEASE_NOTES.md). They do not replace the stable Latest release. Look for `v1.3.0-rc1` (when published), `v1.2.0-rc1` or tags beginning with `v1.5.0-dev-`, `v1.3.0-dev-`, `v1.2.0-dev-`, `steaminput-exp-` or `hid-research-`. Every release targets its exact source commit and includes source, SHA-256 checksums and documentation. No executable is committed to source history. Development packages contain the DLL and tools; separate tools-only archives are provided for testing the stable DLL too. Steam Input packages contain the experimental DLL; HID packages contain the standalone metadata and correlation testers. SDL3 POC 0.7.0 is a separate experimental [prerelease](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/sdl3-poc-0.7.0). It is not part of this stable XInput DLL.
 
 Les préversions sont téléchargeables depuis Releases sans passer par les artefacts temporaires d'Actions. Choisir x86 ou x64 selon l'exécutable testé. Les préversions restent expérimentales : succès CI ne signifie pas validation physique. Les anciens artefacts Actions restent des références historiques. Une préversion est publiée après la réussite des deux architectures ; un échec ne remplace pas une version précédente.
 
@@ -36,14 +36,14 @@ Les préversions sont téléchargeables depuis Releases sans passer par les arte
 
 | Branch | Status and purpose / Statut et objectif | Artifact / Archive |
 |---|---|---|
-| [master](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/master) | Stable 1.3.0 / Version stable 1.3.0 | [Releases](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases) · [Verified 1.1.0 build](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49282925923) |
+| [master](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/master) | Stable 1.5.0 / Version stable 1.5.0 | [Releases](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases) · [Verified 1.1.0 build](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49282925923) |
 | [original](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/original) | Archived previous master (upstream 1.0.4 code) / Référence historique | [Upstream 1.0.4](https://github.com/andrew-ld/gameinput2xinput/releases/tag/1.0.4) |
 | [release/1.2.0](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/release/1.2.0) | 1.2.0-RC1 maintenance / Stabilisation | [RC1](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.2.0-rc1) |
 | [release/1.3.0](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/release/1.3.0) | 1.3.0 maintenance / Stabilisation | [Releases](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases) |
 | [dev](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/dev) | Development paused before 1.4.0 | [Pre-releases](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases) |
 | [gameinput2steaminput](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/gameinput2steaminput) | Opt-in four-channel rumble via an initialized Steam Input interface; experimental / Vibrations avancées facultatives | [Experimental x86 and x64](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49281629388) |
 | [gameinput2hid](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/gameinput2hid) | Metadata-only standalone HID probe, not a vibration driver / Diagnostic HID sans écriture | [HID probe x86 and x64](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49281564151) |
-| [gameinput2sdl3](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/gameinput2sdl3) | Reserved research branch; SDL3 backend not implemented / Backend SDL3 non implémenté | None / Aucun binaire SDL3 |
+| [gameinput2sdl3](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/gameinput2sdl3) | Experimental SDL3 backend, separate from stable | [POC 0.7.0](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/sdl3-poc-0.7.0) |
 
 The links above identify verified historical CI runs, not necessarily the newest builds. Artifacts may expire and require GitHub sign-in. Check the branch and commit before downloading. Automated tests are not physical game tests.
 

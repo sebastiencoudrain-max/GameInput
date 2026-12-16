@@ -1,11 +1,11 @@
 # Guide utilisateur — GameInput2XInput
 
-**Version stable actuelle : 1.3.0.** Pour installer cette version, suivre en priorité le [guide Linux pour les sept systèmes](INSTALLATION_LINUX_FR.md). Les descriptions des anciennes versions ci-dessous sont historiques ; voir la [recette RENNSPORT](COMPATIBILITY.md).
+**Version stable actuelle : 1.5.0.** Pour installer cette version, suivre en priorité le [guide Linux pour les sept systèmes](INSTALLATION_LINUX_FR.md). Les descriptions des anciennes versions ci-dessous sont historiques ; voir la [recette RENNSPORT](COMPATIBILITY.md).
 
 ## 1. Choisir la version
 
 - **original / amont 1.0.4** : référence historique XInput, principalement pour le retour arrière. La 1.0.3 amont a été signalée fonctionnelle sur RENNSPORT avec Batocera 44. La 1.0.4 amont inclut les corrections de vibration KCD2.
-- **1.1.0 — ancienne version stable** : version de référence à utiliser en priorité hors Steam. Une manette virtuelle, boutons, axes, deux moteurs de vibration. Runtime C++ statique en Release x86/x64 ; seuls KERNEL32.dll et XINPUT1_4.dll sont importés directement ou en différé dans la build vérifiée. Le jeu peut avoir d'autres dépendances. Version acceptée par le mainteneur ; les essais physiques contrôlés seront ajoutés progressivement à la matrice de compatibilité. **master / 1.3.0** est désormais la version stable ; release/1.3.0 est sa branche de maintenance.
+- **1.1.0 — ancienne version stable** : version de référence à utiliser en priorité hors Steam. Une manette virtuelle, boutons, axes, deux moteurs de vibration. Runtime C++ statique en Release x86/x64 ; seuls KERNEL32.dll et XINPUT1_4.dll sont importés directement ou en différé dans la build vérifiée. Le jeu peut avoir d'autres dépendances. Version acceptée par le mainteneur ; les essais physiques contrôlés seront ajoutés progressivement à la matrice de compatibilité. **master / 1.5.0** est la version stable ; la 1.3.0 demeure disponible pour restauration.
 - **gameinput2steaminput** : version expérimentale XInput avec option de vibration Steam Input à quatre canaux. N'ajoute ni support multimanette ni gâchettes adaptatives DualSense.
 - **gameinput2hid** : outil de diagnostic HID autonome. Ne pas le copier à la place de gameinput.dll ; il n'envoie aucune vibration.
 - **gameinput2sdl3** : branche réservée au futur backend SDL3. Aucun backend SDL3 utilisable à ce stade.

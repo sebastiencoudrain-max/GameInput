@@ -11,7 +11,7 @@
 | Steam Input 53ab093 | [CI x86/x64 success](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49281629388): mocked four-channel routing and missing-module fallback, build, smoke tests and audit | Actual Steam Input, physical trigger effects, backend changes |
 | HID 36aede7 | [CI x86/x64 success](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49281564151): standalone probe builds and runs | Physical HID accessibility, report writes and trigger rumble |
 | 1.3.0 (RC1 runtime baseline) | [CI x86/x64 and publication](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49333019646); maintainer RENNSPORT test below: detection, reconnect and controller replacement | Simultaneous multiplayer, physical rumble/latency, other games; exact hardware-test build and runner not recorded |
-| SDL3 | Reserved XInput-based research branch | SDL3 backend, multigamepad, all physical behavior |
+| SDL3 | Experimental POC 0.7 with separate backend | Full physical behavior |
 
 CI evidence belongs to the exact listed commits; documentation commits do not change runtime code. No guarantee for newer GameInput ABI versions, every game, anti-cheat or every Wine runner. Test offline or in permitted environments; do not use DLL replacement to bypass integrity/anti-cheat controls.
 
@@ -126,3 +126,8 @@ Rollback result:
 ```
 
 Test one controller initially. Record both option-off and option-on results for Steam experiments; a failed advanced effect is not proof that the adapter was selected. HID reports should state USB/Bluetooth separately and whether the same controller works via XInput. Do not publish device serials. Keep the working DLL for rollback.
+
+
+## 1.5.0 — RENNSPORT acceptance / recette
+
+The exact RC1 runtime (6d94bf96389f2abaf70e95a548af5b7c8b416ac1; CI 49789024298) was accepted in RENNSPORT on Batocera 44 / Proton on 16 December 2026. Maintainer confirms three USB/BT controllers individually usable with MultiPad=1, Hotplug=0; Bluetooth and USB reconnection, vibration, repeated launch/exit, and operation with/without local BT-priority service. Single-player only; do not infer simultaneous multiplayer, all motor capabilities or stop on exit, autonomous mode, other platforms/games, or full ABI conformance. See [release notes](RELEASE_NOTES.md). Stable 1.5.0 changes only version resource, documentation and CI publication relative to tested RC1. Publication requires fresh x86/x64 CI gates.

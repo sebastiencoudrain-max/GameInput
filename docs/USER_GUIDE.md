@@ -1,12 +1,12 @@
 # User guide — GameInput2XInput
 
-**Current stable: 1.3.0.** For installation, use the [seven-target Linux guide](LINUX_INSTALLATION.md). Historical version-specific sections below do not supersede the [RENNSPORT acceptance report](COMPATIBILITY.md).
+**Current stable: 1.5.0.** For installation, use the [seven-target Linux guide](LINUX_INSTALLATION.md). Historical version-specific sections below do not supersede the [RENNSPORT acceptance report](COMPATIBILITY.md).
 
 ## Pick the correct variant
 
-Use the [branch overview](../README.md) and its artifact links. Upstream 1.0.4 (original branch) is the historical XInput reference. The historical 1.1.0 stable release exposes one virtual gamepad with classic two-motor rumble and static MSVC Release runtime. Steam Input is an optional experimental four-channel adapter. HID is a standalone metadata probe, not a driver. The SDL3 branch is reserved for research: no SDL3 backend exists yet.
+Use the [branch overview](../README.md) and its artifact links. Upstream 1.0.4 (original branch) is the historical XInput reference. The historical 1.1.0 stable release exposes one virtual gamepad with classic two-motor rumble and static MSVC Release runtime. Steam Input is an optional experimental four-channel adapter. HID is a standalone metadata probe, not a driver. The SDL3 branch is separate experimental development; it is not included in the stable XInput DLL.
 
-The upstream 1.0.3 DLL was reported working in RENNSPORT on Batocera 44; upstream also lists Stalker 2 and Kingdom Come: Deliverance II. Do not treat those reports as validation of 1.1.0 or any experimental branch. Controlled tests will be documented individually; 1.3.0 is now stable on master; release/1.3.0 is its maintenance branch. See [COMPATIBILITY.md](COMPATIBILITY.md).
+The upstream 1.0.3 DLL was reported working in RENNSPORT on Batocera 44; upstream also lists Stalker 2 and Kingdom Come: Deliverance II. Do not treat those reports as validation of 1.1.0 or any experimental branch. Controlled tests will be documented individually; 1.5.0 is now stable on master; 1.3.0 remains available for rollback. See [COMPATIBILITY.md](COMPATIBILITY.md).
 
 ## Download, verify and install
 
