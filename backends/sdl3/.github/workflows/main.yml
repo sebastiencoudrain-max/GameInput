@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  POC_VERSION: '0.4.0'
+  POC_VERSION: '0.7.0'
 jobs:
   build:
     if: github.ref == 'refs/heads/gameinput2sdl3' || github.base_ref == 'gameinput2sdl3'
@@ -83,6 +83,16 @@ jobs:
           if errorlevel 1 exit /b 1
           contract_tests.exe
           if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT sdl3_poc\history_callback_tests.cpp /Fe:history_callback_tests.exe
+          if errorlevel 1 exit /b 1
+          history_callback_tests.exe > history_callback_test.log
+          if errorlevel 1 exit /b 1
+          type history_callback_test.log
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT sdl3_poc\owner_loop_tests.cpp /Fe:owner_loop_tests.exe
+          if errorlevel 1 exit /b 1
+          owner_loop_tests.exe > owner_loop_test.log
+          if errorlevel 1 exit /b 1
+          type owner_loop_test.log
           cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT sdl3_poc\abi_value_tests.cpp /Fe:abi_value_tests.exe
           if errorlevel 1 exit /b 1
           abi_value_tests.exe
@@ -93,6 +103,10 @@ jobs:
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
           mkdir package
+          copy /Y history_callback_test.log package\HISTORY_CALLBACK_TEST.txt
+          if errorlevel 1 exit /b 1
+          copy /Y owner_loop_test.log package\OWNER_LOOP_TEST.txt
+          if errorlevel 1 exit /b 1
           cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%SDL_INCLUDE%" sdl3_poc\main.cpp /Fe:package\gameinput2sdl3_poc.exe /link "%SDL_LIB%"
           if errorlevel 1 exit /b 1
           dumpbin /dependents package\gameinput2sdl3_poc.exe > package\DEPENDENCIES.txt
@@ -106,6 +120,8 @@ jobs:
           cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /LD /I"%SDL_INCLUDE%" /I"%GAMEINPUT_SDK_INCLUDE%" sdl3_poc\dll_experimental.cpp /Fe:package\gameinput.dll /link "%SDL_LIB%" /IMPLIB:experimental_gameinput.lib
           if errorlevel 1 exit /b 1
           cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%SDL_INCLUDE%" /I"%GAMEINPUT_SDK_INCLUDE%" sdl3_poc\dll_probe_v0.cpp sdl3_poc\dll_probe_v1.cpp /Fe:package\gameinput_dll_probe.exe /link "%SDL_LIB%"
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%SDL_INCLUDE%" /I"%GAMEINPUT_SDK_INCLUDE%" sdl3_poc\dll_probe_autonomous.cpp sdl3_poc\dll_probe_v1.cpp /Fe:package\gameinput_autonomous_probe.exe /link "%SDL_LIB%"
           if errorlevel 1 exit /b 1
           dumpbin /exports package\gameinput.dll > package\DLL_EXPORTS.txt
           if errorlevel 1 exit /b 1
@@ -139,14 +155,52 @@ jobs:
           try {
             & .\gameinput_dll_probe.exe 2>&1 | Tee-Object -FilePath DLL_PROBE.txt
             if ($LASTEXITCODE -ne 0) { throw "Experimental DLL probe failed: $LASTEXITCODE" }
-            if (!(Select-String -Quiet -SimpleMatch "Official SDK v0/v1 SDL virtual DLL probe PASS" DLL_PROBE.txt)) { throw "DLL probe marker missing" }
+            foreach ($marker in @("Official SDK v0/v1 SDL virtual DLL probe PASS", "Official SDK v0 history/filtered callbacks/multi-device/eviction PASS", "Official SDK v1 history and callback stop/unregister PASS")) {
+              if (!(Select-String -Quiet -SimpleMatch $marker DLL_PROBE.txt)) { throw "DLL probe marker missing: $marker" }
+            }
+          } finally { Pop-Location }
+      - name: Verify autonomous SDL owner and explicitly shared SDL lifecycle
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Push-Location package
+          try {
+            & .\gameinput_autonomous_probe.exe 2>&1 | Tee-Object -FilePath AUTONOMOUS_PROBE.txt
+            if ($LASTEXITCODE -ne 0) { throw "Autonomous DLL probe failed: $LASTEXITCODE" }
+            & .\gameinput_autonomous_probe.exe --shared 2>&1 | Tee-Object -FilePath SHARED_PROBE.txt
+            if ($LASTEXITCODE -ne 0) { throw "Shared SDL DLL probe failed: $LASTEXITCODE" }
+            foreach ($report in @("AUTONOMOUS_PROBE.txt", "SHARED_PROBE.txt")) {
+              foreach ($marker in @("SDL autonomous SDK v0/v1 PASS", "Official SDK v1 autonomous callback/reentrant read PASS")) {
+                if (!(Select-String -Quiet -SimpleMatch $marker $report)) { throw "Autonomous probe marker missing: $marker" }
+              }
+            }
+            if (!(Select-String -Quiet -SimpleMatch "SDL shared-owner lifecycle PASS" SHARED_PROBE.txt)) { throw "Shared SDL lifecycle marker missing" }
+          } finally { Pop-Location }
+      - name: Verify game-local INI, nonblocking cache and process exit
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Copy-Item gameinput-sdl3.ini -Destination package
+          Push-Location package
+          try {
+            & .\gameinput_autonomous_probe.exe --game-test 2>&1 | Tee-Object -FilePath GAME_TEST_PROBE.txt
+            if ($LASTEXITCODE -ne 0) { throw "Game-test probe failed: $LASTEXITCODE" }
+            foreach ($marker in @("SDL game-test cached read and bounded unregister PASS", "SDL game-test INI activation and process exit PASS")) {
+              if (!(Select-String -Quiet -SimpleMatch $marker GAME_TEST_PROBE.txt)) { throw "Game-test marker missing: $marker" }
+            }
+            $logs = @(Get-ChildItem 'gameinput-sdl3-*.log' -File)
+            if ($logs.Count -ne 1) { throw "Expected a unique game-local trace" }
+            if (!(Select-String -Quiet -SimpleMatch "GameInputCreate success" $logs[0].FullName)) { throw "Factory trace missing" }
+            Move-Item $logs[0].FullName GAME_TEST_TRACE.txt
           } finally { Pop-Location }
       - name: Package standalone POC and checksums
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           Copy-Item -LiteralPath $env:SDL_LICENSE -Destination package/SDL3-LICENSE.txt
-          Copy-Item README.md,SDL3_ROADMAP.md,POC_RECETTE.md,SDL3_BACKEND_CONTRACT.md,DLL_EXPERIMENTAL.md,LICENSE -Destination package
+          Copy-Item README.md,SDL3_ROADMAP.md,POC_RECETTE.md,SDL3_BACKEND_CONTRACT.md,DLL_EXPERIMENTAL.md,RENNSPORT_TEST_FR.md,LICENSE -Destination package
           @("version=$env:POC_VERSION", "commit=$env:GITHUB_SHA", "architecture=${{ matrix.arch }}", "SDL=$env:SDL_VERSION", "SDL_SDK_SHA256=$env:SDL_SDK_SHA256") | Set-Content package/BUILD_INFO.txt
           Get-ChildItem package -File | Sort-Object Name | ForEach-Object {
             "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(),$_.Name
@@ -190,7 +244,7 @@ jobs:
           out = Path("release_assets")
           out.mkdir()
           required = {"gameinput2sdl3_poc.exe", "SDL3.dll", "SDL3-LICENSE.txt",
-                      "LICENSE", "BUILD_INFO.txt", "SELFTEST.txt", "DIAGNOSTIC_SMOKE.txt", "POC_RECETTE.md", "SDL3_BACKEND_CONTRACT.md", "DLL_EXPERIMENTAL.md", "gameinput.dll", "gameinput_dll_probe.exe", "DLL_PROBE.txt", "DLL_EXPORTS.txt", "DLL_DEPENDENCIES.txt", "SHA256SUMS.txt"}
+                      "LICENSE", "BUILD_INFO.txt", "SELFTEST.txt", "DIAGNOSTIC_SMOKE.txt", "POC_RECETTE.md", "SDL3_BACKEND_CONTRACT.md", "DLL_EXPERIMENTAL.md", "gameinput.dll", "gameinput_dll_probe.exe", "DLL_PROBE.txt", "DLL_EXPORTS.txt", "DLL_DEPENDENCIES.txt", "HISTORY_CALLBACK_TEST.txt", "OWNER_LOOP_TEST.txt", "gameinput_autonomous_probe.exe", "AUTONOMOUS_PROBE.txt", "SHARED_PROBE.txt", "gameinput-sdl3.ini", "RENNSPORT_TEST_FR.md", "GAME_TEST_PROBE.txt", "GAME_TEST_TRACE.txt", "SHA256SUMS.txt"}
           for arch in ("x86", "x64"):
               p = Path("staging") / arch
               assert all(f.is_file() and not f.is_symlink() for f in p.iterdir()), "unexpected artifact layout"
@@ -202,6 +256,19 @@ jobs:
               assert "SDL diagnostic integration PASS" in (p/"SELFTEST.txt").read_text(encoding="utf-8-sig")
               assert "SDL backend contract PASS" in (p/"SELFTEST.txt").read_text(encoding="utf-8-sig")
               assert "Official SDK v0/v1 SDL virtual DLL probe PASS" in (p/"DLL_PROBE.txt").read_text(encoding="utf-8-sig")
+              probe = (p/"DLL_PROBE.txt").read_text(encoding="utf-8-sig")
+              assert "Official SDK v0 history/filtered callbacks/multi-device/eviction PASS" in probe
+              assert "Official SDK v1 history and callback stop/unregister PASS" in probe
+              assert "SDL history/callback portable PASS" in (p/"HISTORY_CALLBACK_TEST.txt").read_text(encoding="utf-8-sig")
+              assert "SDL owner loop portable PASS" in (p/"OWNER_LOOP_TEST.txt").read_text(encoding="utf-8-sig")
+              for report in ("AUTONOMOUS_PROBE.txt", "SHARED_PROBE.txt"):
+                  proof = (p/report).read_text(encoding="utf-8-sig")
+                  assert "SDL autonomous SDK v0/v1 PASS" in proof and "Official SDK v1 autonomous callback/reentrant read PASS" in proof
+              assert "SDL shared-owner lifecycle PASS" in (p/"SHARED_PROBE.txt").read_text(encoding="utf-8-sig")
+              game_probe = (p/"GAME_TEST_PROBE.txt").read_text(encoding="utf-8-sig")
+              assert "SDL game-test cached read and bounded unregister PASS" in game_probe
+              assert "SDL game-test INI activation and process exit PASS" in game_probe
+              assert "GameInputCreate success" in (p/"GAME_TEST_TRACE.txt").read_text(encoding="utf-8-sig")
               smoke = (p/"DIAGNOSTIC_SMOKE.txt").read_text(encoding="utf-8-sig")
               assert f"GameInput2SDL3 POC {version}" in smoke and "SUMMARY scans=" in smoke
               entries = {}
@@ -248,8 +315,11 @@ jobs:
           button/axis coverage and topology summary. Includes POC_RECETTE.md.
           New injectable backend contract, scoped connection leases, immutable values,
           explicit owner-thread/close rules and mock/real virtual integration tests.
-          Experimental v0/v1 COM views, current-reading and optional rumble; no callback/history implementation.
-          Explicit opt-in; no claim of game compatibility or shared SDL lifecycle. See DLL_EXPERIMENTAL.md.
+          Experimental v0/v1 COM views, 512 observed-reading journal, filtered reading/device callbacks, explicit owner-thread pump and optional rumble.
+          Includes 540 virtual state transitions and eviction checks. New opt-in autonomous worker (~8 ms idle poll), bounded synchronous mailbox and thread-confined backend.
+          Separate exclusive and explicitly shared SDL virtual probes, 1200 concurrent reads/finds per mode. Controlled shutdown preserves the external SDL reference and foreign event.
+          Game-local INI activates the game-test profile and bounded diagnostics. Cache reads and bounded callback unregister are verified while the worker is in a callback. Process exit without custom shutdown is also tested.
+          Initial offline RENNSPORT test candidate; no claim of real game compatibility, physical or Proton validation. See RENNSPORT_TEST_FR.md and DLL_EXPERIMENTAL.md.
 
           Both Windows x86 and x64 builds, core tests, historical GameInput value layout
           checks, and SDL virtual two-gamepad self-tests must pass before publication.

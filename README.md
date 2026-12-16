@@ -1,6 +1,6 @@
 # Gameinput — integration branch
 
-**Experimental branch:** two backend implementations are maintained side by side, not a unified gameinput.dll yet. No production release is published here. See [integration plan and source pins](INTEGRATION.md) and [SDL3 POC source](backends/sdl3/README.md).
+**Experimental branch:** XInput dev and SDL3 POC 0.7 sources are maintained side by side, not a unified gameinput.dll yet. Both engines have independent RENNSPORT acceptance in scoped profiles. No production release is published here. See [integration plan and source pins](INTEGRATION.md) and [SDL3 POC source](backends/sdl3/README.md).
 
 Below is the original XInput development documentation. Its release links refer to the dedicated upstream branches, not to this integration build.
 
@@ -16,8 +16,8 @@ Bibliothèque de compatibilité GameInput vers XInput pour les jeux Windows, not
 
 | Version | Status / Statut | Download |
 |---|---|---|
-| **1.3.0** | Stable — ordinary use / usage courant dans le périmètre validé | [Stable release](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.3.0) |
-| **1.5.0-RC1** | Release candidate — controlled testing only / recette uniquement | [RC1](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.5.0-rc1) · [Checklist FR](https://github.com/sebastiencoudrain-max/gameinput2xinput/blob/v1.5.0-rc1/docs/RC1_TEST_CHECKLIST_FR.md) |
+| **1.5.0** | Promoted from tested RC1; stable CI publication gated / issue de RC1 testée | [Latest stable](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/latest) |
+| **1.5.0-RC1** | Historical accepted candidate / candidate historique testée | [RC1](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.5.0-rc1) · [Checklist FR](https://github.com/sebastiencoudrain-max/gameinput2xinput/blob/v1.5.0-rc1/docs/RC1_TEST_CHECKLIST_FR.md) |
 | 1.5.0-dev | Development builds / développement | [All releases](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases) |
 
 Choose **x64 or x86 according to the actual game's EXE**, not the host OS. Use the full runtime ZIP for installation or the tools-only ZIP for diagnostics. Development or experimental builds do not replace [Latest stable](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/latest).

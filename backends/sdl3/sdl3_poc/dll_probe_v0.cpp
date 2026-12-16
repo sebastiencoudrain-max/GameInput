@@ -8,7 +8,7 @@
 #include <cstdio>
 #include <cstring>
 #include <thread>
-bool ProbeV1(IUnknown*,IUnknown*,bool);
+bool ProbeV1(IUnknown*,IUnknown*,bool,SDL_Joystick*,HRESULT(WINAPI*)());
 #define CHECK(x) do{if(!(x)){std::fprintf(stderr,"v0 FAIL line %d: %s\n",__LINE__,#x);return 1;}}while(false)
 using Factory=HRESULT(WINAPI*)(IGameInput**);
 using Shutdown=HRESULT(WINAPI*)();
@@ -38,13 +38,38 @@ struct Pad {
     bool detach(){if(joy){SDL_CloseJoystick(joy);joy=nullptr;}if(!id)return true;auto old=id;id=0;return SDL_DetachVirtualJoystick(old);}
     ~Pad(){detach();}
 };
+struct Observations {
+    IGameInput* input{};
+    IGameInputDevice* expected{};
+    unsigned arrivals{},departures{},readings{};
+    bool good=true,selfStop=false;
+    static void CALLBACK device(GameInputCallbackToken,void* context,IGameInputDevice* d,uint64_t,
+        GameInputDeviceStatus now,GameInputDeviceStatus before){
+        auto& self=*static_cast<Observations*>(context);
+        if(self.expected&&d!=self.expected){self.good=false;return;}
+        if((now&GameInputDeviceConnected)&&!(before&GameInputDeviceConnected))++self.arrivals;
+        else if((before&GameInputDeviceConnected)&&!(now&GameInputDeviceConnected))++self.departures;
+        else self.good=false;
+    }
+    static void CALLBACK reading(GameInputCallbackToken t,void* context,IGameInputReading* r,bool overrun){
+        auto& self=*static_cast<Observations*>(context);++self.readings;
+        IGameInputDevice* d=nullptr;r->GetDevice(&d);
+        if(overrun||d!=self.expected)self.good=false;
+        IGameInputReading* current=nullptr;
+        if(self.input->GetCurrentReading(GameInputKindGamepad,d,&current)!=S_OK||current!=r)self.good=false;
+        if(current)current->Release();if(d)d->Release();
+        if(self.selfStop)self.input->StopCallback(t);
+    }
+};
 int main(int argc,char** argv) {
     const bool hardware=argc==2&&std::strcmp(argv[1],"--hardware")==0;
     CHECK(argc==1||hardware);
+    CHECK(SetEnvironmentVariableW(L"GAMEINPUT2SDL3_AUTONOMOUS",L"0"));
+    CHECK(SetEnvironmentVariableW(L"GAMEINPUT2SDL3_SHARE_SDL",L"0"));
     // Explicit local DLL only, no system GameInput.
     HMODULE dll=LoadLibraryW(L".\\gameinput.dll");CHECK(dll);
-    auto factory=proc<Factory>(dll,"GameInputCreate");auto shutdown=proc<Shutdown>(dll,"GameInputSDL3Shutdown");
-    CHECK(factory&&shutdown&&factory(nullptr)==E_POINTER);
+    auto factory=proc<Factory>(dll,"GameInputCreate");auto shutdown=proc<Shutdown>(dll,"GameInputSDL3Shutdown");auto pump=proc<Shutdown>(dll,"GameInputSDL3Pump");
+    CHECK(factory&&shutdown&&pump&&factory(nullptr)==E_POINTER);
     IGameInput* input=nullptr;
     CHECK(SetEnvironmentVariableW(L"GAMEINPUT2SDL3_EXPERIMENTAL",L"0"));
     CHECK(FAILED(factory(&input))&&!input);
@@ -72,6 +97,12 @@ int main(int argc,char** argv) {
     CHECK(std::memcmp(&info->deviceId,&pad.id,sizeof(pad.id))==0);
     IGameInputDevice* found=nullptr;CHECK(input->FindDeviceFromId(&info->deviceId,&found)==S_OK&&found==d);found->Release();
     GameInputGamepadState oldState{};CHECK(old->GetGamepadState(&oldState)&&!old->GetGamepadState(nullptr)&&oldState.buttons==0);
+    Observations observed{input,d};GameInputCallbackToken deviceToken=0,readingToken=0;
+    CHECK(input->RegisterDeviceCallback(d,GameInputKindGamepad,GameInputDeviceConnected,GameInputBlockingEnumeration,&observed,Observations::device,&deviceToken)==S_OK);
+    CHECK(deviceToken&&observed.arrivals==1&&observed.good);
+    GameInputCallbackToken invalid=99;
+    CHECK(input->RegisterReadingCallback(d,GameInputKindGamepad,.5f,&observed,Observations::reading,&invalid)==E_NOTIMPL&&invalid==0);
+    CHECK(input->RegisterReadingCallback(d,GameInputKindGamepad,0,&observed,Observations::reading,&readingToken)==S_OK&&readingToken);
     CHECK(SDL_SetJoystickVirtualButton(pad.joy,SDL_GAMEPAD_BUTTON_SOUTH,true));
     IGameInputReading* reading=nullptr;bool pressed=false;
     for(int i=0;i<100&&!pressed;++i) {
@@ -81,24 +112,87 @@ int main(int argc,char** argv) {
     }
     CHECK(pressed&&reading);
     CHECK(old->GetGamepadState(&oldState)&&oldState.buttons==0);
-    CHECK(ProbeV1(static_cast<IUnknown*>(input),static_cast<IUnknown*>(d),true));
+    CHECK(observed.good&&observed.readings==1);
+    IGameInputReading* historical=nullptr;
+    CHECK(input->GetNextReading(old,GameInputKindGamepad,d,&historical)==S_OK&&historical==reading);
+    historical->Release();historical=nullptr;
+    CHECK(input->GetPreviousReading(reading,GameInputKindGamepad,d,&historical)==S_OK&&historical==old);
+    historical->Release();historical=nullptr;
+    CHECK(input->GetTemporalReading(old->GetTimestamp(),d,&historical)==S_OK&&historical==old);
+    historical->Release();historical=nullptr;
+    CHECK(input->GetNextReading(reading,GameInputKindGamepad,d,&historical)==GAMEINPUT_E_READING_NOT_FOUND&&!historical);
+    CHECK(input->UnregisterCallback(readingToken,0));
+    CHECK(!input->UnregisterCallback(readingToken,0));
+    CHECK(ProbeV1(static_cast<IUnknown*>(input),static_cast<IUnknown*>(d),true,pad.joy,pump));
+    // A second identical model must have a different connection and callbacks
+    // filtered to the original device must not see its state or lifecycle.
+    Observations all{input,nullptr};GameInputCallbackToken allToken=0;
+    CHECK(input->RegisterDeviceCallback(nullptr,GameInputKindGamepad,GameInputDeviceConnected,GameInputNoEnumeration,&all,Observations::device,&allToken)==S_OK);
+    Pad second;CHECK(second.attach());CHECK(pump()==S_OK&&all.arrivals==1&&observed.arrivals==1);
+    IGameInputReading* secondReading=nullptr;
+    CHECK(input->GetCurrentReading(GameInputKindGamepad,nullptr,&secondReading)==S_OK&&secondReading);
+    IGameInputDevice* secondDevice=nullptr;secondReading->GetDevice(&secondDevice);
+    CHECK(secondDevice&&secondDevice!=d);
+    CHECK(std::memcmp(&secondDevice->GetDeviceInfo()->deviceId,&second.id,sizeof(second.id))==0);
+    CHECK(input->GetNextReading(reading,GameInputKindGamepad,secondDevice,&historical)==S_OK&&historical==secondReading);
+    historical->Release();historical=nullptr;
+    CHECK(second.detach()&&pump()==S_OK&&all.departures==1&&observed.departures==0&&all.good);
+    CHECK(!(secondDevice->GetDeviceStatus()&GameInputDeviceConnected));
+    secondReading->Release();secondDevice->Release();
+    CHECK(input->UnregisterCallback(allToken,0));
+    // 512-entry bounded ring: drive 540 observed transitions, retain the
+    // initial reading and verify history eviction does not mutate it.
+    for(unsigned i=0;i<540;++i){
+        const bool down=(i%2)==1;
+        CHECK(SDL_SetJoystickVirtualButton(pad.joy,SDL_GAMEPAD_BUTTON_SOUTH,down));
+        bool seen=false;
+        for(int j=0;j<20&&!seen;++j){
+            CHECK(pump()==S_OK);
+            IGameInputReading* r=nullptr;CHECK(input->GetCurrentReading(GameInputKindGamepad,d,&r)==S_OK&&r);
+            GameInputGamepadState state{};seen=r->GetGamepadState(&state)&&bool(state.buttons&GameInputGamepadA)==down;r->Release();
+            if(!seen)SDL_Delay(1);
+        }
+        CHECK(seen);
+    }
+    CHECK(input->GetNextReading(old,GameInputKindGamepad,d,&historical)==GAMEINPUT_E_REFERENCE_READING_TOO_OLD&&!historical);
+    CHECK(old->GetGamepadState(&oldState)&&!oldState.buttons);
+    CHECK(observed.readings==1);
+    std::puts("Official SDK v0 history/filtered callbacks/multi-device/eviction PASS (540 transitions)");
     GameInputRumbleParams rumble{.1f,.2f,.3f,.4f};d->SetRumbleState(&rumble);
     CHECK(pad.mainCalls&&pad.triggerCalls&&pad.low==6554&&pad.high==13107&&pad.left==19661&&pad.right==26214);
     d->SetRumbleState(nullptr);CHECK(pad.low==0&&pad.high==0&&pad.left==0&&pad.right==0);
     HRESULT foreign=S_OK;
     std::thread wrong([&]{IGameInputReading* x=nullptr;foreign=input->GetCurrentReading(GameInputKindGamepad,d,&x);if(x)x->Release();});
     wrong.join();CHECK(foreign==RPC_E_WRONG_THREAD);
-    GameInputCallbackToken token=99;CHECK(input->RegisterDeviceCallback(nullptr,GameInputKindGamepad,GameInputDeviceConnected,GameInputBlockingEnumeration,nullptr,nullptr,&token)==E_NOTIMPL&&token==0);
+    GameInputCallbackToken token=99;CHECK(input->RegisterDeviceCallback(nullptr,GameInputKindGamepad,GameInputDeviceConnected,GameInputBlockingEnumeration,nullptr,nullptr,&token)==E_INVALIDARG&&token==0);
+    Observations deferred{input,d};
+    CHECK(input->RegisterDeviceCallback(d,GameInputKindGamepad,GameInputDeviceConnected,GameInputAsyncEnumeration,&deferred,Observations::device,&token)==S_OK&&token);
+    CHECK(deferred.arrivals==0&&pump()==S_OK&&deferred.arrivals==1&&deferred.good);
+    CHECK(input->UnregisterCallback(token,0));
+    Observations cancelled{input,d};
+    CHECK(input->RegisterDeviceCallback(d,GameInputKindGamepad,GameInputDeviceConnected,GameInputAsyncEnumeration,&cancelled,Observations::device,&token)==S_OK&&token);
+    CHECK(input->UnregisterCallback(token,0)&&pump()==S_OK&&cancelled.arrivals==0);
     CHECK(pad.detach());
     IGameInputReading* stale=nullptr;bool disconnected=false;
     for(int i=0;i<100&&!disconnected;++i){
         disconnected=input->GetCurrentReading(GameInputKindGamepad,d,&stale)==GAMEINPUT_E_DEVICE_DISCONNECTED;
         if(stale){stale->Release();stale=nullptr;}SDL_Delay(10);
     }
-    CHECK(disconnected&&!(d->GetDeviceStatus()&GameInputDeviceConnected));
+    CHECK(disconnected&&!(d->GetDeviceStatus()&GameInputDeviceConnected)&&observed.departures==1&&observed.good);
+    CHECK(input->UnregisterCallback(deviceToken,0));
     CHECK(old->GetGamepadState(&oldState)&&oldState.buttons==0);
-    reading->Release();old->Release();d->Release();input->Release();
+    Pad reconnect;CHECK(reconnect.attach()&&pump()==S_OK);
+    IGameInputReading* newRead=nullptr;CHECK(input->GetCurrentReading(GameInputKindGamepad,nullptr,&newRead)==S_OK&&newRead);
+    IGameInputDevice* newDevice=nullptr;newRead->GetDevice(&newDevice);CHECK(newDevice&&newDevice!=d);
+    CHECK(std::memcmp(&newDevice->GetDeviceInfo()->deviceId,&reconnect.id,sizeof(reconnect.id))==0);
+    CHECK(std::memcmp(&newDevice->GetDeviceInfo()->deviceId,&d->GetDeviceInfo()->deviceId,sizeof(APP_LOCAL_DEVICE_ID))!=0);
+    const auto mainCalls=reconnect.mainCalls,triggerCalls=reconnect.triggerCalls;
+    d->SetRumbleState(&rumble);CHECK(reconnect.mainCalls==mainCalls&&reconnect.triggerCalls==triggerCalls);
+    CHECK(reconnect.detach()&&pump()==S_OK);
+    newDevice->Release();newRead->Release();reading->Release();d->Release();input->Release();
     CHECK(shutdown()==S_OK&&shutdown()==S_FALSE);
+    CHECK(old->GetGamepadState(&oldState)&&oldState.buttons==0);old->Release();
+    CHECK(pump()==GAMEINPUT_E_DEVICE_DISCONNECTED);
     CHECK(FAILED(factory(&input))&&!input);
     FreeLibrary(dll);
     std::puts("Official SDK v0/v1 SDL virtual DLL probe PASS (no physical verdict)");

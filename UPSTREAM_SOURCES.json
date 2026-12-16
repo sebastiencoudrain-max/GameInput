@@ -12,10 +12,17 @@
     },
     "sdl3": {
       "branch": "gameinput2sdl3",
-      "commit": "552f604f745a11077216295469ddc0bf8f51cd5f",
-      "tree": "f0e60d41c8f0bc08f93f169e6bdabec945850acc",
+      "commit": "5ccf4074a68de497bef09166fd53a95b49cc020a",
+      "tree": "a0b389276cf9cad59e99f633e314ecf35ab62b89",
       "location": "backends/sdl3",
       "relationship": "exact imported subtree"
     }
+  },
+  "acceptedReference": {
+    "branch": "master",
+    "release": "1.5.0",
+    "commit": "a7852032fa2b35b32d1aa038616fca1fe0737024",
+    "runtimeBase": "6d94bf96389f2abaf70e95a548af5b7c8b416ac1",
+    "scope": "RENNSPORT with MultiPad=1 and Hotplug=0; stable publication gated on CI"
   }
 }
