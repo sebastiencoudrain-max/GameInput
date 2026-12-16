@@ -36,10 +36,7 @@ int main(){
     desc.name="Unified beta virtual fixture";
     auto id=SDL_AttachVirtualJoystick(&desc);require(id!=0,"attach");
     auto* joy=SDL_OpenJoystick(id);require(joy!=nullptr,"open");
-    require(SDL_SetJoystickVirtualButton(joy,SDL_GAMEPAD_BUTTON_SOUTH,true),"south");
-    require(SDL_SetJoystickVirtualAxis(joy,SDL_GAMEPAD_AXIS_LEFTX,SDL_JOYSTICK_AXIS_MIN),"LX");
-    require(SDL_SetJoystickVirtualAxis(joy,SDL_GAMEPAD_AXIS_LEFTY,SDL_JOYSTICK_AXIS_MAX),"LY down");
-    require(SDL_SetJoystickVirtualAxis(joy,SDL_GAMEPAD_AXIS_LEFT_TRIGGER,SDL_JOYSTICK_AXIS_MAX),"LT");
+    require(SDL_SetJoystickVirtualAxis(joy,SDL_GAMEPAD_AXIS_LEFT_TRIGGER,SDL_JOYSTICK_AXIS_MIN),"LT rest");
     require(SDL_SetJoystickVirtualAxis(joy,SDL_GAMEPAD_AXIS_RIGHT_TRIGGER,SDL_JOYSTICK_AXIS_MIN),"RT rest");
     {
         FixtureXInput fake;XInputBackend x(fake);
@@ -49,13 +46,33 @@ int main(){
         InputSession xs(first),ss(second);
         auto xl=find(xs,1);require(xl.has_value(),"XInput lease");
         auto xv=xs.read(*xl);require(xv.snapshot.has_value(),"XInput read");
-        std::optional<Lease> sl;std::optional<Snapshot> sv;
+        std::optional<Lease> sl;
+        for(unsigned tries=0;tries<100&&!sl;++tries){
+            sl=find(ss,id);SDL_Delay(10);
+        }
+        require(sl.has_value(),"SDL virtual enumeration before stimulation");
+        require(SDL_SetJoystickVirtualButton(joy,SDL_GAMEPAD_BUTTON_SOUTH,true),"south");
+        require(SDL_SetJoystickVirtualAxis(joy,SDL_GAMEPAD_AXIS_LEFTX,SDL_JOYSTICK_AXIS_MIN),"LX");
+        require(SDL_SetJoystickVirtualAxis(joy,SDL_GAMEPAD_AXIS_LEFTY,SDL_JOYSTICK_AXIS_MAX),"LY down");
+        require(SDL_SetJoystickVirtualAxis(joy,SDL_GAMEPAD_AXIS_RIGHTX,0),"RX neutral");
+        require(SDL_SetJoystickVirtualAxis(joy,SDL_GAMEPAD_AXIS_RIGHTY,0),"RY neutral");
+        require(SDL_SetJoystickVirtualAxis(joy,SDL_GAMEPAD_AXIS_LEFT_TRIGGER,SDL_JOYSTICK_AXIS_MAX),"LT");
+        require(SDL_SetJoystickVirtualAxis(joy,SDL_GAMEPAD_AXIS_RIGHT_TRIGGER,SDL_JOYSTICK_AXIS_MIN),"RT rest");
+        std::optional<Snapshot> sv;
         for(unsigned tries=0;tries<100;++tries){
-            sl=find(ss,id);
-            if(sl){sv=ss.read(*sl).snapshot;if(sv&&equal(sv->state,xv.snapshot->state))break;}
+            ss.poll();sv=ss.read(*sl).snapshot;
+            if(sv&&equal(sv->state,xv.snapshot->state))break;
             SDL_Delay(10);
         }
-        require(sl.has_value()&&sv.has_value()&&equal(sv->state,xv.snapshot->state),"cross-backend mapped values");
+        if(sv&&!equal(sv->state,xv.snapshot->state)){
+            const auto print=[](const char* label,const State& v){
+                std::cerr<<label<<" buttons="<<v.buttons<<" LT="<<v.leftTrigger<<" RT="<<v.rightTrigger
+                    <<" LX="<<v.leftThumbstickX<<" LY="<<v.leftThumbstickY
+                    <<" RX="<<v.rightThumbstickX<<" RY="<<v.rightThumbstickY<<"\n";
+            };
+            print("SDL",sv->state);print("XInput",xv.snapshot->state);
+        }
+        require(sv.has_value()&&equal(sv->state,xv.snapshot->state),"cross-backend mapped values");
         require(xs.read(*sl).access==Access::stale&&ss.read(*xl).access==Access::stale,"sessions isolate backend identity");
         require(xs.close()==Access::ok&&ss.close()==Access::ok,"close both owners");
     }
