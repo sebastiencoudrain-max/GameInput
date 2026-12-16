@@ -15,6 +15,8 @@ namespace unified {
 struct Config {
     std::wstring directory;
     Mode mode=Mode::invalid;
+    Priority priority{Mode::xinput,Mode::sdl3};
+    bool fallback=true;
     bool share=false,logging=false;
 };
 inline std::wstring modulePath(HMODULE module) {
@@ -33,13 +35,29 @@ inline Config loadConfig(const void* anchor) {
     if(slash==std::wstring::npos)return cfg;
     cfg.directory=path.substr(0,slash+1);
     const auto ini=cfg.directory+L"gameinput.ini";
+    cfg.logging=GetPrivateProfileIntW(L"Logging",L"Enabled",1,ini.c_str())==1;
     wchar_t mode[64]{};
     const auto n=GetPrivateProfileStringW(L"Backend",L"Mode",L"xinput",mode,
         static_cast<DWORD>(sizeof(mode)/sizeof(mode[0])),ini.c_str());
     if(n>=sizeof(mode)/sizeof(mode[0])-1)return cfg;
     cfg.mode=parseMode(std::wstring_view(mode,n));
+    // Manual selection never consults Auto-only options; this preserves
+    // beta.2 behavior even if a stale Auto configuration has bad values.
+    if(cfg.mode==Mode::automatic){
+        wchar_t priority[64]{},fallback[32]{};
+        const auto pn=GetPrivateProfileStringW(L"Backend",L"Priority",L"XInput,SDL3",
+            priority,static_cast<DWORD>(sizeof(priority)/sizeof(priority[0])),ini.c_str());
+        const auto fn=GetPrivateProfileStringW(L"Backend",L"Fallback",L"true",
+            fallback,static_cast<DWORD>(sizeof(fallback)/sizeof(fallback[0])),ini.c_str());
+        if(pn>=sizeof(priority)/sizeof(priority[0])-1||fn>=sizeof(fallback)/sizeof(fallback[0])-1){
+            cfg.mode=Mode::invalid;return cfg;
+        }
+        cfg.priority=parsePriority(std::wstring_view(priority,pn));
+        const auto parsed=parseFallback(std::wstring_view(fallback,fn));
+        if(!cfg.priority.valid()||!parsed){cfg.mode=Mode::invalid;return cfg;}
+        cfg.fallback=*parsed;
+    }
     cfg.share=GetPrivateProfileIntW(L"SDL3",L"ShareSDL",0,ini.c_str())==1;
-    cfg.logging=GetPrivateProfileIntW(L"Logging",L"Enabled",1,ini.c_str())==1;
     return cfg;
 }
 template<class T> T getProc(HMODULE module,const char* name) noexcept {
@@ -54,6 +72,7 @@ struct XInputBinding {
 };
 #ifdef GAMEINPUT_UNIFIED_TEST_TRANSPORT
 // Compiled only into the isolated CI fixture. Never shipped in runtime package.
+inline DWORD WINAPI fixtureEmpty(DWORD,XINPUT_STATE*) {return ERROR_DEVICE_NOT_CONNECTED;}
 inline DWORD WINAPI fixtureGet(DWORD slot,XINPUT_STATE* sample) {
     if(slot>=2)return ERROR_DEVICE_NOT_CONNECTED;
     *sample={};
@@ -69,6 +88,11 @@ inline DWORD WINAPI fixtureSet(DWORD slot,XINPUT_VIBRATION*) {
 #endif
 inline XInputBinding loadXInput() noexcept {
 #ifdef GAMEINPUT_UNIFIED_TEST_TRANSPORT
+    // Fixture-only environment selector; not compiled into shipping DLL.
+    wchar_t kind[16]{};
+    const auto n=GetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_XINPUT",kind,16);
+    if(n==7&&std::wstring_view(kind,n)==L"missing")return {};
+    if(n==5&&std::wstring_view(kind,n)==L"empty")return {nullptr,fixtureEmpty,fixtureSet};
     return {nullptr,fixtureGet,fixtureSet};
 #else
     for(const auto* name:{L"xinput1_4.dll",L"xinput1_3.dll",L"xinput9_1_0.dll"}) {
@@ -120,3 +144,4 @@ inline FARPROC WINAPI delayHook(unsigned notification,PDelayLoadInfo info) noexc
     return nullptr;
 }
 }
+

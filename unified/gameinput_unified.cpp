@@ -631,41 +631,13 @@ std::thread::id initThread;
 bool starting=false,stopping=false;
 HRESULT workerClose=E_FAIL;
 int moduleAnchor=0;
-}
-#ifdef _M_IX86
-#pragma comment(linker,"/EXPORT:GameInputCreate=_GameInputCreate@4")
-#pragma comment(linker,"/EXPORT:GameInputUnifiedShutdown=_GameInputUnifiedShutdown@0")
-#pragma comment(linker,"/EXPORT:GameInputUnifiedPump=_GameInputUnifiedPump@0")
-#endif
-extern "C" __declspec(dllexport) HRESULT WINAPI GameInputCreate(IGameInput** output) noexcept {
-    if(!output)return E_POINTER;*output=nullptr;
-    return guarded([&]()->HRESULT{
-        // Configuration is game-local and immutable after the first success.
-        {
-            std::lock_guard<std::mutex> lock(factoryLock);
-            if(starting||stopping)return HRESULT_FROM_WIN32(ERROR_BUSY);
-            if(runtime){
-                if(runtime->closed)return GAMEINPUT_E_DEVICE_DISCONNECTED;
-                *output=new Input(*runtime);return S_OK;
-            }
-            starting=true;
-        }
-        struct StartingGuard {
-            ~StartingGuard(){std::lock_guard<std::mutex> lock(factoryLock);starting=false;}
-        } startingGuard;
-        const auto cfg=unified::loadConfig(&moduleAnchor);
-        if(cfg.mode==unified::Mode::invalid)return E_INVALIDARG;
-        if(cfg.logging&&!gameTrace.load()){
-            auto log=std::make_unique<GameTrace>(cfg.directory);
-            if(log->valid())gameTrace.store(log.release());
-        }
-        trace("GameInput unified 0.1.0-beta.2 mode=%s",unified::modeName(cfg.mode));
-        HMODULE module=nullptr;
-        if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN|GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
-            reinterpret_cast<LPCWSTR>(&moduleAnchor),&module))return HRESULT_FROM_WIN32(GetLastError());
+// Only startup failures are eligible for Auto fallback. Both candidate
+// resources are released on a failed attempt except an admitted SDL module
+// with resolved delay-import addresses, retained for pinned module lifetime.
+HRESULT startBackend(const unified::Config& cfg,unified::Mode selected) {
         unified::XInputBinding binding{};
         bool sdlReference=false;
-        if(cfg.mode==unified::Mode::sdl3){
+        if(selected==unified::Mode::sdl3){
             const auto loaded=unified::loadSdl(cfg.directory);
             if(FAILED(loaded)){trace("SDL local load failed hr=%08lx",static_cast<unsigned long>(loaded));return loaded;}
             if(SDL_GetVersion()!=SDL_VERSIONNUM(3,4,22))return HRESULT_FROM_WIN32(ERROR_REVISION_MISMATCH);
@@ -686,11 +658,12 @@ extern "C" __declspec(dllexport) HRESULT WINAPI GameInputCreate(IGameInput** out
         auto w=std::make_unique<Worker>();
         auto slot=std::make_shared<Runtime*>(nullptr);
         Worker* raw=w.get();
-        if(!w->start(std::chrono::milliseconds(8),[raw,slot,cfg,binding]{
-            auto candidate=std::make_unique<Runtime>(raw,cfg.mode,binding);
+        if(!w->start(std::chrono::milliseconds(8),[raw,slot,selected,binding]{
+            auto candidate=std::make_unique<Runtime>(raw,selected,binding);
             // Prime the latest frame before publishing the facade. An empty
             // complete inventory is valid; a transient failure can recover.
-            candidate->refresh();
+            const auto initial=candidate->refresh();
+            trace("initial inventory mode=%s status=%08lx",unified::modeName(selected),static_cast<unsigned long>(initial));
             *slot=candidate.release();return true;
         },[slot]{(*slot)->refresh();},[slot]{workerClose=(*slot)->shutdown();}))
             return E_FAIL;
@@ -700,7 +673,57 @@ extern "C" __declspec(dllexport) HRESULT WINAPI GameInputCreate(IGameInput** out
             runtime=candidate;ownerWorker=w.release();initThread=std::this_thread::get_id();
             guard.keep=true; // module reference and optional SDL init live until explicit shutdown
         }
-        *output=new Input(*candidate);trace("GameInputCreate success worker=1");return S_OK;
+        return S_OK;
+}
+
+}
+#ifdef _M_IX86
+#pragma comment(linker,"/EXPORT:GameInputCreate=_GameInputCreate@4")
+#pragma comment(linker,"/EXPORT:GameInputUnifiedShutdown=_GameInputUnifiedShutdown@0")
+#pragma comment(linker,"/EXPORT:GameInputUnifiedPump=_GameInputUnifiedPump@0")
+#pragma comment(linker,"/EXPORT:GameInputUnifiedGetBackend=_GameInputUnifiedGetBackend@4")
+#endif
+extern "C" __declspec(dllexport) HRESULT WINAPI GameInputCreate(IGameInput** output) noexcept {
+    if(!output)return E_POINTER;*output=nullptr;
+    return guarded([&]()->HRESULT{
+        // Configuration is game-local and immutable after the first success.
+        {
+            std::lock_guard<std::mutex> lock(factoryLock);
+            if(starting||stopping)return HRESULT_FROM_WIN32(ERROR_BUSY);
+            if(runtime){
+                if(runtime->closed)return GAMEINPUT_E_DEVICE_DISCONNECTED;
+                *output=new Input(*runtime);return S_OK;
+            }
+            starting=true;
+        }
+        struct StartingGuard {
+            ~StartingGuard(){std::lock_guard<std::mutex> lock(factoryLock);starting=false;}
+        } startingGuard;
+        const auto cfg=unified::loadConfig(&moduleAnchor);
+        if(cfg.logging&&!gameTrace.load()){
+            auto log=std::make_unique<GameTrace>(cfg.directory);
+            if(log->valid())gameTrace.store(log.release());
+        }
+        if(cfg.mode==unified::Mode::invalid){trace("invalid Backend Mode/Priority/Fallback configuration");return E_INVALIDARG;}
+        trace("GameInput unified 0.1.0-beta.3 requested=%s priority=%s,%s fallback=%u",
+            unified::modeName(cfg.mode),unified::modeName(cfg.priority.first),unified::modeName(cfg.priority.second),
+            static_cast<unsigned>(cfg.fallback));
+        HMODULE module=nullptr;
+        if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN|GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
+            reinterpret_cast<LPCWSTR>(&moduleAnchor),&module))return HRESULT_FROM_WIN32(GetLastError());
+        const auto plan=unified::makePlan(cfg.mode,cfg.priority,cfg.fallback);
+        const auto chosen=unified::choose<HRESULT>(plan,E_INVALIDARG,[&](unified::Mode candidate){
+            trace("backend attempt=%s",unified::modeName(candidate));
+            const auto result=startBackend(cfg,candidate);
+            if(FAILED(result))trace("backend failed=%s hr=%08lx",unified::modeName(candidate),static_cast<unsigned long>(result));
+            return result;
+        },[](HRESULT hr){return SUCCEEDED(hr);});
+        if(!unified::exclusive(chosen.selected)){
+            trace("backend selection failed attempts=%u hr=%08lx",chosen.attempts,static_cast<unsigned long>(chosen.status));
+            return chosen.status;
+        }
+        trace("backend selected=%s attempts=%u",unified::modeName(chosen.selected),chosen.attempts);
+        *output=new Input(*runtime);trace("GameInputCreate success worker=1");return S_OK;
     });
 }
 extern "C" __declspec(dllexport) HRESULT WINAPI GameInputUnifiedShutdown() noexcept {
@@ -735,3 +758,16 @@ extern "C" __declspec(dllexport) HRESULT WINAPI GameInputUnifiedPump() noexcept 
     });
 }
 
+
+
+// Diagnostics only: 0 = not selected, 1 = XInput, 2 = SDL3.
+extern "C" __declspec(dllexport) HRESULT WINAPI GameInputUnifiedGetBackend(UINT32* selected) noexcept {
+    if(!selected)return E_POINTER;*selected=0;
+    return guarded([&]()->HRESULT{
+        std::lock_guard<std::mutex> lock(factoryLock);
+        if(starting||stopping)return HRESULT_FROM_WIN32(ERROR_BUSY);
+        if(!runtime||runtime->closed)return S_FALSE;
+        *selected=runtime->mode==unified::Mode::xinput?1u:2u;
+        return S_OK;
+    });
+}

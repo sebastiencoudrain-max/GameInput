@@ -1,4 +1,4 @@
-name: Gameinput unified beta.2 - exclusive runtime
+name: Gameinput unified beta.3 - automatic runtime
 on:
   push:
     branches: [Gameinput]
@@ -93,56 +93,112 @@ jobs:
           if errorlevel 1 exit /b 1
           dumpbin /dependents package\gameinput.dll > package\DEPENDENCIES.txt
           if errorlevel 1 exit /b 1
-      - name: Prove XInput-only mode does not load or require SDL3 and verify native SDK surfaces
+      - name: Verify native and automatic XInput, failure policy, empty inventory and sticky selection
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $log = Join-Path $PWD 'package/EXCLUSIVE_TESTS.txt'
+          $log = Join-Path $PWD 'package/SELECTION_TESTS.txt'
           $probe = Join-Path $PWD 'facade_probe.exe'
-          foreach ($case in @('default','xinput','missing','invalid','synthetic')) {
-            $dir = Join-Path $PWD "isolated-$case"
+          $cases = @(
+            @{ Name='default'; Mode=''; Priority=''; Fallback=''; Fixture=''; Selected='xinput'; Attempts=1 },
+            @{ Name='xinput'; Mode='XInput'; Priority='invalid'; Fallback='invalid'; Fixture=''; Selected='xinput'; Attempts=1 },
+            @{ Name='missing'; Mode='SDL3'; Priority='XInput,SDL3'; Fallback='true'; Fixture=''; Selected=''; Attempts=1 },
+            @{ Name='invalid'; Mode='hybrid'; Priority=''; Fallback=''; Fixture=''; Selected=''; Attempts=0 },
+            @{ Name='synthetic'; Mode='XInput'; Priority=''; Fallback=''; Fixture='connected'; Selected='xinput'; Attempts=1 },
+            @{ Name='auto-xinput'; Mode='Auto'; Priority='XInput,SDL3'; Fallback='true'; Fixture=''; Selected='xinput'; Attempts=1 },
+            @{ Name='auto-sdl-fallback'; Mode='Auto'; Priority='SDL3,XInput'; Fallback='true'; Fixture=''; Selected='xinput'; Attempts=2 },
+            @{ Name='auto-no-fallback'; Mode='Auto'; Priority='SDL3,XInput'; Fallback='false'; Fixture=''; Selected=''; Attempts=1 },
+            @{ Name='auto-invalid-priority'; Mode='Auto'; Priority='SDL3,SDL3'; Fallback='true'; Fixture=''; Selected=''; Attempts=0 },
+            @{ Name='auto-invalid-fallback'; Mode='Auto'; Priority='XInput,SDL3'; Fallback='maybe'; Fixture=''; Selected=''; Attempts=0 },
+            @{ Name='auto-empty'; Mode='Auto'; Priority='XInput,SDL3'; Fallback='true'; Fixture='empty'; Selected='xinput'; Attempts=1 },
+            @{ Name='auto-both-fail'; Mode='Auto'; Priority='XInput,SDL3'; Fallback='true'; Fixture='missing'; Selected=''; Attempts=2 },
+            @{ Name='auto-xinput-no-fallback'; Mode='Auto'; Priority='XInput,SDL3'; Fallback='false'; Fixture='missing'; Selected=''; Attempts=1 }
+          )
+          foreach ($case in $cases) {
+            $name = $case.Name
+            "CASE: $name" | Tee-Object -FilePath $log -Append
+            $dir = Join-Path $PWD "isolated-$name"
             New-Item -ItemType Directory -Path $dir | Out-Null
-            $source = if ($case -eq 'synthetic') { 'fixtures/gameinput.dll' } else { 'package/gameinput.dll' }
+            $source = if ($case.Fixture) { 'fixtures/gameinput.dll' } else { 'package/gameinput.dll' }
             Copy-Item $source "$dir/gameinput.dll"
-            if ($case -ne 'default') {
-              $mode = switch ($case) {
-                'missing' { 'SDL3' }
-                'invalid' { 'hybrid' }
-                default { 'XInput' }
-              }
-              @('[Backend]',"Mode=$mode",'[Logging]','Enabled=0') | Set-Content -Encoding ascii "$dir/gameinput.ini"
+            if ($case.Mode) {
+              $lines = @('[Backend]',"Mode=$($case.Mode)")
+              if ($case.Priority) { $lines += "Priority=$($case.Priority)" }
+              if ($case.Fallback) { $lines += "Fallback=$($case.Fallback)" }
+              $lines += @('[Logging]','Enabled=1')
+              $lines | Set-Content -Encoding ascii "$dir/gameinput.ini"
             }
-            if (Test-Path "$dir/SDL3.dll") { throw 'SDL DLL unexpectedly present' }
-            & $probe "$dir/gameinput.dll" $case 2>&1 | Tee-Object -FilePath $log -Append
-            if ($LASTEXITCODE -ne 0) { throw "Exclusive test $case failed: $LASTEXITCODE" }
+            # With fallback disabled even a present SDL3.dll must not be loaded.
+            if ($name -eq 'auto-xinput-no-fallback') {
+              Copy-Item -LiteralPath $env:SDL_DLL -Destination "$dir/SDL3.dll"
+            }
+            $env:GAMEINPUT_UNIFIED_TEST_XINPUT = $case.Fixture
+            try {
+              & $probe "$dir/gameinput.dll" $name 2>&1 | Tee-Object -FilePath $log -Append
+              if ($LASTEXITCODE -ne 0) { throw "Selection test $name failed: $LASTEXITCODE" }
+            } finally { Remove-Item Env:GAMEINPUT_UNIFIED_TEST_XINPUT -ErrorAction SilentlyContinue }
+            $trace = Get-ChildItem "$dir/gameinput-unified-*.log" -File
+            if ($case.Attempts -gt 0) {
+              if (@($trace).Count -ne 1) { throw "Selection trace missing for $name" }
+              $content = Get-Content $trace.FullName
+              $attempts = @($content | Select-String -SimpleMatch 'backend attempt=')
+              if ($attempts.Count -ne $case.Attempts) { throw "Incorrect attempts for $name" }
+              if ($case.Selected -and !($content | Select-String -Quiet -SimpleMatch "backend selected=$($case.Selected) attempts=$($case.Attempts)")) {
+                throw "Incorrect selected backend for $name"
+              }
+              $content | Select-String 'backend (attempt|failed|selected|selection failed)=' | ForEach-Object { $_.Line } | Add-Content $log
+            }
           }
-      - name: Prove SDL3 exclusive mode through same public GameInput v0/v1 factory
+      - name: Prove manual SDL3 and automatic SDL3 with both priorities using real virtual pads
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          $dir = Join-Path $PWD 'isolated-sdl3'
-          New-Item -ItemType Directory -Path $dir | Out-Null
-          Copy-Item package/gameinput.dll,sdl_facade_probe.exe $dir
-          Copy-Item -LiteralPath $env:SDL_DLL -Destination "$dir/SDL3.dll"
-          @('[Backend]','Mode=SDL3','[SDL3]','ShareSDL=0','[Logging]','Enabled=1') | Set-Content -Encoding ascii "$dir/gameinput.ini"
           $log = Join-Path $PWD 'package/SDL3_VIRTUAL_TEST.txt'
-          Push-Location $dir
-          try {
-            & .\sdl_facade_probe.exe 2>&1 | Tee-Object -FilePath $log
-            if ($LASTEXITCODE -ne 0) { throw "SDL shutdown probe failed: $LASTEXITCODE" }
-            & .\sdl_facade_probe.exe --game-test 2>&1 | Tee-Object -FilePath $log -Append
-            if ($LASTEXITCODE -ne 0) { throw "SDL game probe failed: $LASTEXITCODE" }
-          } finally { Pop-Location }
+          $cases = @(
+            @{ Name='manual-sdl3'; Mode='SDL3'; Priority='XInput,SDL3'; Fixture=''; Attempts=1; Game=$false },
+            @{ Name='manual-sdl3-game'; Mode='SDL3'; Priority='XInput,SDL3'; Fixture=''; Attempts=1; Game=$true },
+            @{ Name='auto-sdl-first'; Mode='Auto'; Priority='SDL3,XInput'; Fixture=''; Attempts=1; Game=$true },
+            @{ Name='auto-xinput-fallback'; Mode='Auto'; Priority='XInput,SDL3'; Fixture='missing'; Attempts=2; Game=$true }
+          )
+          foreach ($case in $cases) {
+            $name = $case.Name
+            "CASE: $name" | Tee-Object -FilePath $log -Append
+            $dir = Join-Path $PWD "isolated-$name"
+            New-Item -ItemType Directory -Path $dir | Out-Null
+            $source = if ($case.Fixture) { 'fixtures/gameinput.dll' } else { 'package/gameinput.dll' }
+            Copy-Item $source "$dir/gameinput.dll"
+            Copy-Item sdl_facade_probe.exe $dir
+            Copy-Item -LiteralPath $env:SDL_DLL -Destination "$dir/SDL3.dll"
+            @('[Backend]',"Mode=$($case.Mode)","Priority=$($case.Priority)",'Fallback=true','[SDL3]','ShareSDL=0','[Logging]','Enabled=1') | Set-Content -Encoding ascii "$dir/gameinput.ini"
+            $env:GAMEINPUT_UNIFIED_TEST_XINPUT = $case.Fixture
+            Push-Location $dir
+            try {
+              if ($case.Game) { & .\sdl_facade_probe.exe --game-test 2>&1 | Tee-Object -FilePath $log -Append }
+              else { & .\sdl_facade_probe.exe 2>&1 | Tee-Object -FilePath $log -Append }
+              if ($LASTEXITCODE -ne 0) { throw "SDL selection probe $name failed: $LASTEXITCODE" }
+              $trace = Get-ChildItem 'gameinput-unified-*.log' -File
+              if (@($trace).Count -ne 1) { throw "SDL trace missing for $name" }
+              $content = Get-Content $trace.FullName
+              $attempts = @($content | Select-String -SimpleMatch 'backend attempt=')
+              if ($attempts.Count -ne $case.Attempts -or !($content | Select-String -Quiet -SimpleMatch "backend selected=sdl3 attempts=$($case.Attempts)")) {
+                throw "Wrong backend/attempt count for $name"
+              }
+              $content | Select-String 'backend (attempt|failed|selected)=' | ForEach-Object { $_.Line } | Add-Content $log
+            } finally {
+              Pop-Location
+              Remove-Item Env:GAMEINPUT_UNIFIED_TEST_XINPUT -ErrorAction SilentlyContinue
+            }
+          }
       - name: Package verified unified runtime only
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $info = (Get-Item package/gameinput.dll).VersionInfo
-          if ($info.FileVersion -ne '0.1.0-beta.2' -or !$info.IsPreRelease) { throw 'Wrong beta metadata' }
+          if ($info.FileVersion -ne '0.1.0-beta.3' -or !$info.IsPreRelease) { throw 'Wrong beta metadata' }
           Copy-Item unified/gameinput.ini,unified/README.md,unified/VERSION,LICENSE,THIRD_PARTY_NOTICES.md package
           Copy-Item -LiteralPath $env:SDL_DLL -Destination package/SDL3.dll
           Copy-Item -LiteralPath $env:SDL_LICENSE -Destination package/SDL3-LICENSE.txt
-          @("Source: $env:GITHUB_SHA","Version: 0.1.0-beta.2","Architecture: ${{ matrix.arch }}","Default backend: XInput; SDL3.dll is optional in XInput mode") | Set-Content -Encoding ascii package/BUILD_INFO.txt
+          @("Source: $env:GITHUB_SHA","Version: 0.1.0-beta.3","Architecture: ${{ matrix.arch }}","Provided INI: Auto, XInput then SDL3; missing INI defaults to XInput") | Set-Content -Encoding ascii package/BUILD_INFO.txt
           Push-Location package
           try {
             Get-ChildItem -File | Sort-Object Name | ForEach-Object {
@@ -151,6 +207,6 @@ jobs:
           } finally { Pop-Location }
       - uses: actions/upload-artifact@v4
         with:
-          name: gameinput-unified-0.1.0-beta.2-${{ matrix.arch }}
+          name: gameinput-unified-0.1.0-beta.3-${{ matrix.arch }}
           path: package/
           if-no-files-found: error

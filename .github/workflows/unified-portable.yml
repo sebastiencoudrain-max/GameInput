@@ -1,4 +1,4 @@
-name: Gameinput unified beta.1 - portable contract
+name: Gameinput unified beta.3 - portable contract and policy
 on:
   push:
     branches: [Gameinput]
@@ -20,3 +20,9 @@ jobs:
           set -euo pipefail
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -pthread unified/tests/xinput_backend_tests.cpp -o unified-tests
           ./unified-tests
+
+      - name: Test automatic selection policy with UBSan
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined unified/tests/selection_tests.cpp -o selection-tests
+          ./selection-tests

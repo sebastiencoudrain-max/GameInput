@@ -5,8 +5,10 @@
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
+#include <string>
 using Factory=HRESULT(WINAPI*)(IGameInput**);
 using Command=HRESULT(WINAPI*)();
+using ReadBackend=HRESULT(WINAPI*)(UINT32*);
 bool VerifyV1(IUnknown* base,bool fixture);
 template<class T>T proc(HMODULE dll,const char* name){
     auto raw=GetProcAddress(dll,name);T p=nullptr;static_assert(sizeof(p)==sizeof(raw));
@@ -20,26 +22,50 @@ void CALLBACK onDevice(GameInputCallbackToken,void* context,IGameInputDevice* de
 }
 int wmain(int argc,wchar_t** argv){
     CHECK(argc==3);
-    const bool synthetic=std::wcscmp(argv[2],L"synthetic")==0;
-    const bool invalid=std::wcscmp(argv[2],L"invalid")==0;
-    const bool missing=std::wcscmp(argv[2],L"missing")==0;
+    const std::wstring kind=argv[2];
+    const bool synthetic=kind==L"synthetic";
+    const bool empty=kind==L"auto-empty";
+    const bool invalid=kind==L"invalid"||kind==L"auto-invalid-priority"||kind==L"auto-invalid-fallback";
+    const bool missing=kind==L"missing"||kind==L"auto-no-fallback"||kind==L"auto-both-fail"||kind==L"auto-xinput-no-fallback";
     CHECK(!GetModuleHandleW(L"SDL3.dll"));
     auto dll=LoadLibraryW(argv[1]);CHECK(dll&&!GetModuleHandleW(L"SDL3.dll"));
     auto factory=proc<Factory>(dll,"GameInputCreate");
     auto pump=proc<Command>(dll,"GameInputUnifiedPump");
     auto shutdown=proc<Command>(dll,"GameInputUnifiedShutdown");
-    CHECK(factory&&pump&&shutdown);
+    auto backend=proc<ReadBackend>(dll,"GameInputUnifiedGetBackend");
+    UINT32 selected=99;
+    CHECK(factory&&pump&&shutdown&&backend);
+    CHECK(backend(nullptr)==E_POINTER&&backend(&selected)==S_FALSE&&selected==0);
     IGameInput* input=nullptr;
     auto hr=factory(&input);
     if(invalid||missing){
         CHECK(FAILED(hr)&&!input&&!GetModuleHandleW(L"SDL3.dll"));
+        CHECK(backend(&selected)==S_FALSE&&selected==0);
         if(invalid)CHECK(hr==E_INVALIDARG);
+        else CHECK(hr==HRESULT_FROM_WIN32(ERROR_MOD_NOT_FOUND));
         std::printf("explicit backend failure PASS hr=%08lx\n",static_cast<unsigned long>(hr));
         return 0;
     }
     CHECK(hr==S_OK&&input&&!GetModuleHandleW(L"SDL3.dll"));
+    CHECK(backend(&selected)==S_OK&&selected==1);
     CHECK(pump()==S_OK&&input->GetCurrentTimestamp()>0);
     CHECK(VerifyV1(static_cast<IUnknown*>(input),synthetic));
+    if(empty){
+        IGameInputReading* reading=nullptr;
+        CHECK(input->GetCurrentReading(GameInputKindGamepad,nullptr,&reading)==GAMEINPUT_E_READING_NOT_FOUND&&!reading);
+        CHECK(backend(&selected)==S_OK&&selected==1);
+        std::puts("Auto retains healthy XInput with zero controllers PASS");
+    }
+    // Updating the sidecar after successful startup cannot change ownership.
+    std::wstring ini=argv[1];
+    const auto slash=ini.find_last_of(L"\\/");
+    CHECK(slash!=std::wstring::npos);
+    ini.resize(slash+1);ini+=L"gameinput.ini";
+    CHECK(WritePrivateProfileStringW(L"Backend",L"Mode",L"SDL3",ini.c_str()));
+    IGameInput* again=nullptr;
+    CHECK(factory(&again)==S_OK&&again&&backend(&selected)==S_OK&&selected==1&&!GetModuleHandleW(L"SDL3.dll"));
+    again->Release();
+    std::puts("Backend sticky after INI change PASS");
     if(synthetic){
         Enumeration enumeration;
         GameInputCallbackToken token=0;
@@ -57,9 +83,11 @@ int wmain(int argc,wchar_t** argv){
         found->Release();device->Release();reading->Release();
     }
     CHECK(shutdown()==S_OK&&shutdown()==S_FALSE&&!GetModuleHandleW(L"SDL3.dll"));
+    CHECK(backend(&selected)==S_FALSE&&selected==0);
     input->Release();
     CHECK(FAILED(factory(&input))&&!input);
     FreeLibrary(dll);
     std::puts(synthetic?"Unified synthetic XInput COM v0/v1 PASS":"Unified native XInput without SDL3.dll PASS");
     return 0;
 }
+

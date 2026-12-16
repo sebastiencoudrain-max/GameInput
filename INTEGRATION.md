@@ -1,6 +1,6 @@
 # Gameinput — integration branch / branche d'intégration
 
-**GameInput unified 0.1.0-beta.2 — experimental common DLL, exclusive selection.** The XInput engine and SDL3 engine currently build and run separately. Do not mix or overwrite their DLLs. No production release is created from this branch.
+**GameInput unified 0.1.0-beta.3 — experimental common DLL, automatic startup selection.** The XInput engine and SDL3 engine currently build and run separately. Do not mix or overwrite their DLLs. No production release is created from this branch.
 
 This branch is the shared development laboratory for the future multi-backend GameInput runtime. The specialized branches remain independently maintained:
 
@@ -44,3 +44,7 @@ See [unified/README.md](unified/README.md). The exact existing portable contract
 ## 0.1.0-beta.2 — unified facade
 
 See [unified/README.md](unified/README.md). One shared v0/v1 facade based on the SDL3 0.7 COM runtime, one session and selected backend per process. Game-local gameinput.ini chooses XInput (default) or SDL3 (explicit local delay-load dependency). Independent pipelines retained; beta runtime artifacts only after dedicated x86/x64 CI passes. No stable promotion or physical validation implied.
+
+## 0.1.0-beta.3 — automatic startup policy
+
+Auto considers initialization success only: ordered XInput/SDL3 attempts, explicit opt-out from fallback, last error if both fail. Empty inventory or reconnect cannot change backend. Chosen mode is immutable for a process. Manual paths preserve beta.2 behavior. See [INI and test notes](unified/README.md). CI packages only verified runtime, not fixture DLLs. No hybrid, new stable release or physical game acceptance implied.
