@@ -2,13 +2,13 @@ name: Build and test DLL
 
 on:
   push:
-    branches: [dev-1.5.0]
+    branches: [release/1.5.0]
   pull_request:
-    branches: [dev-1.5.0]
+    branches: [release/1.5.0]
   workflow_dispatch:
 
 env:
-  DEV_VERSION: '1.5.0-dev'
+  CANDIDATE_VERSION: '1.5.0-rc1'
 
 permissions:
   contents: read
@@ -491,7 +491,7 @@ jobs:
         run: |
           $dll = Get-Item artifacts/gameinput2xinput.dll -ErrorAction Stop
           Write-Host "File version: $($dll.VersionInfo.FileVersion)"
-          if ($dll.VersionInfo.FileVersion -ne $env:DEV_VERSION -or $dll.VersionInfo.ProductVersion -ne $env:DEV_VERSION -or -not $dll.VersionInfo.IsPreRelease) { throw "Expected development prerelease metadata" }
+          if ($dll.VersionInfo.FileVersion -ne $env:CANDIDATE_VERSION -or $dll.VersionInfo.ProductVersion -ne $env:CANDIDATE_VERSION -or -not $dll.VersionInfo.IsPreRelease) { throw "Expected RC1 prerelease metadata" }
           if ($dll.VersionInfo.FileMajorPart -ne 1 -or $dll.VersionInfo.FileMinorPart -ne 5 -or $dll.VersionInfo.FileBuildPart -ne 0 -or $dll.VersionInfo.FilePrivatePart -ne 0) { throw "Expected file version 1.5.0.0" }
           New-Item -ItemType Directory -Path package -Force | Out-Null
           Copy-Item $dll.FullName package/gameinput.dll
@@ -514,20 +514,20 @@ jobs:
       - name: Upload DLL
         uses: actions/upload-artifact@v4
         with:
-          name: gameinput-${{ env.DEV_VERSION }}-${{ matrix.arch }}
+          name: gameinput-${{ env.CANDIDATE_VERSION }}-${{ matrix.arch }}
           path: package/
           if-no-files-found: error
 
 
   publish-prerelease:
-    name: Publish tested 1.5.0 development binaries
+    name: Publish tested 1.5.0 RC1 binaries
     needs: build
-    if: github.ref == 'refs/heads/dev-1.5.0' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: github.ref == 'refs/heads/release/1.5.0' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     permissions:
       contents: write
     concurrency:
-      group: prerelease-dev-${{ github.sha }}
+      group: prerelease-1.5.0-rc1
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
@@ -535,11 +535,11 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: gameinput-1.5.0-dev-x64
+          name: gameinput-1.5.0-rc1-x64
           path: release-x64
       - uses: actions/download-artifact@v4
         with:
-          name: gameinput-1.5.0-dev-x86
+          name: gameinput-1.5.0-rc1-x86
           path: release-x86
       - name: Verify, package and publish exact tested revision
         env:
@@ -547,7 +547,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tag="v1.5.0-dev-${GITHUB_SHA:0:12}"
+          tag="v1.5.0-rc1"
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             existing=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish)
             if [[ "$existing" == "$GITHUB_SHA" ]]; then
@@ -579,14 +579,14 @@ jobs:
           assets+=("$tag-source.zip")
           sha256sum "${assets[@]}" > "$tag-SHA256.txt"
           assets+=("$tag-SHA256.txt")
-          printf '%s\n\nSource commit: %s\n\nCI run: %s/%s/actions/runs/%s\n\nBoth x86 and x64 jobs passed. Check the packaged documentation and SHA-256 checksums. This is a pre-release, not the stable Latest release.\n' "Development build for the 1.5.0 GameInput API/ABI cycle. See CHANGELOG.md and SDK audit artifacts. Includes versioned v1 snapshot journal, reading callbacks and COM tests, not full GameInput v1 conformance. Physical acceptance is pending." "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > release-notes.txt
-          gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "GameInput2XInput 1.5.0 development (${GITHUB_SHA:0:12})" --notes-file release-notes.txt --prerelease --latest=false
+          printf '%s\n\nSource commit: %s\n\nCI run: %s/%s/actions/runs/%s\n\nBoth x86 and x64 jobs passed. Check the packaged documentation and SHA-256 checksums. This is a pre-release, not the stable Latest release.\n' "Release candidate 1 for the 1.5.0 GameInput API/ABI cycle. See docs/RC1_TEST_CHECKLIST_FR.md for physical acceptance. See CHANGELOG.md and SDK audit artifacts. Includes versioned v1 snapshot journal, reading callbacks and COM tests, not full GameInput v1 conformance. Physical acceptance is pending." "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > release-notes.txt
+          gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "GameInput2XInput 1.5.0 RC1" --notes-file release-notes.txt --prerelease --latest=false
       - name: Retain verified release packages if publication fails
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: verified-development-release-packages
+          name: verified-rc1-release-packages
           path: |
-            v1.5.0-dev-*.zip
-            v1.5.0-dev-*-SHA256.txt
+            v1.5.0-rc1-*.zip
+            v1.5.0-rc1-*-SHA256.txt
           if-no-files-found: warn

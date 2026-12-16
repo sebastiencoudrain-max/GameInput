@@ -1,4 +1,4 @@
-# GameInput2XInput 1.5.0-dev — development baseline
+# GameInput2XInput 1.5.0-rc1 — release candidate
 
 This development cycle targets GameInput interface and ABI compatibility. The
 v0 COM milestone implements IUnknown identity and client references, preserving
@@ -10,5 +10,5 @@ clients against the checked-in header and official v0 and v1 headers, in
 addition to the existing build, tests and PE checks. Independent v1 DLL and simulated controller tests gate publication. Reports and automated checks do not establish full runtime COM conformance or physical compatibility. See [v1 limitations](docs/GAMEINPUT_V1.md).
 
 Stable release: [v1.3.0](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.3.0).
-Use the stable release for ordinary gameplay. Development builds are
+Use the stable release for ordinary gameplay. This candidate and the development builds are
 pre-releases and do not replace Latest. See the changelog for subsequent work.

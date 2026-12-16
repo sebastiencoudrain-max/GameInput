@@ -1,6 +1,6 @@
-# GameInput2XInput 1.5.0-dev — development / développement
+# GameInput2XInput 1.5.0-rc1 — release candidate / version candidate
 
-The 1.5.0 development branch starts from the stable 1.3.0 engine and targets GameInput API/ABI compatibility. Versioned v1 adapters use the official archived SDK and share v0 object identity; v1 now has immutable observed-gamepad history in both modes and typed reading callbacks. Full v1 conformance and physical compatibility remain unverified. Use Latest stable for ordinary gameplay.
+The 1.5.0 release candidate starts from the stable 1.3.0 engine and targets GameInput API/ABI compatibility. Versioned v1 adapters use the official archived SDK and share v0 object identity; v1 now has immutable observed-gamepad history in both modes and typed reading callbacks. Full v1 conformance and physical compatibility remain unverified. Use Latest stable for ordinary gameplay. This RC requires physical acceptance; see [Batocera test checklist](docs/RC1_TEST_CHECKLIST_FR.md).
 
 Version 1.3.0 accepted by the maintainer on 14 December 2026 after RENNSPORT physical tests: Xbox One controllers, two arcade controllers and Oniverse Walli XHD-9017 detected and usable; reconnection and controller replacement worked. One active controller in-game; simultaneous multiplayer remains untested. The stable 1.3.0 runtime was unchanged from its tested RC1; the 1.5 development engine differs. Legacy mode remains default; opt-in multi mode exposes up to four XInput slots, and optional autonomous hotplug pins the module until exit. Local INI, rotating logs and graphical diagnostics are included. See [compatibility register](docs/COMPATIBILITY.md), [validation](VALIDATION.md) and [release notes](RELEASE_NOTES.md).
 
