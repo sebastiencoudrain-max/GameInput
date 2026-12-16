@@ -7,6 +7,10 @@
 
 using namespace GameInput::v1;
 using Factory = HRESULT (WINAPI*)(IUnknown**);
+// A separate TU compiled against the archived v0 SDK retrieves the virtual
+// legacy reading and QIs v1. This keeps hardware-free v1 vtable coverage.
+HRESULT LegacyReadingView(IUnknown* input, void** out);
+void CALLBACK ReadEvent(GameInputCallbackToken, void*, IGameInputReading*) {}
 #define CHECK(x) do { if (!(x)) { std::fprintf(stderr, "FAIL line %d: %s\n", __LINE__, #x); return 1; } } while (0)
 const IID LegacyInput = {0x11be2a7e,0x4254,0x445a,{0x9c,0x09,0xff,0xc4,0x0f,0x00,0x69,0x18}};
 const IID LegacyDevice = {0x31dd86fb,0x4c1b,0x408a,{0x86,0x8f,0x43,0x9b,0x3c,0xd4,0x71,0x25}};
@@ -58,7 +62,6 @@ int Run(const wchar_t* path, bool multi)
     void* raw = nullptr;
     CHECK(legacy->QueryInterface(IID_IGameInput, &raw) == S_OK && raw);
     auto* input = static_cast<IGameInput*>(raw);
-    legacy->Release();
     CHECK(Identity(input, LegacyInput) == 0);
     CHECK(input->GetCurrentTimestamp() > 0);
     IGameInputDevice* device = nullptr;
@@ -93,7 +96,17 @@ int Run(const wchar_t* path, bool multi)
     CHECK(input->GetCurrentReading(GameInputKindKeyboard, nullptr, &reading) == GAMEINPUT_E_READING_NOT_FOUND && !reading);
     if (!multi)
     {
-        CHECK(input->GetCurrentReading(GameInputKindGamepad, nullptr, &reading) == S_OK && reading);
+        const HRESULT current = input->GetCurrentReading(GameInputKindGamepad, nullptr, &reading);
+        if (FAILED(current))
+        {
+            CHECK(!reading);
+            CHECK(current == GAMEINPUT_E_READING_NOT_FOUND || current == GAMEINPUT_E_DEVICE_DISCONNECTED ||
+                  HRESULT_FACILITY(current) == FACILITY_WIN32);
+            void* view = nullptr;
+            CHECK(LegacyReadingView(legacy, &view) == S_OK && view);
+            reading = static_cast<IGameInputReading*>(view);
+        }
+        else CHECK(reading);
         CHECK(Identity(reading, LegacyReading) == 0);
         CHECK(reading->GetInputKind() == GameInputKindGamepad);
         IGameInputDevice* owner = nullptr;
@@ -111,11 +124,17 @@ int Run(const wchar_t* path, bool multi)
         CHECK(!reading->GetRacingWheelState(nullptr));
         CHECK(!reading->GetUiNavigationState(nullptr));
         IGameInputReading* previous = reinterpret_cast<IGameInputReading*>(1);
-        CHECK(input->GetPreviousReading(reading, GameInputKindGamepad, device, &previous) == E_NOTIMPL && !previous);
+        const HRESULT prev = input->GetPreviousReading(reading, GameInputKindGamepad, device, &previous);
+        if (SUCCEEDED(prev)) { CHECK(previous); previous->Release(); }
+        else CHECK(!previous && (prev == GAMEINPUT_E_REFERENCE_READING_TOO_OLD || prev == GAMEINPUT_E_READING_NOT_FOUND ||
+            prev == GAMEINPUT_E_DEVICE_DISCONNECTED || HRESULT_FACILITY(prev) == FACILITY_WIN32));
         reading->Release();
     }
     token = 99;
-    CHECK(input->RegisterReadingCallback(nullptr, GameInputKindGamepad, nullptr, nullptr, &token) == E_NOTIMPL && !token);
+    CHECK(input->RegisterReadingCallback(nullptr, GameInputKindGamepad, nullptr, nullptr, &token) == E_POINTER && !token);
+    CHECK(input->RegisterReadingCallback(nullptr, GameInputKindGamepad, nullptr, ReadEvent, &token) == S_OK && token);
+    input->StopCallback(token);
+    CHECK(input->UnregisterCallback(token));
     token = 99;
     CHECK(input->RegisterSystemButtonCallback(nullptr, static_cast<GameInputSystemButtons>(0), nullptr, nullptr, &token) == E_NOTIMPL && !token);
     token = 99;
@@ -125,6 +144,7 @@ int Run(const wchar_t* path, bool multi)
     IGameInputDevice* missing = reinterpret_cast<IGameInputDevice*>(1);
     CHECK(input->FindDeviceFromPlatformString(L"missing", &missing) == E_NOTIMPL && !missing);
     input->SetFocusPolicy(GameInputDefaultFocusPolicy);
+    legacy->Release();
     input->Release();
     CHECK(device->GetDeviceInfo(&info) == S_OK && info->gamepadInfo);
     device->Release();

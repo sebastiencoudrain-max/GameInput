@@ -1,8 +1,8 @@
 # GameInput2XInput 1.5.0-dev — development / développement
 
-The 1.5.0 development branch starts from the stable 1.3.0 engine and targets GameInput API/ABI compatibility. Initial v1 adapters use the official archived SDK and share v0 object identity; full v1 conformance and physical compatibility remain unverified. Use Latest stable for ordinary gameplay.
+The 1.5.0 development branch starts from the stable 1.3.0 engine and targets GameInput API/ABI compatibility. Versioned v1 adapters use the official archived SDK and share v0 object identity; v1 now has immutable observed-gamepad history in both modes and typed reading callbacks. Full v1 conformance and physical compatibility remain unverified. Use Latest stable for ordinary gameplay.
 
-Version 1.3.0 accepted by the maintainer on 14 December 2026 after RENNSPORT physical tests: Xbox One controllers, two arcade controllers and Oniverse Walli XHD-9017 detected and usable; reconnection and controller replacement worked. One active controller in-game; simultaneous multiplayer remains untested. The runtime engine is unchanged from the tested RC1. Legacy mode remains default; opt-in multi mode exposes up to four XInput slots, and optional autonomous hotplug pins the module until exit. Local INI, rotating logs and graphical diagnostics are included. See [compatibility register](docs/COMPATIBILITY.md), [validation](VALIDATION.md) and [release notes](RELEASE_NOTES.md).
+Version 1.3.0 accepted by the maintainer on 14 December 2026 after RENNSPORT physical tests: Xbox One controllers, two arcade controllers and Oniverse Walli XHD-9017 detected and usable; reconnection and controller replacement worked. One active controller in-game; simultaneous multiplayer remains untested. The stable 1.3.0 runtime was unchanged from its tested RC1; the 1.5 development engine differs. Legacy mode remains default; opt-in multi mode exposes up to four XInput slots, and optional autonomous hotplug pins the module until exit. Local INI, rotating logs and graphical diagnostics are included. See [compatibility register](docs/COMPATIBILITY.md), [validation](VALIDATION.md) and [release notes](RELEASE_NOTES.md).
 
 [English user guide](docs/USER_GUIDE.md) · [Guide utilisateur français](docs/GUIDE_UTILISATEUR.md) · [Compatibility and reporting / Compatibilité et rapports](docs/COMPATIBILITY.md)
 
@@ -18,7 +18,7 @@ msbuild gameinput2xinput.vcxproj /m /p:Configuration=Release /p:Platform=x64
 msbuild gameinput2xinput.vcxproj /m /p:Configuration=Release /p:Platform=Win32
 ```
 
-The pinned Microsoft.GameInput 4.1.324 package supplies only the archived v1 header at build time; its runtime, libraries and redistributable are not linked or packaged. See [v0/v1 support and limitations](docs/GAMEINPUT_V1.md).
+The pinned Microsoft.GameInput 4.1.324 package supplies the archived v0/v1 headers at build time; its runtime, libraries and redistributable are not linked or packaged. See [v0/v1 support and limitations](docs/GAMEINPUT_V1.md).
 
 ## Controller diagnostic / Diagnostic des manettes
 

@@ -129,6 +129,27 @@ namespace versioned
         }
     };
 
+    // Reading callbacks have different SDK signatures. The queue retains the
+    // v0 snapshot through delivery; the v1 view has the same COM identity.
+    struct ReadingCallback
+    {
+        GameInputReadingCallback legacy = nullptr;
+        gi1::GameInputReadingCallback modern = nullptr;
+        ReadingCallback() noexcept = default;
+        ReadingCallback(GameInputReadingCallback callback) noexcept : legacy(callback) {}
+        explicit ReadingCallback(gi1::GameInputReadingCallback callback) noexcept : modern(callback) {}
+        explicit operator bool() const noexcept { return legacy || modern; }
+        void operator()(GameInputCallbackToken token, void* context, IGameInputReading* reading) const
+        {
+            if (legacy) legacy(token, context, reading, false);
+            else if (modern)
+            {
+                Ref<gi1::IGameInputReading> view;
+                if (SUCCEEDED(As(reading, &view.ptr))) modern(token, context, view.ptr);
+            }
+        }
+    };
+
     class Device final : public View<::IGameInputDevice, gi1::IGameInputDevice>
     {
         const gi1::GameInputDeviceInfo info_;
@@ -235,37 +256,10 @@ namespace versioned
     public:
         Input(::IGameInput& owner, ::IGameInputDevice* legacyDevice) noexcept : View(owner), legacyDevice_(legacyDevice) {}
         uint64_t STDMETHODCALLTYPE GetCurrentTimestamp() noexcept override { return owner_.GetCurrentTimestamp(); }
-        HRESULT STDMETHODCALLTYPE GetCurrentReading(gi1::GameInputKind kind, gi1::IGameInputDevice* device, gi1::IGameInputReading** reading) noexcept override
-        {
-            if (!reading) return E_POINTER;
-            *reading = nullptr;
-            if (!(kind & gi1::GameInputKindGamepad)) return GAMEINPUT_E_READING_NOT_FOUND;
-            Ref<::IGameInputDevice> filter;
-            if (FAILED(DeviceArg(device, filter))) return GAMEINPUT_E_DEVICE_NOT_FOUND;
-            if (legacyDevice_ && filter.ptr && filter.ptr != legacyDevice_) return GAMEINPUT_E_DEVICE_NOT_FOUND;
-            Ref<::IGameInputReading> result;
-            const HRESULT hr = owner_.GetCurrentReading(GameInputKindGamepad, filter.ptr ? filter.ptr : legacyDevice_, &result.ptr);
-            return Transfer(hr, result, reading);
-        }
-        HRESULT STDMETHODCALLTYPE GetNextReading(gi1::IGameInputReading* reference, gi1::GameInputKind kind, gi1::IGameInputDevice* device, gi1::IGameInputReading** reading) noexcept override
-        {
-            if (!reading) return E_POINTER;
-            *reading = nullptr;
-            if (!reference) return E_POINTER;
-            if (!(kind & gi1::GameInputKindGamepad)) return GAMEINPUT_E_READING_NOT_FOUND;
-            Ref<::IGameInputReading> previous;
-            if (FAILED(As(reference, &previous.ptr))) return GAMEINPUT_E_REFERENCE_READING_TOO_OLD;
-            Ref<::IGameInputDevice> filter;
-            if (FAILED(DeviceArg(device, filter))) return GAMEINPUT_E_DEVICE_NOT_FOUND;
-            if (legacyDevice_ && filter.ptr && filter.ptr != legacyDevice_) return GAMEINPUT_E_DEVICE_NOT_FOUND;
-            Ref<::IGameInputReading> result;
-            const HRESULT hr = owner_.GetNextReading(previous.ptr, GameInputKindGamepad, filter.ptr ? filter.ptr : legacyDevice_, &result.ptr);
-            return Transfer(hr, result, reading);
-        }
-        HRESULT STDMETHODCALLTYPE GetPreviousReading(gi1::IGameInputReading*, gi1::GameInputKind, gi1::IGameInputDevice*, gi1::IGameInputReading** reading) noexcept override
-        { if (!reading) return E_POINTER; *reading = nullptr; return E_NOTIMPL; }
-        HRESULT STDMETHODCALLTYPE RegisterReadingCallback(gi1::IGameInputDevice*, gi1::GameInputKind, void*, gi1::GameInputReadingCallback, gi1::GameInputCallbackToken* token) noexcept override
-        { return Unsupported(token); }
+        HRESULT STDMETHODCALLTYPE GetCurrentReading(gi1::GameInputKind kind, gi1::IGameInputDevice* device, gi1::IGameInputReading** reading) noexcept override;
+        HRESULT STDMETHODCALLTYPE GetNextReading(gi1::IGameInputReading* reference, gi1::GameInputKind kind, gi1::IGameInputDevice* device, gi1::IGameInputReading** reading) noexcept override;
+        HRESULT STDMETHODCALLTYPE GetPreviousReading(gi1::IGameInputReading* reference, gi1::GameInputKind kind, gi1::IGameInputDevice* device, gi1::IGameInputReading** reading) noexcept override;
+        HRESULT STDMETHODCALLTYPE RegisterReadingCallback(gi1::IGameInputDevice* device, gi1::GameInputKind kind, void* context, gi1::GameInputReadingCallback callback, gi1::GameInputCallbackToken* token) noexcept override;
         HRESULT STDMETHODCALLTYPE RegisterDeviceCallback(gi1::IGameInputDevice*, gi1::GameInputKind, gi1::GameInputDeviceStatus, gi1::GameInputEnumerationKind, void*, gi1::GameInputDeviceCallback, gi1::GameInputCallbackToken*) noexcept override;
         HRESULT STDMETHODCALLTYPE RegisterSystemButtonCallback(gi1::IGameInputDevice*, gi1::GameInputSystemButtons, void*, gi1::GameInputSystemButtonCallback, gi1::GameInputCallbackToken* token) noexcept override
         { return Unsupported(token); }

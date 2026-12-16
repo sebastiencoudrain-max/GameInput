@@ -55,14 +55,17 @@ namespace
         assert(state.buttons == gi1::GameInputGamepadA || state.buttons == gi1::GameInputGamepadB);
         versioned::Ref<::IGameInputReading> legacy;
         assert(versioned::As(reading.ptr, &legacy.ptr) == S_OK);
-        if (multi)
         {
             ::GameInputGamepadState same{};
             assert(legacy.ptr->GetGamepadState(&same) && static_cast<unsigned>(same.buttons) == static_cast<unsigned>(state.buttons));
         }
         versioned::Ref<gi1::IGameInputReading> next;
         assert(input.ptr->GetNextReading(reading.ptr, gi1::GameInputKindGamepad, events.device, &next.ptr) == S_OK);
-        if (multi) assert(next.ptr != reading.ptr && next.ptr->GetTimestamp() >= reading.ptr->GetTimestamp());
+        assert(next.ptr != reading.ptr && next.ptr->GetTimestamp() >= reading.ptr->GetTimestamp());
+        versioned::Ref<gi1::IGameInputReading> previous;
+        assert(input.ptr->GetPreviousReading(next.ptr, gi1::GameInputKindGamepad, events.device, &previous.ptr) == S_OK && previous.ptr == reading.ptr);
+        gi1::GameInputGamepadState unchanged{};
+        assert(reading.ptr->GetGamepadState(&unchanged) && unchanged.buttons == state.buttons);
         versioned::Ref<gi1::IGameInputDevice> owner;
         reading.ptr->GetDevice(&owner.ptr);
         assert(owner.ptr == events.device);

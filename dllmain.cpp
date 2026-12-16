@@ -145,10 +145,10 @@ struct XInputBackend
 
 	void Dispatch() noexcept
 	{
-		if (!devices[0]) return;
+		if (!callbacks.HasActive() && !devices[0]) return;
 		callbacks.Drain();
 		if (const auto lost = callbacks.TakeOverflows())
-			LOG_SAFE(AixLog::Severity::error, "device callback queue overflow; subscriptions stopped: " << lost);
+			LOG_SAFE(AixLog::Severity::error, "callback queue overflow; subscriptions stopped: " << lost);
 	}
 };
 
@@ -467,7 +467,7 @@ public:
 		LOG_FUNCTION_CALL;
 	}
 
-	// Immutable snapshots are allocated only for newly captured multi-mode samples.
+	// Immutable snapshots are allocated for newly captured journal samples.
 	GameInputReading(GameInputDeviceState* state, GameInputDevice* device,
 		const xinput_slots::State& sample) noexcept
 		: _immutable(true), _order(sample.order), _generation(sample.generation),
@@ -819,6 +819,8 @@ struct DeviceBinding
 	~DeviceBinding() { if (latest) latest->DropSnapshot(); }
 };
 
+enum class ReadingDirection { Current, Next, Previous };
+
 class GameInputEngine : public IGameInput {
 private:
 	// The module-owned singleton (or explicit test owner) retains one anchor.
@@ -832,7 +834,9 @@ private:
 	DeviceBinding _slot3{ _backend, 3 };
 	std::array<DeviceBinding*, XUSER_MAX_COUNT> _fixed{{ &_slot0, &_slot1, &_slot2, &_slot3 }};
 	versioned::Input _v1{*this, _multi ? nullptr : &_legacy.device};
-	std::atomic<GameInputCallbackToken> _nextCallbackToken{1}; // legacy only
+	std::atomic<GameInputCallbackToken> _nextCallbackToken{UINT64_C(1) << 63}; // legacy one-shot only
+	uint64_t _legacyOrder = 0, _legacyGeneration = 0, _legacySampleOrder = 0, _legacySlotGeneration = 0;
+	int _legacySampleSlot = -1;
 	// Bounded observed-sample journal, not the native asynchronous 500 ms stream.
 	static constexpr unsigned HistoryCapacity = 64;
 	std::array<GameInputReading*, HistoryCapacity> _history{};
@@ -858,6 +862,7 @@ private:
 	{
 		// Validate by pointer equality only: never downcast or dereference a
 		// foreign COM implementation. Cached latest readings remain valid.
+		if (!_multi && _legacy.latest && _legacy.latest == reading) return _legacy.latest;
 		for (auto* binding : _fixed)
 			if (binding->latest && binding->latest == reading)
 				return binding->latest;
@@ -867,12 +872,39 @@ private:
 		return nullptr;
 	}
 
+	static unsigned JournalIndex(const GameInputReading& sample) noexcept
+	{
+		return sample.Slot() < 0 ? 0u : static_cast<unsigned>(sample.Slot());
+	}
+
+	HRESULT StoreCapture(DeviceBinding& binding, const xinput_slots::State& sample, DeferredSnapshotDrops& retired) noexcept
+	{
+		if (binding.latest && binding.latest->Order() == sample.order)
+			return S_OK;
+		auto* captured = new (std::nothrow) GameInputReading(&binding.state, &binding.device, sample);
+		if (!captured)
+			return E_OUTOFMEMORY;
+		if (binding.latest)
+			retired.Add(binding.latest);
+		binding.latest = captured;
+		captured->RetainSnapshot();
+		if (auto* evicted = _history[_historyNext])
+		{
+			auto& floor = _evictedThrough[JournalIndex(*evicted)];
+			floor = (std::max)(floor, evicted->Order());
+			retired.Add(evicted);
+		}
+		_history[_historyNext] = captured;
+		_historyNext = (_historyNext + 1) % HistoryCapacity;
+		if (_backend.callbacks.HasReadingActive())
+			_backend.callbacks.EnqueueReading(&binding.device, captured);
+		return S_OK;
+	}
+
 	HRESULT Capture(DeviceBinding& binding, bool automaticScan, ULONGLONG now, DeferredSnapshotDrops& retired) noexcept
 	{
 		const int slot = binding.state.fixedSlot;
 		const auto* previous = _backend.slots.Get(slot);
-		// Rate-limit only known-empty slots during unfiltered reads. Connected
-		// slots are always polled, and explicit reads/status/enumeration bypass it.
 		if (automaticScan && !previous->connected &&
 			previous->lastResult == ERROR_DEVICE_NOT_CONNECTED && now < binding.nextEmptyProbe)
 			return GAMEINPUT_E_DEVICE_DISCONNECTED;
@@ -883,28 +915,69 @@ private:
 			return GAMEINPUT_E_DEVICE_DISCONNECTED;
 		if (polled != ERROR_SUCCESS)
 			return HRESULT_FROM_WIN32(polled);
-		const auto& sample = *_backend.slots.Get(slot);
-		if (binding.latest && binding.latest->Order() == sample.order)
-			return S_OK;
-		auto* captured = new (std::nothrow) GameInputReading(&binding.state, &binding.device, sample);
-		if (!captured)
-			return E_OUTOFMEMORY;
-		if (binding.latest)
-			retired.Add(binding.latest);
-		binding.latest = captured;
-		captured->RetainSnapshot(); // journal holds an independent reference
-		if (auto* evicted = _history[_historyNext])
+		return StoreCapture(binding, *_backend.slots.Get(slot), retired);
+	}
+
+	// A modern client in the default single-device mode receives real immutable
+	// snapshots. The v0 mutable legacy path and virtual enumeration stay intact.
+	// All selection, generation and journal updates use the existing backend lock.
+	HRESULT CaptureLegacy(ULONGLONG now, DeferredSnapshotDrops& retired) noexcept
+	{
+		int selected = _legacy.state.xinputSlot.load();
+		DWORD polled = ERROR_DEVICE_NOT_CONNECTED;
+		if (selected >= 0)
 		{
-			auto& floor = _evictedThrough[static_cast<unsigned>(evicted->Slot())];
-			floor = (std::max)(floor, evicted->Order());
-			retired.Add(evicted);
+			polled = _backend.Poll(selected);
+			if (polled != ERROR_SUCCESS)
+			{
+				_legacy.state.xinputSlot = -1;
+				_legacySampleSlot = -1;
+				_legacy.nextEmptyProbe = 0;
+				return polled == ERROR_DEVICE_NOT_CONNECTED ? GAMEINPUT_E_DEVICE_DISCONNECTED : HRESULT_FROM_WIN32(polled);
+			}
 		}
-		_history[_historyNext] = captured;
-		_historyNext = (_historyNext + 1) % HistoryCapacity;
+		else
+		{
+			if (now < _legacy.nextEmptyProbe)
+				return GAMEINPUT_E_DEVICE_DISCONNECTED;
+			DWORD firstError = ERROR_DEVICE_NOT_CONNECTED;
+			for (int slot = 0; slot < static_cast<int>(XUSER_MAX_COUNT); ++slot)
+			{
+				polled = _backend.Poll(slot);
+				if (polled == ERROR_SUCCESS) { selected = slot; break; }
+				if (polled != ERROR_DEVICE_NOT_CONNECTED && firstError == ERROR_DEVICE_NOT_CONNECTED)
+					firstError = polled;
+			}
+			if (selected < 0)
+			{
+				_legacySampleSlot = -1;
+				_legacy.nextEmptyProbe = now + EmptyProbeIntervalMs;
+				return firstError == ERROR_DEVICE_NOT_CONNECTED ? GAMEINPUT_E_DEVICE_DISCONNECTED : HRESULT_FROM_WIN32(firstError);
+			}
+			_legacy.state.xinputSlot = selected;
+		}
+		_legacy.nextEmptyProbe = 0;
+		auto sample = *_backend.slots.Get(selected);
+		const bool changedGeneration = selected != _legacySampleSlot || sample.generation != _legacySlotGeneration;
+		if (changedGeneration || sample.order != _legacySampleOrder || !_legacy.latest)
+		{
+			// Use a virtual stream order independent of the physical slot's sequence.
+			const auto generation = _legacyGeneration + (changedGeneration ? 1 : 0);
+			const auto physicalOrder = sample.order, physicalGeneration = sample.generation;
+			sample.order = sample.sequence = _legacyOrder + 1;
+			sample.generation = generation;
+			const HRESULT hr = StoreCapture(_legacy, sample, retired);
+			if (FAILED(hr)) return hr;
+			_legacyOrder = sample.order;
+			_legacyGeneration = generation;
+			_legacySampleSlot = selected;
+			_legacySlotGeneration = physicalGeneration;
+			_legacySampleOrder = physicalOrder;
+		}
 		return S_OK;
 	}
 
-	HRESULT MultiReading(bool next, IGameInputReading* referenceReading,
+	HRESULT JournalReading(ReadingDirection direction, IGameInputReading* referenceReading,
 		GameInputKind kind, IGameInputDevice* device, IGameInputReading** result) noexcept
 	{
 		if ((kind & GameInputKindGamepad) == 0)
@@ -912,82 +985,113 @@ private:
 		DeviceBinding* filter = device ? FindBinding(device) : nullptr;
 		if (device && !filter)
 			return GAMEINPUT_E_DEVICE_NOT_FOUND;
-		if (next && !referenceReading)
+		const bool next = direction == ReadingDirection::Next;
+		const bool previous = direction == ReadingDirection::Previous;
+		if ((next || previous) && !referenceReading)
 			return E_POINTER;
 		DispatchOnExit dispatch{_backend};
 		DeferredSnapshotDrops retired;
 		std::lock_guard<std::mutex> lock(_backend.ioMutex);
 		uint64_t referenceOrder = 0;
-		if (next)
+		if (next || previous)
 		{
 			auto* reference = FindReference(referenceReading);
 			if (!reference)
 				return GAMEINPUT_E_REFERENCE_READING_TOO_OLD;
-			referenceOrder = reference->Order(); // capture before possible journal eviction
+			referenceOrder = reference->Order();
 		}
 
 		const auto now = _tick();
-		HRESULT firstBackendError = S_OK;
-		bool available = false;
-		for (auto* binding : _fixed)
+		if (!_multi)
 		{
-			if (filter && binding != filter)
-				continue;
-			const HRESULT hr = Capture(*binding, !filter, now, retired);
-			if (SUCCEEDED(hr))
-				available = true;
-			else if (filter || hr == E_OUTOFMEMORY)
-				return hr;
-			else if (hr != GAMEINPUT_E_DEVICE_DISCONNECTED && SUCCEEDED(firstBackendError))
-				firstBackendError = hr;
+			const HRESULT hr = CaptureLegacy(now, retired);
+			if (FAILED(hr))
+				return (!filter && hr == GAMEINPUT_E_DEVICE_DISCONNECTED) ? GAMEINPUT_E_READING_NOT_FOUND : hr;
 		}
-		// An unexpected failure on one slot must not hide a healthy controller.
-		if (!available && FAILED(firstBackendError))
-			return firstBackendError;
-
+		else
+		{
+			HRESULT firstBackendError = S_OK;
+			bool available = false;
+			for (auto* binding : _fixed)
+			{
+				if (filter && binding != filter) continue;
+				const HRESULT hr = Capture(*binding, !filter, now, retired);
+				if (SUCCEEDED(hr)) available = true;
+				else if (filter || hr == E_OUTOFMEMORY) return hr;
+				else if (hr != GAMEINPUT_E_DEVICE_DISCONNECTED && SUCCEEDED(firstBackendError)) firstBackendError = hr;
+			}
+			if (!available && FAILED(firstBackendError)) return firstBackendError;
+		}
 		if (next)
 		{
-			// A quiet slot's cached snapshot may outlive the journal. Do not
-			// silently jump across an evicted newer observation in the requested
-			// stream. Conservative: even an evicted-but-cached sample counts.
-			for (auto* binding : _fixed)
-				if ((!filter || filter == binding) &&
-					_evictedThrough[static_cast<unsigned>(binding->state.fixedSlot)] > referenceOrder)
-					return GAMEINPUT_E_REFERENCE_READING_TOO_OLD;
+			if (!_multi && _evictedThrough[0] > referenceOrder) return GAMEINPUT_E_REFERENCE_READING_TOO_OLD;
+			if (_multi)
+				for (auto* binding : _fixed)
+					if ((!filter || filter == binding) &&
+						_evictedThrough[static_cast<unsigned>(binding->state.fixedSlot)] > referenceOrder)
+						return GAMEINPUT_E_REFERENCE_READING_TOO_OLD;
 		}
 
 		GameInputReading* best = nullptr;
 		auto consider = [&](GameInputReading* candidate) noexcept {
-			if (!candidate)
-				return;
+			if (!candidate) return;
 			const int slot = candidate->Slot();
-			if (filter && slot != filter->state.fixedSlot)
-				return;
-			const auto* current = _backend.slots.Get(slot);
-			// Never replay old samples from a disconnected/replaced slot.
-			if (!current || !current->connected || candidate->Generation() != current->generation)
-				return;
+			if (filter && slot != filter->state.fixedSlot) return;
+			if (!_multi)
+			{
+				if (slot >= 0 || candidate->Generation() != _legacyGeneration || _legacySampleSlot < 0) return;
+			}
+			else
+			{
+				const auto* current = _backend.slots.Get(slot);
+				if (!current || !current->connected || candidate->Generation() != current->generation) return;
+			}
 			if (next)
 			{
-				if (candidate->Order() > referenceOrder &&
-					(!best || candidate->Order() < best->Order()))
-					best = candidate;
+				if (candidate->Order() > referenceOrder && (!best || candidate->Order() < best->Order())) best = candidate;
 			}
-			else if (!best || candidate->Order() > best->Order())
-				best = candidate;
+			else if (previous)
+			{
+				if (candidate->Order() < referenceOrder && (!best || candidate->Order() > best->Order())) best = candidate;
+			}
+			else if (!best || candidate->Order() > best->Order()) best = candidate;
 		};
-		for (auto* binding : _fixed)
-			consider(binding->latest);
-		// If no connected slot has a newer latest sample, no retained sample
-		// in its current generation can be newer either. Skip the journal scan.
-		if (next && best)
-			for (auto* saved : _history)
-				consider(saved);
-		if (!best)
-			return GAMEINPUT_E_READING_NOT_FOUND;
+		if (_multi)
+			for (auto* binding : _fixed) consider(binding->latest);
+		else consider(_legacy.latest);
+		if ((next && best) || previous)
+			for (auto* saved : _history) consider(saved);
+		if (previous)
+		{
+			// Do not skip a missing observation that could have been the nearest
+			// predecessor. An evicted reference itself is handled above.
+			const uint64_t bestOrder = best ? best->Order() : 0;
+			auto lost = [&](unsigned index) noexcept {
+				return _evictedThrough[index] > bestOrder; // conservative if the capture evicted across the reference
+			};
+			if (!_multi && lost(0)) return GAMEINPUT_E_REFERENCE_READING_TOO_OLD;
+			if (_multi)
+				for (auto* binding : _fixed)
+					if ((!filter || filter == binding) && lost(static_cast<unsigned>(binding->state.fixedSlot)))
+						return GAMEINPUT_E_REFERENCE_READING_TOO_OLD;
+		}
+		if (!best) return GAMEINPUT_E_READING_NOT_FOUND;
 		best->RetainSnapshot();
 		*result = best;
 		return S_OK;
+	}
+
+	// Optional autonomous mode already pins the DLL. Capture actual readings
+	// for active subscriptions on its existing worker; otherwise keep the old
+	// cheap topology-only scan. No additional worker or loader-lock wait.
+	void ScanIdle() noexcept
+	{
+		if (!_backend.callbacks.HasReadingActive()) { _backend.ScanIdle(); return; }
+		DispatchOnExit dispatch{_backend};
+		DeferredSnapshotDrops retired;
+		std::unique_lock<std::mutex> lock(_backend.ioMutex, std::try_to_lock);
+		if (!lock.owns_lock() || !_backend.callbacks.HasActive()) return;
+		for (auto* binding : _fixed) Capture(*binding, false, _tick(), retired);
 	}
 
 public:
@@ -995,9 +1099,9 @@ public:
 		XInputBackend::OutputFn output = XInputSetState, TickFn tick = GetTickCount64,
 		bool autonomous = false, unsigned monitorIntervalMs = 100)
 		: _backend(poll, output), _multi(multi), _tick(tick),
-		  _monitor(multi && autonomous, &_backend,
-			[](void* p) { return static_cast<XInputBackend*>(p)->callbacks.HasActive(); },
-			[](void* p) { static_cast<XInputBackend*>(p)->ScanIdle(); }, monitorIntervalMs)
+		  _monitor(multi && autonomous, this,
+			[](void* p) { return static_cast<GameInputEngine*>(p)->_backend.callbacks.HasActive(); },
+			[](void* p) { static_cast<GameInputEngine*>(p)->ScanIdle(); }, monitorIntervalMs)
 	{
 		if (_multi)
 			for (unsigned i = 0; i < _fixed.size(); ++i)
@@ -1009,6 +1113,7 @@ public:
 		// Explicit/test owners join before destroying devices and the backend.
 		// The production autonomous singleton is pinned and never destructed.
 		_monitor.Shutdown();
+		_backend.callbacks.Clear();
 		for (auto* saved : _history)
 			if (saved) saved->DropSnapshot();
 	}
@@ -1044,7 +1149,7 @@ public:
 			return E_POINTER;
 		*reading = nullptr;
 		if (_multi)
-			return MultiReading(false, nullptr, inputKind, device, reading);
+			return JournalReading(ReadingDirection::Current, nullptr, inputKind, device, reading);
 
 		if (auto* binding = FindBinding(device))
 		{
@@ -1063,7 +1168,7 @@ public:
 			return E_POINTER;
 		*reading = nullptr;
 		if (_multi)
-			return MultiReading(true, referenceReading, inputKind, device, reading);
+			return JournalReading(ReadingDirection::Next, referenceReading, inputKind, device, reading);
 
 		if (auto* binding = FindBinding(device))
 		{
@@ -1090,10 +1195,18 @@ public:
 	HRESULT STDMETHODCALLTYPE GetPreviousReading(IGameInputReading* referenceReading, GameInputKind inputKind, IGameInputDevice* device, IGameInputReading** reading) noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		if (reading == nullptr)
-			return E_POINTER;
+		if (!reading) return E_POINTER;
 		*reading = nullptr;
-		return E_NOTIMPL;
+		if (!_multi) return E_NOTIMPL; // v0 legacy mutable stream has no history
+		return JournalReading(ReadingDirection::Previous, referenceReading, inputKind, device, reading);
+	}
+
+	HRESULT ModernReading(ReadingDirection direction, IGameInputReading* reference, GameInputKind kind,
+		IGameInputDevice* device, IGameInputReading** result) noexcept
+	{
+		if (!result) return E_POINTER;
+		*result = nullptr;
+		return JournalReading(direction, reference, kind, device, result);
 	}
 
 	HRESULT STDMETHODCALLTYPE GetTemporalReading(uint64_t timestamp, IGameInputDevice* device, IGameInputReading** reading) noexcept override
@@ -1108,9 +1221,27 @@ public:
 	HRESULT STDMETHODCALLTYPE RegisterReadingCallback(IGameInputDevice* device, GameInputKind inputKind, float analogThreshold, void* context, GameInputReadingCallback callbackFunc, GameInputCallbackToken* callbackToken) noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		if (callbackToken != nullptr)
-			*callbackToken = 0;
-		return E_NOTIMPL;
+		if (callbackToken) *callbackToken = 0;
+		if (!_multi) return E_NOTIMPL; // retain v0 legacy contract
+		if (!(analogThreshold >= 0.0f && analogThreshold <= 1.0f)) return E_INVALIDARG;
+		if (analogThreshold != 0.0f) return E_NOTIMPL;
+		return RegisterReadingCallbackImpl(device, inputKind, context, callbackFunc, callbackToken);
+	}
+
+	HRESULT RegisterReadingCallbackImpl(IGameInputDevice* device, GameInputKind kind, void* context,
+		versioned::ReadingCallback callback, GameInputCallbackToken* token) noexcept
+	{
+		if (token) *token = 0;
+		if (!token || !callback) return E_POINTER;
+		if (!(kind & GameInputKindGamepad)) return E_NOTIMPL;
+		if (device && !FindBinding(device)) return GAMEINPUT_E_DEVICE_NOT_FOUND;
+		{
+			std::lock_guard<std::mutex> lock(_backend.ioMutex);
+			const HRESULT hr = _backend.callbacks.RegisterReading(device, context, callback, *token);
+			if (FAILED(hr)) return hr;
+		}
+		if (_multi) _monitor.Wake();
+		return S_OK;
 	}
 
 	HRESULT STDMETHODCALLTYPE RegisterDeviceCallback(IGameInputDevice* device, GameInputKind inputKind, GameInputDeviceStatus statusFilter, GameInputEnumerationKind enumerationKind, void* context, GameInputDeviceCallback callbackFunc, GameInputCallbackToken* callbackToken) noexcept override
@@ -1209,19 +1340,15 @@ public:
 	void STDMETHODCALLTYPE StopCallback(GameInputCallbackToken callbackToken) noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		if (_multi)
-		{
-			_backend.callbacks.Stop(callbackToken);
-			_monitor.Wake();
-		}
+		_backend.callbacks.Stop(callbackToken);
+		if (_multi) _monitor.Wake();
 	}
 
 	bool STDMETHODCALLTYPE UnregisterCallback(GameInputCallbackToken callbackToken, uint64_t timeoutInMicroseconds) noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		if (!_multi) return false;
 		const bool removed = _backend.callbacks.Unregister(callbackToken, timeoutInMicroseconds);
-		_monitor.Wake();
+		if (_multi) _monitor.Wake();
 		return removed;
 	}
 
@@ -1299,6 +1426,59 @@ public:
 		LOG_FUNCTION_CALL;
 	}
 };
+
+HRESULT versioned::Input::GetCurrentReading(gi1::GameInputKind kind, gi1::IGameInputDevice* device, gi1::IGameInputReading** reading) noexcept
+{
+    if (!reading) return E_POINTER;
+    *reading = nullptr;
+    Ref<::IGameInputDevice> filter;
+    if (FAILED(DeviceArg(device, filter))) return GAMEINPUT_E_DEVICE_NOT_FOUND;
+    Ref<::IGameInputReading> result;
+    const auto hr = static_cast<GameInputEngine&>(owner_).ModernReading(ReadingDirection::Current, nullptr,
+        static_cast<::GameInputKind>(kind), filter.ptr, &result.ptr);
+    return Transfer(hr, result, reading);
+}
+
+HRESULT versioned::Input::GetNextReading(gi1::IGameInputReading* reference, gi1::GameInputKind kind, gi1::IGameInputDevice* device, gi1::IGameInputReading** reading) noexcept
+{
+    if (!reading) return E_POINTER;
+    *reading = nullptr;
+    if (!reference) return E_POINTER;
+    Ref<::IGameInputReading> old;
+    if (FAILED(As(reference, &old.ptr))) return GAMEINPUT_E_REFERENCE_READING_TOO_OLD;
+    Ref<::IGameInputDevice> filter;
+    if (FAILED(DeviceArg(device, filter))) return GAMEINPUT_E_DEVICE_NOT_FOUND;
+    Ref<::IGameInputReading> result;
+    const auto hr = static_cast<GameInputEngine&>(owner_).ModernReading(ReadingDirection::Next, old.ptr,
+        static_cast<::GameInputKind>(kind), filter.ptr, &result.ptr);
+    return Transfer(hr, result, reading);
+}
+
+HRESULT versioned::Input::GetPreviousReading(gi1::IGameInputReading* reference, gi1::GameInputKind kind, gi1::IGameInputDevice* device, gi1::IGameInputReading** reading) noexcept
+{
+    if (!reading) return E_POINTER;
+    *reading = nullptr;
+    if (!reference) return E_POINTER;
+    Ref<::IGameInputReading> old;
+    if (FAILED(As(reference, &old.ptr))) return GAMEINPUT_E_REFERENCE_READING_TOO_OLD;
+    Ref<::IGameInputDevice> filter;
+    if (FAILED(DeviceArg(device, filter))) return GAMEINPUT_E_DEVICE_NOT_FOUND;
+    Ref<::IGameInputReading> result;
+    const auto hr = static_cast<GameInputEngine&>(owner_).ModernReading(ReadingDirection::Previous, old.ptr,
+        static_cast<::GameInputKind>(kind), filter.ptr, &result.ptr);
+    return Transfer(hr, result, reading);
+}
+
+HRESULT versioned::Input::RegisterReadingCallback(gi1::IGameInputDevice* device, gi1::GameInputKind kind, void* context,
+    gi1::GameInputReadingCallback callback, gi1::GameInputCallbackToken* token) noexcept
+{
+    if (token) *token = 0;
+    if (!callback || !token) return E_POINTER;
+    Ref<::IGameInputDevice> filter;
+    if (FAILED(DeviceArg(device, filter))) return GAMEINPUT_E_DEVICE_NOT_FOUND;
+    return static_cast<GameInputEngine&>(owner_).RegisterReadingCallbackImpl(filter.ptr,
+        static_cast<::GameInputKind>(kind), context, ReadingCallback(callback), token);
+}
 
 HRESULT versioned::Input::RegisterDeviceCallback(gi1::IGameInputDevice* device, gi1::GameInputKind kind,
     gi1::GameInputDeviceStatus status, gi1::GameInputEnumerationKind enumeration, void* context,

@@ -326,9 +326,20 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++17 /MT /O2 tests\sdk_v1_dll_tests.cpp /Fe:sdk_v1_dll_tests.exe
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++17 /MT /O2 tests\sdk_v1_dll_tests.cpp tests\sdk_v1_legacy_reading_probe.cpp /Fe:sdk_v1_dll_tests.exe
           if errorlevel 1 exit /b 1
           sdk_v1_dll_tests.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll"
+          if errorlevel 1 exit /b 1
+
+      - name: Stress v0/v1 journal, typed reading callbacks and concurrent cancellation
+        timeout-minutes: 5
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\journal_callback_tests.cpp /Fe:journal_callback_tests.exe /link xinput.lib
+          if errorlevel 1 exit /b 1
+          journal_callback_tests.exe
           if errorlevel 1 exit /b 1
 
       - name: Stress concurrent log records and transient threads
@@ -568,7 +579,7 @@ jobs:
           assets+=("$tag-source.zip")
           sha256sum "${assets[@]}" > "$tag-SHA256.txt"
           assets+=("$tag-SHA256.txt")
-          printf '%s\n\nSource commit: %s\n\nCI run: %s/%s/actions/runs/%s\n\nBoth x86 and x64 jobs passed. Check the packaged documentation and SHA-256 checksums. This is a pre-release, not the stable Latest release.\n' "Development build for the 1.5.0 GameInput API/ABI cycle. See CHANGELOG.md and SDK audit artifacts. Includes initial SDK v1 adapters, not full GameInput v1 conformance. Physical acceptance is pending." "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > release-notes.txt
+          printf '%s\n\nSource commit: %s\n\nCI run: %s/%s/actions/runs/%s\n\nBoth x86 and x64 jobs passed. Check the packaged documentation and SHA-256 checksums. This is a pre-release, not the stable Latest release.\n' "Development build for the 1.5.0 GameInput API/ABI cycle. See CHANGELOG.md and SDK audit artifacts. Includes versioned v1 snapshot journal, reading callbacks and COM tests, not full GameInput v1 conformance. Physical acceptance is pending." "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > release-notes.txt
           gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "GameInput2XInput 1.5.0 development (${GITHUB_SHA:0:12})" --notes-file release-notes.txt --prerelease --latest=false
       - name: Retain verified release packages if publication fails
         if: failure()

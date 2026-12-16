@@ -52,8 +52,8 @@ Invoke-Probe 'local-v0' $local.FullName @('/DLOCAL_GAMEINPUT_V0')
 Invoke-Probe 'sdk-v0' $v0.FullName @()
 Invoke-Probe 'sdk-v1' $v1.FullName @('/DEXPECT_GAMEINPUT_V1')
 
-# Record any legacy ABI discrepancy; this baseline must not change the pinned
-# production header. dev.2/dev.3 must review differences before implementing.
+# Fail the candidate if the measured v0 ABI diverges, while retaining the report.
+$contractMatches = $true
 foreach ($suffix in @('types','slots')) {
     $a = @(Get-Content (Join-Path $report "local-v0-$suffix.txt"))
     $b = @(Get-Content (Join-Path $report "sdk-v0-$suffix.txt"))
@@ -61,6 +61,7 @@ foreach ($suffix in @('types','slots')) {
     if ($same) {
         "Local vs official v0 ($suffix): MATCH" | Add-Content (Join-Path $report 'SDK.txt')
     } else {
+        $contractMatches = $false
         "Local vs official v0 ($suffix): DIFFERENT - review required" | Add-Content (Join-Path $report 'SDK.txt')
         Compare-Object $a $b | Out-String | Set-Content (Join-Path $report "v0-$suffix-diff.txt")
     }
@@ -69,3 +70,5 @@ Get-ChildItem -LiteralPath $report -File | Sort-Object Name | ForEach-Object {
     Write-Host "=== $($_.Name) ==="
     Get-Content -LiteralPath $_.FullName
 }
+
+if (-not $contractMatches) { throw 'Measured v0 SDK contract differs from legacy header' }

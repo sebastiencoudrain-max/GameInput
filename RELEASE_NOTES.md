@@ -5,7 +5,7 @@ v0 COM milestone implements IUnknown identity and client references, preserving
 the process/module-owned engine, embedded devices and legacy reading anchors.
 Immutable snapshots own a device reference and keep their independent lifetime.
 A module must remain loaded while callers hold references; autonomous mode
-retains its existing opt-in process pin. Initial v1 interfaces are now exposed by QueryInterface with separate SDK vtables and shared v0 identity; support is partial. The CI SDK inventory builds independent
+retains its existing opt-in process pin. v1 interfaces are exposed via QueryInterface with distinct SDK vtables and common identity. Current/next/previous immutable observed snapshots and typed gamepad reading callbacks are implemented in v1; v0 multi also receives previous reads and threshold-zero callbacks. The v0 legacy path is preserved. Support remains partial. The CI SDK inventory builds independent
 clients against the checked-in header and official v0 and v1 headers, in
 addition to the existing build, tests and PE checks. Independent v1 DLL and simulated controller tests gate publication. Reports and automated checks do not establish full runtime COM conformance or physical compatibility. See [v1 limitations](docs/GAMEINPUT_V1.md).
 

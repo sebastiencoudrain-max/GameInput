@@ -2,6 +2,10 @@
 
 ## 1.5.0-dev
 
+- dev.4: implement observed previous-reading traversal in multi/v1, immutable v1 single-device journal, explicit failures when no sample exists, typed gamepad reading callbacks (v0 multi threshold zero / v1 both modes); one bounded callback registry, retained queued snapshots, cancellation and optional existing-worker polling. Preserve v0 default mutable semantics, stable releases and physical test scope.
+- dev.5: test both journal modes, cross-version ownership, expiration, disconnect and reentrant/concurrent cancellation; independent SDK v0/v1 binary translation units including hardware-free v1 vtable checks. Fail the measured v0 contract gate on mismatch. Add coverage matrix and physical RC1 checklist.
+
+
 - Add distinct official-SDK v1 views for IGameInput, IGameInputDevice and IGameInputReading with shared v0 identity and lifetime, typed device callbacks, v1 gamepad reads and metadata, device lookup and rumble. Explicitly reject unsupported methods rather than aliasing v0 slots. Compile independent v1 binary client and deterministic adapter tests on both architectures. Full v1 behavior remains in development.
 
 - Implement v0 IUnknown identity and client-reference ownership for GameInput, devices and legacy/immutable readings. Preserve a module-owned singleton and binding anchors; snapshots retain their device reference and are destroyed when their independent references expire. Factory and legacy reading acquisition now return owned references. Unknown IIDs remain rejected; v1 IIDs are supported by the subsequent versioned adapters. Add deterministic and actual-DLL COM regression gates on x86/x64.

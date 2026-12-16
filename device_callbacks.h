@@ -23,6 +23,7 @@ namespace hotplug
             std::uint64_t timestamp = 0;
             GameInputDeviceStatus current = GameInputDeviceNoStatus;
             GameInputDeviceStatus previous = GameInputDeviceNoStatus;
+            IGameInputReading* reading = nullptr; // owning reference for reading events only
         };
         struct Entry
         {
@@ -30,6 +31,7 @@ namespace hotplug
             IGameInputDevice* filter = nullptr;
             void* context = nullptr;
             versioned::DeviceCallback callback = nullptr;
+            versioned::ReadingCallback readingCallback;
             bool stopped = false;
             DWORD executingThread = 0;
             bool initializing = false;
@@ -42,6 +44,7 @@ namespace hotplug
         GameInputCallbackToken next_ = 1;
         std::atomic<unsigned> active_{0};
         std::atomic<unsigned> pending_{0};
+        std::atomic<unsigned> readingActive_{0};
         std::atomic<unsigned> overflows_{0};
         bool draining_ = false;
         unsigned cursor_ = 0;
@@ -52,8 +55,15 @@ namespace hotplug
             {
                 entry.stopped = true;
                 active_.fetch_sub(1, std::memory_order_release);
+                if (entry.readingCallback) readingActive_.fetch_sub(1, std::memory_order_release);
             }
             pending_.fetch_sub(entry.count, std::memory_order_relaxed);
+            for (unsigned i = 0; i < entry.count; ++i)
+            {
+                auto& event = entry.queue[(entry.first + i) % QueueCapacity];
+                if (event.reading) event.reading->Release();
+                event = {};
+            }
             entry.count = 0;
             entry.first = 0;
         }
@@ -81,7 +91,7 @@ namespace hotplug
             token = 0;
             if (!callback) return E_POINTER;
             std::lock_guard<std::mutex> lock(mutex_);
-            if (!next_) return E_OUTOFMEMORY; // never reuse a token after wrap
+            if (!next_ || next_ >= (UINT64_C(1) << 63)) return E_OUTOFMEMORY; // reserve high-bit IDs for one-shot legacy callbacks
             for (auto& entry : entries_)
             {
                 if (entry.token) continue;
@@ -98,7 +108,62 @@ namespace hotplug
             return E_OUTOFMEMORY;
         }
 
+        HRESULT RegisterReading(IGameInputDevice* filter, void* context, versioned::ReadingCallback callback,
+                                GameInputCallbackToken& token) noexcept
+        {
+            token = 0;
+            if (!callback) return E_POINTER;
+            std::lock_guard<std::mutex> lock(mutex_);
+            if (!next_ || next_ >= (UINT64_C(1) << 63)) return E_OUTOFMEMORY;
+            for (auto& entry : entries_)
+            {
+                if (entry.token) continue;
+                entry = {};
+                entry.token = next_++;
+                entry.filter = filter;
+                entry.context = context;
+                entry.readingCallback = callback;
+                token = entry.token;
+                readingActive_.fetch_add(1, std::memory_order_release);
+                active_.fetch_add(1, std::memory_order_release);
+                return S_OK;
+            }
+            return E_OUTOFMEMORY;
+        }
+
         bool HasActive() const noexcept { return active_.load(std::memory_order_acquire) != 0; }
+        bool HasReadingActive() const noexcept { return readingActive_.load(std::memory_order_acquire) != 0; }
+
+        // Called only after the engine has joined its monitor and all client calls are quiescent.
+        void Clear() noexcept
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            for (auto& entry : entries_)
+                if (entry.token) { Cancel(entry); entry = {}; }
+        }
+
+        void EnqueueReading(IGameInputDevice* device, IGameInputReading* reading) noexcept
+        {
+            std::lock_guard<std::mutex> lock(mutex_);
+            for (auto& entry : entries_)
+            {
+                if (!entry.token || entry.stopped || !entry.readingCallback ||
+                    (entry.filter && entry.filter != device)) continue;
+                if (entry.count == QueueCapacity)
+                {
+                    Cancel(entry);
+                    overflows_.fetch_add(1, std::memory_order_relaxed);
+                    continue;
+                }
+                reading->AddRef();
+                Event event{};
+                event.device = device;
+                event.reading = reading;
+                entry.queue[(entry.first + entry.count) % QueueCapacity] = event;
+                ++entry.count;
+                pending_.fetch_add(1, std::memory_order_release);
+            }
+        }
 
         void Stop(GameInputCallbackToken token) noexcept
         {
@@ -149,7 +214,7 @@ namespace hotplug
             std::lock_guard<std::mutex> lock(mutex_);
             for (auto& entry : entries_)
             {
-                if (!entry.token || entry.stopped ||
+                if (!entry.token || entry.stopped || !entry.callback ||
                     (entry.filter && entry.filter != device)) continue;
                 if (entry.count == QueueCapacity)
                 {
@@ -189,7 +254,7 @@ namespace hotplug
             {
                 std::lock_guard<std::mutex> lock(mutex_);
                 auto* entry = Find(token);
-                if (!entry || entry->stopped || entry->executingThread ||
+                if (!entry || entry->stopped || !entry->callback || entry->executingThread ||
                     (entry->filter && entry->filter != device))
                     return false;
                 entry->executingThread = GetCurrentThreadId(); // reserved/in flight
@@ -238,17 +303,24 @@ namespace hotplug
                 }
                 if (!entry) break;
                 const Event event = entry->queue[entry->first];
+                entry->queue[entry->first] = {};
                 entry->first = (entry->first + 1) % QueueCapacity;
                 --entry->count;
                 pending_.fetch_sub(1, std::memory_order_relaxed);
                 const auto token = entry->token;
                 const auto callback = entry->callback;
+                const auto readingCallback = entry->readingCallback;
                 void* context = entry->context;
                 entry->executingThread = GetCurrentThreadId();
                 lock.unlock();
                 bool succeeded = true;
-                try { callback(token, context, event.device, event.timestamp, event.current, event.previous); }
+                try
+                {
+                    if (event.reading) readingCallback(token, context, event.reading);
+                    else callback(token, context, event.device, event.timestamp, event.current, event.previous);
+                }
                 catch (...) { succeeded = false; }
+                if (event.reading) event.reading->Release();
                 lock.lock();
                 if (auto* current = Find(token))
                 {
