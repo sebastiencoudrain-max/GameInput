@@ -5,7 +5,7 @@ La branche `gameinput2sdl3` part d'une ancienne base XInput (historique conserv�
 | Jalon | Objectif | État |
 |---|---|---|
 | POC 0.1.0 | Pin SDL3 3.4.22, portable mapping, inventory/SDL instance IDs, snapshot, 4 moteurs optionnels, CLI list/watch/rumble/selftest | Implémenté ; CI x86/x64, SDK hash et selftest virtuel réussis. Publication automatique en prérelease versionnée, jamais Latest, après réussite des deux architectures. Recette réelle à faire. |
-| POC 0.2 | Recette physique Windows puis même runner Wine/Proton/Batocera ; comparer GameInput2XInput et SDL3 (USB, BT, manettes identiques, encoders GP2040-CE) | À faire |
+| POC 0.2 | Recette physique Windows puis même runner Wine/Proton/Batocera ; comparer GameInput2XInput et SDL3 (USB, BT, manettes identiques, encoders GP2040-CE) | Sonde 0.2.0, rapport de couverture et inventaire mappé/non mappé ; recette sur runner et matériel à faire. Voir [protocole](POC_RECETTE.md). |
 | POC 0.3 | Contrat de backend injectable ; adapter les vues GameInput v0/v1 et lifetime de 1.5 sans supposer la stabilité des IDs physiques ; gestion des threads, SDL_Init/SDL_Quit sur thread approprié et coexistence éventuelle avec SDL du jeu | À faire ; POC 0.1 ne charge aucune DLL dans un jeu |
 | POC 0.4 | Premier gameinput.dll expérimental, ABI SDK indépendante x86/x64, erreurs et fallback explicites ; aucun partage de profils ambigu | À faire après validation POC autonomes |
 | POC 0.5 | Recette de jeu sur RENNSPORT/Batocera, multi, hotplug et moteurs 4 canaux si réellement supportés ; stress et logs | À faire |

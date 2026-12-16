@@ -1,6 +1,15 @@
 #define SDL_MAIN_HANDLED
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
 #include <SDL3/SDL_main.h>
-#include "sdl_backend.hpp"
+#include "diagnostic_sdl.hpp"
 #include <charconv>
 #include <iomanip>
 #include <functional>
@@ -42,10 +51,11 @@ void printDevice(std::uint32_t id,const Device& d,std::uint64_t epoch) {
        <<" main-rumble="<<(m.mainRumble?"yes":"not reported")
        <<" trigger-rumble="<<(m.triggerRumble?"yes":"not reported")<<"\n";
 }
-void printFrame(const Backend& b,const Frame& f) {
+void printFrame(const Backend& b,const Frame& f,bool readings=true) {
     if(!f.inventoryComplete)std::cout<<"Inventory incomplete: "<<b.lastError()<<"\n";
     for(auto id:f.departures)std::cout<<"DISCONNECTED id="<<id<<"\n";
     for(auto id:f.arrivals)printDevice(id,b.devices().at(id),b.ledger().epoch(id));
+    if(!readings)return;
     for(const auto& v:f.changes) {
         const auto& s=v.state;
         std::cout<<"READ id="<<v.id<<" epoch="<<v.epoch<<" seq="<<v.sequence
@@ -108,14 +118,133 @@ void until(Backend& backend,const std::function<bool()>& condition,const char* w
     }
     require(false,why);
 }
+// Only log the effective boolean-like hint setting, never arbitrary environment
+// strings, paths, or credentials. Hints do not identify the active SDL driver.
+const char* hintSetting(const char* key) {
+    const char* value=SDL_GetHint(key);
+    if(!value)return "unset";
+    const std::string_view v(value);
+    if(v=="0")return "0";
+    if(v=="1")return "1";
+    return "other";
+}
+void printEnvironment() {
+    std::cout<<"ENV platform="<<safeText(SDL_GetPlatform())<<" process_bits="<<(sizeof(void*)*8)
+             <<" wine_export=";
+#ifdef _WIN32
+    const auto ntdll=GetModuleHandleW(L"ntdll.dll");
+    // Presence is evidence of a Wine-compatible runtime; absence is not proof
+    // of native Windows. We do not call an undocumented export.
+    std::cout<<(ntdll?(GetProcAddress(ntdll,"wine_get_version")?"present":"absent"):"unknown");
+#else
+    std::cout<<"not-applicable";
+#endif
+    std::cout<<" SDL="<<SDL_GetVersion()<<"\n";
+    for(const auto* hint:{SDL_HINT_JOYSTICK_HIDAPI,SDL_HINT_JOYSTICK_RAWINPUT,
+                          SDL_HINT_JOYSTICK_WGI,SDL_HINT_XINPUT_ENABLED})
+        std::cout<<"HINT "<<hint<<"="<<hintSetting(hint)<<"\n";
+}
+void printInventory(const JoystickInventory& inv,const Backend& b) {
+    std::size_t mapped=0;
+    for(const auto& item:inv.devices) {
+        const auto& j=item.second;
+        if(j.mapped)++mapped;
+        std::cout<<"JOYSTICK id="<<j.id<<" name="<<j.name<<" VID:PID=";
+        if(j.vendor&&j.product)std::cout<<std::hex<<std::setfill('0')<<std::setw(4)<<j.vendor<<":"
+               <<std::setw(4)<<j.product<<std::dec<<std::setfill(' ');
+        else std::cout<<"unknown";
+        std::cout<<" mapped="<<(j.mapped?"yes":"no")
+                 <<" opened="<<(b.devices().count(j.id)?"yes":"no")<<"\n";
+    }
+    std::cout<<"INVENTORY complete="<<(inv.complete?"yes":"no")
+             <<" joysticks="<<inv.devices.size()<<" mapped="<<mapped
+             <<" unmapped="<<(inv.devices.size()-mapped)<<" opened="<<b.devices().size()<<"\n";
+}
+int diagnose(unsigned seconds) {
+    Backend backend;
+    SessionCoverage coverage;
+    std::uint64_t scans=0,failures=0,rawFailures=0,arrivals=0,departures=0;
+    std::size_t peakOpened=0;
+    JoystickInventory previous;
+    bool firstInventory=true;
+    printEnvironment();
+    std::cout<<"DIAGNOSTIC duration_seconds="<<seconds
+             <<" poll_delay_ms=20 (not input latency); no vibration commands\n";
+    auto captureInventory=[&]{
+        auto inv=joystickInventory();
+        if(!inv.complete)++rawFailures;
+        if(firstInventory||!sameInventory(inv,previous)) printInventory(inv,backend);
+        firstInventory=false;previous=std::move(inv);
+    };
+    const auto deadline=Clock::now()+std::chrono::seconds(seconds);
+    auto nextInventory=Clock::now();
+    do {
+        auto f=backend.scan();
+        ++scans;
+        if(!f.inventoryComplete)++failures;
+        arrivals+=f.arrivals.size();departures+=f.departures.size();
+        peakOpened=std::max(peakOpened,backend.devices().size());
+        printFrame(backend,f,false);
+        for(const auto& snapshot:f.changes)coverage.observe(snapshot);
+        const auto now=Clock::now();
+        if(now>=nextInventory||!f.arrivals.empty()||!f.departures.empty()){
+            captureInventory();
+            nextInventory=now+std::chrono::seconds(1);
+        }
+        SDL_Delay(20);
+    }while(Clock::now()<deadline);
+    captureInventory();
+    constexpr std::array<const char*,6> names{{"LT","RT","LX","LY","RX","RY"}};
+    for(const auto& item:coverage.records()) {
+        const auto& c=item.second;
+        std::cout<<"COVERAGE id="<<c.id<<" epoch="<<c.epoch
+                 <<" attached="<<(backend.ledger().accepts(c.id,c.epoch)?"yes":"no")
+                 <<" snapshots="<<c.snapshots<<" observed_buttons=0x"<<std::hex<<c.pressed
+                 <<" changed_buttons=0x"<<c.transitions<<std::dec;
+        for(std::size_t i=0;i<names.size();++i)
+            std::cout<<" "<<names[i]<<"=["<<std::fixed<<std::setprecision(3)<<c.minimum[i]<<","<<c.maximum[i]<<"]";
+        std::cout<<"\n";
+    }
+    const bool incomplete=failures||rawFailures||coverage.truncated();
+    std::cout<<"SUMMARY scans="<<scans<<" gamepad_inventory_failures="<<failures
+             <<" joystick_inventory_failures="<<rawFailures<<" arrivals="<<arrivals
+             <<" departures="<<departures<<" peak_opened="<<peakOpened
+             <<" generations="<<coverage.records().size()
+             <<" coverage_truncated="<<(coverage.truncated()?"yes":"no")
+             <<" status="<<(incomplete?"incomplete":peakOpened?"observed":"no-mapped-gamepad")<<"\n";
+    std::cout<<"Observation only: no physical PASS implied, no raw HID or driver identification.\n";
+    return incomplete?2:0;
+}
+struct UnmappedFixture {
+    SDL_JoystickID id{};
+    ~UnmappedFixture(){if(id)SDL_DetachVirtualJoystick(id);}
+    void attach() {
+        SDL_VirtualJoystickDesc desc;
+        SDL_INIT_INTERFACE(&desc);
+        desc.type=SDL_JOYSTICK_TYPE_FLIGHT_STICK;
+        desc.vendor_id=0x1234;desc.product_id=0x89ab;
+        desc.naxes=2;desc.nbuttons=2;desc.name="GameInput2SDL3 unmapped fixture";
+        id=SDL_AttachVirtualJoystick(&desc);
+        require(id!=0,"attach unmapped fixture");
+    }
+};
 int selftest() {
     // All output in selftest targets IDs returned by our virtual attach,
     // never a physical controller.
     VirtualPad a,b;
+    UnmappedFixture raw;
     Backend backend;
-    a.attach();b.attach();
+    a.attach();b.attach();raw.attach();
     require(a.id!=b.id,"unique SDL virtual instance IDs with identical VID/PID");
     until(backend,[&]{return backend.ledger().latest(a.id)&&backend.ledger().latest(b.id);},"virtual enumeration");
+    const auto inv=joystickInventory();
+    require(inv.complete&&inv.devices.count(a.id)&&inv.devices.count(b.id)&&inv.devices.count(raw.id),
+            "raw joystick inventory includes mapped and unmapped fixtures");
+    require(inv.devices.at(a.id).mapped&&inv.devices.at(b.id).mapped&&!inv.devices.at(raw.id).mapped&&
+            !backend.devices().count(raw.id),"distinguish unmapped joystick without opening as gamepad");
+    SessionCoverage coverage;
+    require(coverage.observe(*backend.ledger().latest(a.id))&&coverage.observe(*backend.ledger().latest(b.id)),
+            "diagnostic baselines");
     const auto epoch=backend.ledger().epoch(a.id);
     const auto oldId=a.id;
     const auto old=backend.ledger().latest(a.id);
@@ -132,6 +261,12 @@ int selftest() {
             x->state.leftThumbstickX==-1.0f&&x->state.leftThumbstickY==-1.0f&&
             y->state.buttons==B;
     },"SDL virtual buttons/axes/trigger and device isolation");
+    require(coverage.observe(*backend.ledger().latest(a.id))&&coverage.observe(*backend.ledger().latest(b.id)),
+            "diagnostic virtual observations");
+    const auto& ca=coverage.records().at(epoch);
+    const auto& cb=coverage.records().at(backend.ledger().epoch(b.id));
+    require(ca.pressed==(A|Up)&&ca.transitions==(A|Up)&&ca.minimum[2]==-1.0f&&ca.maximum[0]==1.0f&&
+            cb.pressed==B&&cb.transitions==B&&cb.maximum[0]==0.0f,"diagnostic isolation and range aggregation");
     const auto latest=backend.ledger().latest(a.id);
     require(latest&&latest->sequence>old->sequence&&old->state.buttons==0,"immutable retained value");
     require(backend.ledger().epoch(a.id)==epoch,"stable epoch while connected");
@@ -152,6 +287,9 @@ int selftest() {
     until(backend,[&]{return backend.ledger().latest(a.id).has_value();},"observe reattach");
     require(backend.ledger().epoch(a.id)!=epoch&&backend.ledger().latest(a.id)->sequence==1,"new generation");
     require(backend.ledger().latest(b.id)->state.buttons==B,"second instance retained");
+    require(coverage.observe(*backend.ledger().latest(a.id))&&coverage.records().size()==3&&
+            coverage.records().at(epoch).id==oldId,"diagnostic keeps separate reconnect generations");
+    std::cout<<"SDL diagnostic integration PASS: mapped/unmapped inventory, coverage, distinct generations\n";
     std::cout<<"SDL virtual integration PASS: mapping, two identical models, isolation, snapshots, four channels, stop, detach/reconnect\n";
     return 0;
 }
@@ -198,15 +336,17 @@ int run(std::string_view mode,unsigned seconds) {
 }
 int main(int argc,char** argv) {
     std::string_view mode=argc>1?argv[1]:"--list";
+    if(mode=="--autotest")mode="--selftest";
     unsigned seconds=30;
     if(mode=="--help"){
-        std::cout<<"gameinput2sdl3_poc --list | --watch [1..600 seconds] | --rumble-test | --selftest\n";return 0;
+        std::cout<<"gameinput2sdl3_poc --list | --watch [1..600 seconds] | --diagnose [1..600 seconds] | --rumble-test | --selftest (--autotest)\n";return 0;
     }
-    if(mode!="--list"&&mode!="--watch"&&mode!="--rumble-test"&&mode!="--selftest"){
+    if(mode!="--list"&&mode!="--watch"&&mode!="--diagnose"&&mode!="--rumble-test"&&mode!="--selftest"){
         std::cerr<<"Unknown option, use --help\n";return 2;
     }
-    if((mode!="--watch"&&argc>2)||argc>3)return 2;
-    if(mode=="--watch"&&argc==3) {
+    const bool timed=mode=="--watch"||mode=="--diagnose";
+    if((!timed&&argc>2)||argc>3)return 2;
+    if(timed&&argc==3) {
         const std::string_view arg=argv[2];
         auto res=std::from_chars(arg.data(),arg.data()+arg.size(),seconds);
         if(res.ec!=std::errc{}||res.ptr!=arg.data()+arg.size()||seconds<1||seconds>600)return 2;
@@ -214,7 +354,11 @@ int main(int argc,char** argv) {
     SDL_SetMainReady();
     if(!SDL_Init(SDL_INIT_GAMEPAD)){std::cerr<<"SDL_Init failed: "<<safeText(SDL_GetError())<<"\n";return 1;}
     struct Guard{~Guard(){SDL_Quit();}} guard;
-    std::cout<<"GameInput2SDL3 POC 0.1.0 / SDL version "<<SDL_GetVersion()<<"\n";
-    try {return mode=="--selftest"?selftest():run(mode,seconds);}
+    std::cout<<"GameInput2SDL3 POC 0.2.0 / SDL version "<<SDL_GetVersion()<<"\n";
+    try {
+        if(mode=="--selftest")return selftest();
+        if(mode=="--diagnose")return diagnose(seconds);
+        return run(mode,seconds);
+    }
     catch(const std::exception& e){std::cerr<<"FAIL "<<e.what()<<"\n";return 1;}
 }

@@ -1,4 +1,4 @@
-#include "core.hpp"
+#include "diagnostics.hpp"
 #include <cstdlib>
 #include <iostream>
 #include <limits>
@@ -53,5 +53,28 @@ int main() {
     check(l.record(10,mapped,20)->sequence==1,"reconnect fresh sequence");
     for(std::uint32_t id=100;id<114;++id)check(l.connect(id),"fill capacity");
     check(l.size()==Ledger::capacity&&!l.connect(999),"bounded device count");
+    SessionCoverage coverage;
+    State held{};held.buttons=A;held.leftTrigger=.5f;held.leftThumbstickY=.25f;
+    check(coverage.observe({1,1,1,1,0,held}),"diagnostic initial observation");
+    auto c=coverage.records().at(1);
+    check(c.pressed==A&&c.transitions==0&&c.minimum[0]==.5f&&c.maximum[3]==.25f,
+          "held baseline is not a transition");
+    State next{};next.buttons=B;next.leftThumbstickY=-1.0f;next.rightTrigger=1.0f;
+    check(coverage.observe({1,1,2,2,0,next}),"changed snapshot");
+    c=coverage.records().at(1);
+    check(c.snapshots==2&&c.pressed==(A|B)&&c.transitions==(A|B)&&c.minimum[0]==0&&
+          c.maximum[0]==.5f&&c.minimum[3]==-1&&c.maximum[3]==.25f&&c.maximum[1]==1,
+          "observed coverage and ranges");
+    check(coverage.observe({2,2,1,3,0,State{}}),"second independent pad");
+    check(coverage.records().at(2).pressed==0&&coverage.records().at(1).pressed==(A|B),"isolation");
+    check(coverage.observe({1,3,1,4,0,State{}})&&coverage.records().at(3).snapshots==1,
+          "reconnection creates separate generation");
+    check(!coverage.observe({99,3,2,5,0,State{}})&&coverage.truncated(),"epoch collision rejected");
+    SessionCoverage capped;
+    for(std::uint64_t i=1;i<=SessionCoverage::capacity;++i)
+        check(capped.observe({1,i,1,i,0,State{}}),"bounded diagnostic history fill");
+    check(!capped.observe({1,129,1,129,0,State{}})&&capped.truncated()&&
+          capped.records().size()==SessionCoverage::capacity,"bounded history overflow");
+    check(capped.observe({1,1,2,130,0,next}),"known generation still tracked after cap");
     std::cout<<checks<<" core checks passed\n";
 }
