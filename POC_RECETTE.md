@@ -67,3 +67,20 @@ Ne pas installer la sonde comme gameinput.dll ; ne pas supprimer ou modifier les
 Le polling différé peut manquer des transitions très courtes ; les données ne constituent pas une mesure de latence. L'inventaire global des joysticks est observé à environ une seconde et lors des changements de topologie mappée. Des joysticks brièvement connectés peuvent être manqués. Les valeurs observées ne sont pas un verdict PASS/FAIL physique. Limite 64 joysticks par inventaire, 16 gamepads ouverts et 128 générations de couverture. Une sortie "no-mapped-gamepad" peut signifier aucun joystick ou seulement des joysticks non mappés ; regarder INVENTORY.
 
 Conserver les rapports texte et BUILD_INFO.txt ; retirer tout nom personnalisé ou information privée avant de les partager. Comparer à GameInput2XInput sous les mêmes conditions (nombre de pads, boutons, axes, hotplug et vibration), sans conclure que les ID SDL sont les indices XInput. Noter PASS / FAIL / NON TESTÉ par action réellement effectuée.
+
+
+## POC 0.5.0 : probe DLL isolé (avant toute recette jeu)
+
+Dans le dossier extrait x64 ou x86 correspondant au runner, lancer d'abord sous Windows puis avec le même runner Proton en préfixe de laboratoire indépendant :
+
+```powershell
+.\gameinput_dll_probe.exe
+.\gameinput_dll_probe.exe --hardware
+```
+
+```sh
+WINEPREFIX="$HOME/.local/share/gameinput2sdl3-poc-prefix" PROTONPATH="/chemin/reel/vers/GE-Proton" umu-run "$PWD/gameinput_dll_probe.exe"
+WINEPREFIX="$HOME/.local/share/gameinput2sdl3-poc-prefix" PROTONPATH="/chemin/reel/vers/GE-Proton" umu-run "$PWD/gameinput_dll_probe.exe" --hardware
+```
+
+Déconnecter les autres manettes pour le probe virtuel (sinon il refuse le fixture ambigu). Le premier mode valide le journal, les callbacks et la déconnexion virtuels, pas un jeu réel. Le mode hardware n'envoie aucune vibration ni ne valide une manipulation physique. Garder les sorties et BUILD_INFO.txt ; en cas d'échec, noter l'étape et le HRESULT. Ne pas installer cette DLL dans RENNSPORT : aucun pompage autonome, thread COM non propriétaire et coexistence SDL non validés.
