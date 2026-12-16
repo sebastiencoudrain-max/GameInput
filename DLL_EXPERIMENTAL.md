@@ -1,6 +1,6 @@
-# GameInput2SDL3 0.6.0 — DLL expérimentale
+# GameInput2SDL3 0.7.0 — DLL expérimentale
 
-**Usage isolé de laboratoire uniquement. Ne pas remplacer gameinput.dll d'un jeu ou la 1.5 RC1.** Cette prérelease livre la sonde autonome précédente, gameinput.dll et un client SDK indépendant de test. L'export GameInputCreate exige explicitement GAMEINPUT2SDL3_EXPERIMENTAL=1 ; le client fixe lui-même cette variable dans son processus de test, pas globalement.
+**Première candidate de recette RENNSPORT, non validée en jeu.** Utiliser les probes en laboratoire, puis le [guide RENNSPORT](RENNSPORT_TEST_FR.md) uniquement pour un essai autorisé hors ligne. Ne pas modifier le préfixe/système ni la RC1. Cette prérelease livre la sonde autonome précédente, gameinput.dll et un client SDK indépendant de test. L'export GameInputCreate exige explicitement GAMEINPUT2SDL3_EXPERIMENTAL=1 ; le client fixe lui-même cette variable dans son processus de test, pas globalement.
 
 Dans un répertoire extrait dédié, SDL3.dll à côté des exécutables et de gameinput.dll :
 
@@ -44,3 +44,10 @@ Les probes règlent eux-mêmes les variables : ne rien configurer globalement. `
 ## Validation et limites
 
 Les tests virtuels SDK indépendants couvrent callbacks autonomes, lecture réentrante, 1200 lectures/recherches depuis six clients, passage de commandes de rumble, fermeture owner et conservation du SDL externe/événement. Les suites 0.5 restent exécutées. La prérelease reste **un banc de laboratoire** : pas de recette Wine/Proton, manettes physiques ou RENNSPORT établie. Aucun déploiement en jeu avant essai isolé Proton et validation du modèle de verrouillage, du démarrage sur thread principal, du shutdown et des besoins réels de l'API du jeu.
+
+
+## Profil game-test 0.7
+
+`gameinput-sdl3.ini` à côté de la DLL active explicitement le mode autonome, cache de lectures depuis le frame commis (échec si absence ou cache >500 ms), sorties coalescées par génération et annulation de callback avec attente bornée à 1 seconde (auto-annulation sans attente). Une vibration de démarrage en file plus de 100 ms est rejetée ; la durée de pulsation est 250 ms maximum. Les probes historiques spécifient une variable EXPERIMENTAL=0/1 et passent outre l'INI, le probe `--game-test` utilise réellement le fichier INI. Le journal borné 256 KiB est créé à côté de la DLL, nommé gameinput-sdl3-<PID>.log : startup, statut SDL, topologie, erreurs, compteur d'accès, callbacks, interfaces non reconnues (sans numéros de série ni états de boutons).
+
+Le mode game-test ne nécessite pas que le jeu connaisse GameInputSDL3Shutdown : le module/worker restent épinglés jusqu'à la fin du processus, sans fermeture dans DllMain. Dernière Release annule les inscriptions de son scope sans attendre une invocation en cours, le client doit désinscrire avec succès avant de libérer ses données. Fin processus testée par probe ; pas de déchargement/rechargement à chaud. Initialisation SDL sur premier appelant supposé thread principal ; partage désactivé par défaut. L'enregistrement de callback est encore synchrone sur owner ; éviter les attentes/verrous externes. Le timeout v0 est borné et retourne false si callback encore actif. Avec un callback bloqué, le cache expire : aucun faux état frais. Ne pas utiliser pour contourner un contrôle d'intégrité/anti-cheat.

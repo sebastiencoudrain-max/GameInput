@@ -76,11 +76,21 @@ struct Observations {
         ++self.reads;
     }
 };
+struct BlockedCallback {
+    std::atomic<bool> entered{false},resume{false},ended{false};
+    static void CALLBACK read(GameInputCallbackToken,void* context,IGameInputReading*,bool){
+        auto& self=*static_cast<BlockedCallback*>(context);
+        self.entered=true;
+        for(unsigned i=0;i<2000&&!self.resume;++i)SDL_Delay(1);
+        self.ended=true;
+    }
+};
 int main(int argc,char** argv){
     const bool shared=argc==2&&std::strcmp(argv[1],"--shared")==0;
-    CHECK(argc==1||shared);
-    CHECK(SetEnvironmentVariableW(L"GAMEINPUT2SDL3_EXPERIMENTAL",L"1"));
-    CHECK(SetEnvironmentVariableW(L"GAMEINPUT2SDL3_AUTONOMOUS",L"1"));
+    const bool game=argc==2&&std::strcmp(argv[1],"--game-test")==0;
+    CHECK(argc==1||shared||game);
+    CHECK(SetEnvironmentVariableW(L"GAMEINPUT2SDL3_EXPERIMENTAL",game?nullptr:L"1"));
+    CHECK(SetEnvironmentVariableW(L"GAMEINPUT2SDL3_AUTONOMOUS",game?nullptr:L"1"));
     CHECK(SetEnvironmentVariableW(L"GAMEINPUT2SDL3_SHARE_SDL",L"0"));
     Uint32 sentinel=0;
     if(shared){
@@ -115,6 +125,22 @@ int main(int argc,char** argv){
     CHECK(SDL_SetJoystickVirtualButton(pad.joy,SDL_GAMEPAD_BUTTON_SOUTH,false));
     SDL_Delay(40);CHECK(observation.reads==1);
     CHECK(ProbeV1Autonomous(static_cast<IUnknown*>(input),static_cast<IUnknown*>(device),pad.joy));
+    if(game){
+        BlockedCallback block;GameInputCallbackToken token=0;
+        CHECK(input->RegisterReadingCallback(device,GameInputKindGamepad,0,&block,BlockedCallback::read,&token)==S_OK&&token);
+        CHECK(SDL_SetJoystickVirtualButton(pad.joy,SDL_GAMEPAD_BUTTON_NORTH,true));
+        CHECK(waitFor([&]{return block.entered.load();}));
+        // Worker is inside a client callback; a client reading cached state
+        // must not depend on that worker executing a new command.
+        IGameInputReading* cached=nullptr;
+        CHECK(input->GetCurrentReading(GameInputKindGamepad,device,&cached)==S_OK&&cached);
+        cached->Release();
+        CHECK(!input->UnregisterCallback(token,20000)&&!block.ended);
+        block.resume=true;CHECK(waitFor([&]{return block.ended.load();}));
+        CHECK(input->UnregisterCallback(token,1000000));
+        CHECK(SDL_SetJoystickVirtualButton(pad.joy,SDL_GAMEPAD_BUTTON_NORTH,false));
+        std::puts("SDL game-test cached read and bounded unregister PASS");
+    }
     std::atomic<unsigned> failures{0},successes{0};
     std::vector<std::thread> clients;
     for(unsigned t=0;t<6;++t)clients.emplace_back([&]{
@@ -137,13 +163,21 @@ int main(int argc,char** argv){
     // Verify output serialization and correct virtual target.
     GameInputRumbleParams vibration{.1f,.2f,.3f,.4f};
     std::thread output([&]{device->SetRumbleState(&vibration);});output.join();
-    CHECK(pad.low==6554&&pad.high==13107&&pad.left==19661&&pad.right==26214);
+    CHECK(waitFor([&]{return pad.low==6554&&pad.high==13107&&pad.left==19661&&pad.right==26214;}));
     if(!shared){
-        device->SetRumbleState(nullptr);CHECK(pad.low==0&&pad.high==0&&pad.left==0&&pad.right==0);
+        device->SetRumbleState(nullptr);CHECK(waitFor([&]{return pad.low==0&&pad.high==0&&pad.left==0&&pad.right==0;}));
         CHECK(pad.detach());CHECK(waitFor([&]{return observation.departures==1;})&&observation.good);
         CHECK(!(device->GetDeviceStatus()&GameInputDeviceConnected));
     }
     CHECK(input->UnregisterCallback(topology,0));
+    if(game){
+        // A real game does not call the POC shutdown export. Keep the module
+        // pinned until process exit, after fixtures and client contexts are
+        // released. The runner must observe clean process termination.
+        initial->Release();device->Release();input->Release();FreeLibrary(dll);
+        std::puts("SDL game-test INI activation and process exit PASS");
+        return 0;
+    }
     CHECK(shutdown()==S_OK&&shutdown()==S_FALSE);
     CHECK(pump()==GAMEINPUT_E_DEVICE_DISCONNECTED);
     IGameInputReading* stale=nullptr;CHECK(input->GetCurrentReading(GameInputKindGamepad,device,&stale)==GAMEINPUT_E_DEVICE_DISCONNECTED&&!stale);

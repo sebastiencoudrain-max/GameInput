@@ -10,7 +10,7 @@ La branche `gameinput2sdl3` part d'une ancienne base XInput (historique conserv�
 | POC 0.4 | Premier gameinput.dll expérimental, ABI SDK indépendante x86/x64, erreurs et fallback explicites ; aucun partage de profils ambigu | Première DLL de laboratoire v0/v1, lecture courante et rumble, vérification clients SDK indépendants ; callbacks/historique, coexistence, recette Proton et jeu encore à faire. Voir [limites](DLL_EXPERIMENTAL.md). |
 | POC 0.5 | Journal borné et callbacks SDK v0/v1, test de stress virtuel, pompage explicite et gates avant essai jeu | Implémentation de laboratoire ; recette réelle non exécutée. Voir [DLL](DLL_EXPERIMENTAL.md). |
 | POC 0.6 | Worker optionnel, accès COM sérialisés, shutdown et partage explicite de la même SDL3.dll | Implémentation de laboratoire, tests indépendants exclusif/partagé et concurrence ; recette Proton/jeu non effectuée. |
-| POC 0.7 (proposé) | Recette autonome et DLL isolée sous Proton puis gates RENNSPORT/Batocera (cycle de vie réel, verrous, multi, hotplug et moteurs si supportés) | À faire ; ne pas installer la DLL de laboratoire dans un jeu avant validation des gates. |
+| POC 0.7 | Candidate de recette RENNSPORT : INI locale, lectures cache, annulation bornée, journal et sortie processus | Kit de test initial, validation réelle à faire avec le guide RENNSPORT. |
 
 ### Leçons réutilisées
 

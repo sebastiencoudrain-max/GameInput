@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
 env:
-  POC_VERSION: '0.6.0'
+  POC_VERSION: '0.7.0'
 jobs:
   build:
     if: github.ref == 'refs/heads/gameinput2sdl3' || github.base_ref == 'gameinput2sdl3'
@@ -177,12 +177,30 @@ jobs:
             }
             if (!(Select-String -Quiet -SimpleMatch "SDL shared-owner lifecycle PASS" SHARED_PROBE.txt)) { throw "Shared SDL lifecycle marker missing" }
           } finally { Pop-Location }
+      - name: Verify game-local INI, nonblocking cache and process exit
+        timeout-minutes: 3
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Copy-Item gameinput-sdl3.ini -Destination package
+          Push-Location package
+          try {
+            & .\gameinput_autonomous_probe.exe --game-test 2>&1 | Tee-Object -FilePath GAME_TEST_PROBE.txt
+            if ($LASTEXITCODE -ne 0) { throw "Game-test probe failed: $LASTEXITCODE" }
+            foreach ($marker in @("SDL game-test cached read and bounded unregister PASS", "SDL game-test INI activation and process exit PASS")) {
+              if (!(Select-String -Quiet -SimpleMatch $marker GAME_TEST_PROBE.txt)) { throw "Game-test marker missing: $marker" }
+            }
+            $logs = @(Get-ChildItem 'gameinput-sdl3-*.log' -File)
+            if ($logs.Count -ne 1) { throw "Expected a unique game-local trace" }
+            if (!(Select-String -Quiet -SimpleMatch "GameInputCreate success" $logs[0].FullName)) { throw "Factory trace missing" }
+            Move-Item $logs[0].FullName GAME_TEST_TRACE.txt
+          } finally { Pop-Location }
       - name: Package standalone POC and checksums
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           Copy-Item -LiteralPath $env:SDL_LICENSE -Destination package/SDL3-LICENSE.txt
-          Copy-Item README.md,SDL3_ROADMAP.md,POC_RECETTE.md,SDL3_BACKEND_CONTRACT.md,DLL_EXPERIMENTAL.md,LICENSE -Destination package
+          Copy-Item README.md,SDL3_ROADMAP.md,POC_RECETTE.md,SDL3_BACKEND_CONTRACT.md,DLL_EXPERIMENTAL.md,RENNSPORT_TEST_FR.md,LICENSE -Destination package
           @("version=$env:POC_VERSION", "commit=$env:GITHUB_SHA", "architecture=${{ matrix.arch }}", "SDL=$env:SDL_VERSION", "SDL_SDK_SHA256=$env:SDL_SDK_SHA256") | Set-Content package/BUILD_INFO.txt
           Get-ChildItem package -File | Sort-Object Name | ForEach-Object {
             "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant(),$_.Name
@@ -226,7 +244,7 @@ jobs:
           out = Path("release_assets")
           out.mkdir()
           required = {"gameinput2sdl3_poc.exe", "SDL3.dll", "SDL3-LICENSE.txt",
-                      "LICENSE", "BUILD_INFO.txt", "SELFTEST.txt", "DIAGNOSTIC_SMOKE.txt", "POC_RECETTE.md", "SDL3_BACKEND_CONTRACT.md", "DLL_EXPERIMENTAL.md", "gameinput.dll", "gameinput_dll_probe.exe", "DLL_PROBE.txt", "DLL_EXPORTS.txt", "DLL_DEPENDENCIES.txt", "HISTORY_CALLBACK_TEST.txt", "OWNER_LOOP_TEST.txt", "gameinput_autonomous_probe.exe", "AUTONOMOUS_PROBE.txt", "SHARED_PROBE.txt", "SHA256SUMS.txt"}
+                      "LICENSE", "BUILD_INFO.txt", "SELFTEST.txt", "DIAGNOSTIC_SMOKE.txt", "POC_RECETTE.md", "SDL3_BACKEND_CONTRACT.md", "DLL_EXPERIMENTAL.md", "gameinput.dll", "gameinput_dll_probe.exe", "DLL_PROBE.txt", "DLL_EXPORTS.txt", "DLL_DEPENDENCIES.txt", "HISTORY_CALLBACK_TEST.txt", "OWNER_LOOP_TEST.txt", "gameinput_autonomous_probe.exe", "AUTONOMOUS_PROBE.txt", "SHARED_PROBE.txt", "gameinput-sdl3.ini", "RENNSPORT_TEST_FR.md", "GAME_TEST_PROBE.txt", "GAME_TEST_TRACE.txt", "SHA256SUMS.txt"}
           for arch in ("x86", "x64"):
               p = Path("staging") / arch
               assert all(f.is_file() and not f.is_symlink() for f in p.iterdir()), "unexpected artifact layout"
@@ -247,6 +265,10 @@ jobs:
                   proof = (p/report).read_text(encoding="utf-8-sig")
                   assert "SDL autonomous SDK v0/v1 PASS" in proof and "Official SDK v1 autonomous callback/reentrant read PASS" in proof
               assert "SDL shared-owner lifecycle PASS" in (p/"SHARED_PROBE.txt").read_text(encoding="utf-8-sig")
+              game_probe = (p/"GAME_TEST_PROBE.txt").read_text(encoding="utf-8-sig")
+              assert "SDL game-test cached read and bounded unregister PASS" in game_probe
+              assert "SDL game-test INI activation and process exit PASS" in game_probe
+              assert "GameInputCreate success" in (p/"GAME_TEST_TRACE.txt").read_text(encoding="utf-8-sig")
               smoke = (p/"DIAGNOSTIC_SMOKE.txt").read_text(encoding="utf-8-sig")
               assert f"GameInput2SDL3 POC {version}" in smoke and "SUMMARY scans=" in smoke
               entries = {}
@@ -296,7 +318,8 @@ jobs:
           Experimental v0/v1 COM views, 512 observed-reading journal, filtered reading/device callbacks, explicit owner-thread pump and optional rumble.
           Includes 540 virtual state transitions and eviction checks. New opt-in autonomous worker (~8 ms idle poll), bounded synchronous mailbox and thread-confined backend.
           Separate exclusive and explicitly shared SDL virtual probes, 1200 concurrent reads/finds per mode. Controlled shutdown preserves the external SDL reference and foreign event.
-          Explicit opt-in; no claim of real game compatibility, physical or Proton validation. See DLL_EXPERIMENTAL.md.
+          Game-local INI activates the game-test profile and bounded diagnostics. Cache reads and bounded callback unregister are verified while the worker is in a callback. Process exit without custom shutdown is also tested.
+          Initial offline RENNSPORT test candidate; no claim of real game compatibility, physical or Proton validation. See RENNSPORT_TEST_FR.md and DLL_EXPERIMENTAL.md.
 
           Both Windows x86 and x64 builds, core tests, historical GameInput value layout
           checks, and SDL virtual two-gamepad self-tests must pass before publication.

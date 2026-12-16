@@ -23,6 +23,7 @@
 #include "history.hpp"
 #include "callback_registry.hpp"
 #include "owner_loop.hpp"
+#include "game_trace.hpp"
 #include <SDL3/SDL_main.h>
 #include <atomic>
 #include <cstring>
@@ -68,7 +69,7 @@ template<class V0,class V1> HRESULT query(V0* owner,V1* view,REFIID id,void** ou
     if(!out)return E_POINTER;*out=nullptr;
     if(id==__uuidof(IUnknown)||id==__uuidof(V0))*out=static_cast<V0*>(owner);
     else if(id==__uuidof(V1))*out=static_cast<V1*>(view);
-    else return E_NOINTERFACE;
+    else {static std::atomic<unsigned> unknown{0};if(++unknown<=32)trace("QueryInterface unsupported IID=%08lx-%04x-%04x",static_cast<unsigned long>(id.Data1),static_cast<unsigned>(id.Data2),static_cast<unsigned>(id.Data3));return E_NOINTERFACE;}
     owner->AddRef();return S_OK;
 }
 template<class Interface,class Self> class Counted : public Interface {
@@ -243,6 +244,12 @@ using Worker=OwnerLoop<128>;
 struct Runtime {
     const std::thread::id owner=std::this_thread::get_id();
     Worker* const worker;
+    const bool gameMode;
+    std::mutex stateLock;
+    std::atomic<uint64_t> lastFrame{0},readCount{0},readErrors{0};
+    uint64_t lastReport=0;
+    struct PendingMotor {Lease lease;Motors value;uint32_t duration;uint64_t issued;};
+    std::map<uint64_t,PendingMotor> pendingMotors;
     // Never destroyed from loader lock. The module is pinned; owner explicitly closes.
     std::unique_ptr<Backend> backend;
     std::unique_ptr<SdlPort> port;
@@ -254,7 +261,7 @@ struct Runtime {
     std::map<uint64_t,std::vector<Event>> deferredEnumeration;
     std::atomic<bool> closed{false};
     bool refreshing=false;
-    explicit Runtime(Worker* w):worker(w),backend(std::make_unique<Backend>(false)),port(std::make_unique<SdlPort>(*backend)),session(std::make_unique<InputSession>(*port)){}
+    explicit Runtime(Worker* w,bool game=false):worker(w),gameMode(game),backend(std::make_unique<Backend>(false)),port(std::make_unique<SdlPort>(*backend)),session(std::make_unique<InputSession>(*port)){}
     bool owns()const noexcept{return worker?worker->owns():std::this_thread::get_id()==owner;}
     template<class F> HRESULT dispatch(F&& f,bool waitForRoom=false) {
         if(closed)return GAMEINPUT_E_DEVICE_DISCONNECTED;
@@ -264,6 +271,18 @@ struct Runtime {
         if(r.status==DispatchStatus::full)return HRESULT_FROM_WIN32(ERROR_BUSY);
         if(r.status==DispatchStatus::closed)return GAMEINPUT_E_DEVICE_DISCONNECTED;
         return r.value;
+    }
+    template<class F> HRESULT readDispatch(F&& f) {
+        if(!gameMode)return dispatch(std::forward<F>(f));
+        // Game profile never waits behind a game callback for a read.
+        // Lock only the committed values, not SDL IO or user callbacks.
+        std::lock_guard<std::mutex> guard(stateLock);
+        if(closed)return GAMEINPUT_E_DEVICE_DISCONNECTED;
+        const auto stamp=lastFrame.load();
+        if(!stamp||micros()-stamp>500000u){++readErrors;return E_FAIL;}
+        const auto result=std::forward<F>(f)();
+        if(SUCCEEDED(result))++readCount;else ++readErrors;
+        return result;
     }
     uint64_t epochFor(IGameInputDevice* device,bool includeHistory=false) const noexcept {
         if(!device)return 0;
@@ -288,13 +307,16 @@ struct Runtime {
         for(const auto& item:pending)for(const auto& event:item.second)
             if(!callbacks.enumerate(item.first,event))callbackOk=false;
         auto frame=session->poll();
-        if(frame.access!=Access::ok)return E_FAIL;
+        if(frame.access!=Access::ok){lastFrame=0;return E_FAIL;}
         std::vector<Event> events;
+        {std::lock_guard<std::mutex> guardState(stateLock);
         for(auto it=devices.begin();it!=devices.end();) {
             const auto token=it->second->lease().connection;
             const auto found=std::find_if(frame.batch.controllers.begin(),frame.batch.controllers.end(),[token](const auto& c){return c.connection==token;});
             if(found==frame.batch.controllers.end()){
                 it->second->disconnect();
+                if(gameMode)trace("disconnect epoch=%llu",static_cast<unsigned long long>(it->first));
+                pendingMotors.erase(it->first);
                 events.push_back({it->second,{},micros(),GameInputDeviceNoStatus,connectedStatus});
                 latest.erase(it->first);it=devices.erase(it);
             }else ++it;
@@ -302,6 +324,7 @@ struct Runtime {
         for(const auto& c:frame.batch.controllers)if(!devices.count(c.connection.epoch)){
             auto d=adopt(new Device(*this,c,session->lease(c.connection)));
             devices.emplace(c.connection.epoch,d);
+            if(gameMode)trace("connect SDL id=%u epoch=%llu VID=%04x PID=%04x rumble=%u trigger=%u",static_cast<unsigned>(c.connection.id),static_cast<unsigned long long>(c.connection.epoch),static_cast<unsigned>(c.vendor),static_cast<unsigned>(c.product),static_cast<unsigned>(c.mainRumble),static_cast<unsigned>(c.triggerRumble));
             events.push_back({d,{},micros(),connectedStatus,GameInputDeviceNoStatus});
         }
         // Read latest values rather than trusting only the delta list. This
@@ -320,11 +343,29 @@ struct Runtime {
             latest[s.epoch]=reading;
             if(history.append(s,reading))events.push_back({d,reading,s.timestamp,connectedStatus,connectedStatus});
         }
+        lastFrame=micros();
+        }
+        // Game callbacks run after releasing the published-state lock.
+        // Drain coalesced motor requests on owner, outside that lock.
+        if(gameMode){
+            std::map<uint64_t,PendingMotor> output;
+            {std::lock_guard<std::mutex> lock(stateLock);output.swap(pendingMotors);}
+            for(const auto& item:output){
+                const auto& m=item.second;
+                if((m.value.low||m.value.high||m.value.left||m.value.right)&&micros()-m.issued>100000u)continue;
+                const auto result=session->output(m.lease,m.value,m.duration);
+                if(result.access!=Access::ok)trace("rumble rejected access=%u",static_cast<unsigned>(result.access));
+            }
+            if(micros()-lastReport>=5000000u){
+                lastReport=micros();
+                trace("heartbeat devices=%u history=%u reads=%llu errors=%llu",static_cast<unsigned>(devices.size()),static_cast<unsigned>(history.entries().size()),static_cast<unsigned long long>(readCount.load()),static_cast<unsigned long long>(readErrors.load()));
+            }
+        }
         for(const auto& event:events)if(!callbacks.deliver(event))callbackOk=false;
         return callbackOk?S_OK:E_FAIL;
     }
     HRESULT getCurrent(IGameInputDevice* device,IGameInputReading** out) {
-        const auto hr=refresh();if(FAILED(hr))return hr;
+        if(!gameMode){const auto hr=refresh();if(FAILED(hr))return hr;}
         const auto epoch=epochFor(device);
         if(epoch==UINT64_MAX)return GAMEINPUT_E_DEVICE_DISCONNECTED;
         Reading* result=nullptr;
@@ -336,7 +377,7 @@ struct Runtime {
     }
     HRESULT adjacent(IGameInputReading* reference,IGameInputDevice* device,bool next,IGameInputReading** out) {
         if(!reference)return E_INVALIDARG;
-        const auto hr=refresh();if(FAILED(hr))return hr;
+        if(!gameMode){const auto hr=refresh();if(FAILED(hr))return hr;}
         const auto epoch=epochFor(device,true);
         if(epoch==UINT64_MAX)return GAMEINPUT_E_DEVICE_NOT_FOUND;
         // Validate by exact COM v0 identity in this runtime's retained ring;
@@ -350,7 +391,7 @@ struct Runtime {
     }
     HRESULT temporal(uint64_t timestamp,IGameInputDevice* device,IGameInputReading** out) {
         if(!device)return E_INVALIDARG;
-        const auto hr=refresh();if(FAILED(hr))return hr;
+        if(!gameMode){const auto hr=refresh();if(FAILED(hr))return hr;}
         const auto epoch=epochFor(device,true);
         if(epoch==UINT64_MAX)return GAMEINPUT_E_DEVICE_NOT_FOUND;
         if(timestamp>micros())return GAMEINPUT_E_TIMESTAMP_OUT_OF_RANGE;
@@ -373,7 +414,7 @@ struct Runtime {
             else {Ref<gi1::IGameInputReading> r;if(SUCCEEDED(as(event.reading.get(),&r.p)))modern(t,context,r.p);}
         });
         if(!id)return HRESULT_FROM_WIN32(ERROR_TOO_MANY_CMDS);
-        if(token)*token=id;return S_OK;
+        if(token)*token=id;if(gameMode)trace("reading callback registered token=%llu",static_cast<unsigned long long>(id));return S_OK;
     }
     HRESULT addDevice(const Callbacks::Scope& scope,IGameInputDevice* device,GameInputKind kind,
         GameInputDeviceStatus filter,GameInputEnumerationKind enumeration,void* context,
@@ -405,6 +446,7 @@ struct Runtime {
             }catch(...){callbacks.remove(scope,id);throw;}
         }
         if(token)*token=id;
+        if(gameMode)trace("device callback registered token=%llu enumeration=%u",static_cast<unsigned long long>(id),static_cast<unsigned>(enumeration));
         if(enumeration==GameInputBlockingEnumeration){
             for(const auto& item:devices)if(!callbacks.enumerate(id,{item.second,{},micros(),connectedStatus,GameInputDeviceNoStatus})){
                 callbacks.remove(scope,id);if(token)*token=0;return E_FAIL;
@@ -413,11 +455,19 @@ struct Runtime {
         return S_OK;
     }
     HRESULT findDevice(const APP_LOCAL_DEVICE_ID* id,IGameInputDevice** out) {
-        const auto hr=refresh();if(FAILED(hr))return hr;
+        if(!gameMode){const auto hr=refresh();if(FAILED(hr))return hr;}
         for(const auto& d:devices)if(!std::memcmp(id,&d.second->GetDeviceInfo()->deviceId,sizeof(*id))){
             d.second->AddRef();*out=d.second.get();return S_OK;
         }
         return GAMEINPUT_E_DEVICE_NOT_FOUND;
+    }
+    HRESULT queueMotor(Lease lease,Motors value,uint32_t duration) {
+        std::lock_guard<std::mutex> guard(stateLock);
+        if(closed||!devices.count(lease.connection.epoch))return GAMEINPUT_E_DEVICE_DISCONNECTED;
+        // Last value per generation, maximum number of active pads. No
+        // stale queued starts: worker checks age and session lease again.
+        pendingMotors[lease.connection.epoch]={lease,value,duration,micros()};
+        return S_OK;
     }
     HRESULT rumble(Lease lease,Motors value,uint32_t duration) {
         if(closed)return GAMEINPUT_E_DEVICE_DISCONNECTED;
@@ -435,8 +485,11 @@ struct Runtime {
         closed=true;
         const auto result=session->close();
         callbacks.clear();deferredEnumeration.clear();
+        {std::lock_guard<std::mutex> guard(stateLock);
         for(auto& d:devices)d.second->disconnect();
-        latest.clear();history.clear();devices.clear();session.reset();port.reset();backend.reset();
+        latest.clear();history.clear();devices.clear();pendingMotors.clear();}
+        session.reset();port.reset();backend.reset();
+        if(gameMode)trace("explicit shutdown completed");
         return result==Access::ok?S_OK:E_FAIL;
     }
 };
@@ -448,7 +501,7 @@ void Device::SetRumbleState(const GameInputRumbleParams* p) noexcept {
     const auto duration=p?250u:0u;
     // Both starts and stops are serialized and generation-checked. A stop
     // waits for mailbox admission instead of being silently dropped if full.
-    guarded([&]{return runtime_.dispatch([&]{return runtime_.rumble(lease_,value,duration);},duration==0||!(value.low||value.high||value.left||value.right));});
+    guarded([&]{if(runtime_.gameMode)return runtime_.queueMotor(lease_,value,duration);return runtime_.dispatch([&]{return runtime_.rumble(lease_,value,duration);},duration==0||!(value.low||value.high||value.left||value.right));});
 }
 
 class InputV1 final : public View<::IGameInput,gi1::IGameInput> {
@@ -476,17 +529,17 @@ public:
     HRESULT STDMETHODCALLTYPE RegisterReadingCallback(gi1::IGameInputDevice* device,gi1::GameInputKind kind,void* context,gi1::GameInputReadingCallback cb,gi1::GameInputCallbackToken* t) noexcept override{
         if(t)*t=0;Ref<::IGameInputDevice> d;
         if(device&&FAILED(as(device,&d.p)))return GAMEINPUT_E_DEVICE_NOT_FOUND;
-        return guarded([&]{return runtime_.dispatch([&]{return runtime_.addReading(scope_,d.p,static_cast<GameInputKind>(kind),0.0f,context,nullptr,cb,t);});});
+        return guarded([&]{if(runtime_.gameMode&&runtime_.callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);return runtime_.dispatch([&]{return runtime_.addReading(scope_,d.p,static_cast<GameInputKind>(kind),0.0f,context,nullptr,cb,t);});});
     }
     HRESULT STDMETHODCALLTYPE RegisterDeviceCallback(gi1::IGameInputDevice* device,gi1::GameInputKind kind,gi1::GameInputDeviceStatus filter,gi1::GameInputEnumerationKind enumeration,void* context,gi1::GameInputDeviceCallback cb,gi1::GameInputCallbackToken* t) noexcept override{
         if(t)*t=0;Ref<::IGameInputDevice> d;
         if(device&&FAILED(as(device,&d.p)))return GAMEINPUT_E_DEVICE_NOT_FOUND;
-        return guarded([&]{return runtime_.dispatch([&]{return runtime_.addDevice(scope_,d.p,static_cast<GameInputKind>(kind),static_cast<GameInputDeviceStatus>(filter),static_cast<GameInputEnumerationKind>(enumeration),context,nullptr,cb,t);});});
+        return guarded([&]{if(runtime_.gameMode&&runtime_.callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);return runtime_.dispatch([&]{return runtime_.addDevice(scope_,d.p,static_cast<GameInputKind>(kind),static_cast<GameInputDeviceStatus>(filter),static_cast<GameInputEnumerationKind>(enumeration),context,nullptr,cb,t);});});
     }
     HRESULT STDMETHODCALLTYPE RegisterSystemButtonCallback(gi1::IGameInputDevice*,gi1::GameInputSystemButtons,void*,gi1::GameInputSystemButtonCallback,gi1::GameInputCallbackToken* t) noexcept override{return tokenUnsupported(t);}
     HRESULT STDMETHODCALLTYPE RegisterKeyboardLayoutCallback(gi1::IGameInputDevice*,void*,gi1::GameInputKeyboardLayoutCallback,gi1::GameInputCallbackToken* t) noexcept override{return tokenUnsupported(t);}
     void STDMETHODCALLTYPE StopCallback(gi1::GameInputCallbackToken t) noexcept override{owner_.StopCallback(t);}
-    bool STDMETHODCALLTYPE UnregisterCallback(gi1::GameInputCallbackToken t) noexcept override{return owner_.UnregisterCallback(t,0);}
+    bool STDMETHODCALLTYPE UnregisterCallback(gi1::GameInputCallbackToken t) noexcept override{return owner_.UnregisterCallback(t,1000000);}
     HRESULT STDMETHODCALLTYPE CreateDispatcher(gi1::IGameInputDispatcher** x) noexcept override{return unsupported(x);}
     HRESULT STDMETHODCALLTYPE FindDeviceFromId(const APP_LOCAL_DEVICE_ID* id,gi1::IGameInputDevice** x) noexcept override{
         if(!x)return E_POINTER;*x=nullptr;Ref<::IGameInputDevice> result;
@@ -502,44 +555,47 @@ public:
     ~Input(){
         // Autonomous final Release waits behind any active callback. The
         // caller must still manage the lifetime of registered contexts.
-        guarded([&]{return runtime_.dispatch([&]{runtime_.callbacks.removeScope(scope_);return S_OK;},true);});
+        if(runtime_.gameMode)runtime_.callbacks.removeScope(scope_);
+        else guarded([&]{return runtime_.dispatch([&]{runtime_.callbacks.removeScope(scope_);return S_OK;},true);});
     }
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void** out) noexcept override{return query<::IGameInput,gi1::IGameInput>(this,&v1_,id,out);}
     uint64_t STDMETHODCALLTYPE GetCurrentTimestamp() noexcept override{return micros();}
     HRESULT STDMETHODCALLTYPE GetCurrentReading(GameInputKind kind,IGameInputDevice* device,IGameInputReading** x) noexcept override{
         if(!x)return E_POINTER;*x=nullptr;
         if(!(kind&GameInputKindGamepad))return GAMEINPUT_E_READING_NOT_FOUND;
-        return guarded([&]{return runtime_.dispatch([&]{return runtime_.getCurrent(device,x);});});
+        return guarded([&]{return runtime_.readDispatch([&]{return runtime_.getCurrent(device,x);});});
     }
     HRESULT adjacent(IGameInputReading* reference,GameInputKind kind,IGameInputDevice* device,IGameInputReading** x,bool next) noexcept {
         if(!x)return E_POINTER;*x=nullptr;
         if(!(kind&GameInputKindGamepad))return GAMEINPUT_E_READING_NOT_FOUND;
-        return guarded([&]{return runtime_.dispatch([&]{return runtime_.adjacent(reference,device,next,x);});});
+        return guarded([&]{return runtime_.readDispatch([&]{return runtime_.adjacent(reference,device,next,x);});});
     }
     HRESULT STDMETHODCALLTYPE GetNextReading(IGameInputReading* r,GameInputKind k,IGameInputDevice* d,IGameInputReading** x) noexcept override{return adjacent(r,k,d,x,true);}
     HRESULT STDMETHODCALLTYPE GetPreviousReading(IGameInputReading* r,GameInputKind k,IGameInputDevice* d,IGameInputReading** x) noexcept override{return adjacent(r,k,d,x,false);}
     HRESULT STDMETHODCALLTYPE GetTemporalReading(uint64_t t,IGameInputDevice* d,IGameInputReading** x) noexcept override{
-        if(!x)return E_POINTER;*x=nullptr;return guarded([&]{return runtime_.dispatch([&]{return runtime_.temporal(t,d,x);});});
+        if(!x)return E_POINTER;*x=nullptr;return guarded([&]{return runtime_.readDispatch([&]{return runtime_.temporal(t,d,x);});});
     }
     HRESULT STDMETHODCALLTYPE RegisterReadingCallback(IGameInputDevice* d,GameInputKind k,float threshold,void* context,GameInputReadingCallback cb,GameInputCallbackToken* t) noexcept override{
-        if(t)*t=0;return guarded([&]{return runtime_.dispatch([&]{return runtime_.addReading(scope_,d,k,threshold,context,cb,nullptr,t);});});
+        if(t)*t=0;return guarded([&]{if(runtime_.gameMode&&runtime_.callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);return runtime_.dispatch([&]{return runtime_.addReading(scope_,d,k,threshold,context,cb,nullptr,t);});});
     }
     HRESULT STDMETHODCALLTYPE RegisterDeviceCallback(IGameInputDevice* d,GameInputKind k,GameInputDeviceStatus status,GameInputEnumerationKind enumeration,void* context,GameInputDeviceCallback cb,GameInputCallbackToken* t) noexcept override{
-        if(t)*t=0;return guarded([&]{return runtime_.dispatch([&]{return runtime_.addDevice(scope_,d,k,status,enumeration,context,cb,nullptr,t);});});
+        if(t)*t=0;return guarded([&]{if(runtime_.gameMode&&runtime_.callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);return runtime_.dispatch([&]{return runtime_.addDevice(scope_,d,k,status,enumeration,context,cb,nullptr,t);});});
     }
     HRESULT STDMETHODCALLTYPE RegisterGuideButtonCallback(IGameInputDevice*,void*,GameInputGuideButtonCallback,GameInputCallbackToken* t) noexcept override{return tokenUnsupported(t);}
     HRESULT STDMETHODCALLTYPE RegisterKeyboardLayoutCallback(IGameInputDevice*,void*,GameInputKeyboardLayoutCallback,GameInputCallbackToken* t) noexcept override{return tokenUnsupported(t);}
     void STDMETHODCALLTYPE StopCallback(GameInputCallbackToken t) noexcept override{
-        guarded([&]{return runtime_.dispatch([&]{runtime_.callbacks.stop(scope_,t);return S_OK;},true);});
+        if(runtime_.gameMode)runtime_.callbacks.stop(scope_,t);
+        else guarded([&]{return runtime_.dispatch([&]{runtime_.callbacks.stop(scope_,t);return S_OK;},true);});
     }
-    bool STDMETHODCALLTYPE UnregisterCallback(GameInputCallbackToken t,uint64_t) noexcept override{
+    bool STDMETHODCALLTYPE UnregisterCallback(GameInputCallbackToken t,uint64_t timeout) noexcept override{
+        if(runtime_.gameMode)return runtime_.callbacks.remove(scope_,t,timeout);
         return guarded([&]{return runtime_.dispatch([&]{return runtime_.callbacks.remove(scope_,t)?S_OK:S_FALSE;},true);})==S_OK;
     }
-    HRESULT STDMETHODCALLTYPE CreateDispatcher(IGameInputDispatcher** x) noexcept override{return unsupported(x);}
+    HRESULT STDMETHODCALLTYPE CreateDispatcher(IGameInputDispatcher** x) noexcept override{trace("CreateDispatcher E_NOTIMPL");return unsupported(x);}
     HRESULT STDMETHODCALLTYPE CreateAggregateDevice(GameInputKind,IGameInputDevice** x) noexcept override{return unsupported(x);}
     HRESULT STDMETHODCALLTYPE FindDeviceFromId(const APP_LOCAL_DEVICE_ID* id,IGameInputDevice** x) noexcept override{
         if(!x)return E_POINTER;*x=nullptr;if(!id)return E_POINTER;
-        return guarded([&]{return runtime_.dispatch([&]{return runtime_.findDevice(id,x);});});
+        return guarded([&]{return runtime_.readDispatch([&]{return runtime_.findDevice(id,x);});});
     }
     HRESULT STDMETHODCALLTYPE FindDeviceFromObject(IUnknown*,IGameInputDevice** x) noexcept override{return unsupported(x);}
     HRESULT STDMETHODCALLTYPE FindDeviceFromPlatformHandle(HANDLE,IGameInputDevice** x) noexcept override{return unsupported(x);}
@@ -567,7 +623,14 @@ bool enabled(const wchar_t* name) noexcept {
 extern "C" __declspec(dllexport) HRESULT WINAPI GameInputCreate(IGameInput** output) noexcept {
     if(!output)return E_POINTER;*output=nullptr;
     return guarded([&]()->HRESULT{
-        if(!enabled(L"GAMEINPUT2SDL3_EXPERIMENTAL"))return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+        wchar_t explicitOpt[2]{};
+        const auto optLength=GetEnvironmentVariableW(L"GAMEINPUT2SDL3_EXPERIMENTAL",explicitOpt,2);
+        // Existing probes explicitly set 0/1; this always overrides sidecar.
+        const bool envSpecified=optLength!=0;
+        const auto cfg=envSpecified?GameConfig{}:loadGameConfig(&moduleAnchor);
+        const bool game=!envSpecified&&cfg.game;
+        if(!game&&!enabled(L"GAMEINPUT2SDL3_EXPERIMENTAL"))return HRESULT_FROM_WIN32(ERROR_NOT_SUPPORTED);
+
         {
             std::lock_guard<std::mutex> lock(factoryLock);
             if(starting||stopping)return HRESULT_FROM_WIN32(ERROR_BUSY);
@@ -583,23 +646,28 @@ extern "C" __declspec(dllexport) HRESULT WINAPI GameInputCreate(IGameInput** out
         struct StartingGuard {
             ~StartingGuard(){std::lock_guard<std::mutex> lock(factoryLock);starting=false;}
         } startingGuard;
+        if(game&&cfg.logging&&!gameTrace.load()){
+            auto log=std::make_unique<GameTrace>(cfg.directory);
+            if(log->valid())gameTrace.store(log.release());
+        }
+        if(game)trace("GameInputCreate POC 0.7.0 game-test autonomous=1 shared=%u",static_cast<unsigned>(cfg.share));
         const auto existing=SDL_WasInit(0);
-        if(existing&&(!enabled(L"GAMEINPUT2SDL3_SHARE_SDL")||!(existing&SDL_INIT_GAMEPAD)||!SDL_IsMainThread()))
-            return HRESULT_FROM_WIN32(ERROR_BUSY);
+        if(game)trace("SDL existing flags=%08x version=%d",static_cast<unsigned>(existing),SDL_GetVersion());
+        if(existing&&(!(game?cfg.share:enabled(L"GAMEINPUT2SDL3_SHARE_SDL"))||!(existing&SDL_INIT_GAMEPAD)||!SDL_IsMainThread())){trace("SDL existing ownership refused");return HRESULT_FROM_WIN32(ERROR_BUSY);}
         HMODULE module=nullptr;
         if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_PIN|GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS,
             reinterpret_cast<LPCWSTR>(&moduleAnchor),&module))return HRESULT_FROM_WIN32(GetLastError());
         if(!existing)SDL_SetMainReady();
-        if(!SDL_InitSubSystem(SDL_INIT_GAMEPAD))return E_FAIL;
+        if(!SDL_InitSubSystem(SDL_INIT_GAMEPAD)){trace("SDL_InitSubSystem failed: %s",SDL_GetError());return E_FAIL;}
         Runtime* candidate=nullptr;
         Worker* chosen=nullptr;
         try{
-            if(enabled(L"GAMEINPUT2SDL3_AUTONOMOUS")){
+            if(game||enabled(L"GAMEINPUT2SDL3_AUTONOMOUS")){
                 auto w=std::make_unique<Worker>();
                 auto slot=std::make_shared<Runtime*>(nullptr);
                 Worker* raw=w.get();
-                if(!w->start(std::chrono::milliseconds(8),[raw,slot]{
-                    *slot=new Runtime(raw);return true;
+                if(!w->start(std::chrono::milliseconds(8),[raw,slot,game]{
+                    *slot=new Runtime(raw,game);return true;
                 },[slot]{(*slot)->refresh();},[slot]{workerClose=(*slot)->shutdown();})){
                     SDL_QuitSubSystem(SDL_INIT_GAMEPAD);return E_FAIL;
                 }
@@ -610,7 +678,7 @@ extern "C" __declspec(dllexport) HRESULT WINAPI GameInputCreate(IGameInput** out
             std::lock_guard<std::mutex> lock(factoryLock);
             runtime=candidate;ownerWorker=chosen;initThread=std::this_thread::get_id();
         }
-        *output=new Input(*candidate);return S_OK;
+        *output=new Input(*candidate);if(game)trace("GameInputCreate success worker=1");return S_OK;
     });
 }
 extern "C" __declspec(dllexport) HRESULT WINAPI GameInputSDL3Shutdown() noexcept {
