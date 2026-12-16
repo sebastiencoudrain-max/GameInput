@@ -39,7 +39,7 @@ void Wait(Context& c,unsigned expected,GameInputDeviceStatus state)
     assert(c.states.size()==expected && c.states.back()==state);
     assert(c.threads.back()!=GetCurrentThreadId()); // autonomous, not an API call
 }
-GameInputCallbackToken Subscribe(GameInput& input,Context& c)
+GameInputCallbackToken Subscribe(GameInputEngine& input,Context& c)
 {
     GameInputCallbackToken token=0;
     assert(SUCCEEDED(input.RegisterDeviceCallback(nullptr,GameInputKindGamepad,
@@ -61,7 +61,7 @@ int main()
     for(auto& r:result)r.store(ERROR_DEVICE_NOT_CONNECTED);
     Context context;
     {
-        GameInput input(true,Poll,Output,GetTickCount64,true,20);
+        GameInputEngine input(true,Poll,Output,GetTickCount64,true,20);
         CheckIdle(); // no subscription, no monitor thread or polling
         auto token=Subscribe(input,context);
         result[0]=ERROR_SUCCESS;
@@ -90,7 +90,7 @@ int main()
 
     // Default mode remains call-driven, including multi without HOTPLUG.
     {
-        GameInput input(true,Poll,Output);
+        GameInputEngine input(true,Poll,Output);
         Context off;
         auto token=Subscribe(input,off);
         result[2]=ERROR_SUCCESS;

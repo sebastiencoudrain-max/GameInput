@@ -31,7 +31,7 @@ namespace
         auto& inv = *static_cast<Inventory*>(context);
         if (!inv.first) inv.first = device;
     }
-    IGameInputDevice* First(GameInput& input)
+    IGameInputDevice* First(GameInputEngine& input)
     {
         Inventory inv;
         GameInputCallbackToken token = 0;
@@ -51,7 +51,7 @@ namespace
         assert(measured.success.size() == Samples && measured.unsuccessful.empty());
         latency::Print(label, measured);
     }
-    bool Read(GameInput& input, IGameInputDevice* device, bool verifyChanged)
+    bool Read(GameInputEngine& input, IGameInputDevice* device, bool verifyChanged)
     {
         IGameInputReading* reading = nullptr;
         if (FAILED(input.GetCurrentReading(GameInputKindGamepad, device, &reading)) || !reading)
@@ -82,10 +82,10 @@ int main()
         observedPacket = state.dwPacketNumber;
         return result == ERROR_SUCCESS;
     });
-    GameInput legacy(false, BenchPoll, NoOutput);
+    GameInputEngine legacy(false, BenchPoll, NoOutput);
     auto* legacyDevice = First(legacy);
     Bench("Legacy filtered, unchanged packet", [&] { return Read(legacy, legacyDevice, false); });
-    GameInput multi(true, BenchPoll, NoOutput);
+    GameInputEngine multi(true, BenchPoll, NoOutput);
     auto* first = First(multi);
     Bench("Multi filtered, unchanged packet", [&] { return Read(multi, first, false); });
     Bench("Multi unfiltered, four connected, unchanged", [&] { return Read(multi, nullptr, false); });

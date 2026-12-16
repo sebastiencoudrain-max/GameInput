@@ -23,7 +23,7 @@ int main()
     SetEnvironmentVariableW(L"GAMEINPUT2XINPUT_LOG", L"0");
     assert(liveSnapshots == 0);
     {
-        GameInput input(true, Poll, Output);
+        GameInputEngine input(true, Poll, Output);
         IGameInputReading* held = nullptr;
         assert(SUCCEEDED(input.GetCurrentReading(GameInputKindGamepad, nullptr, &held)));
         GameInputGamepadState original{};
@@ -55,7 +55,7 @@ int main()
     // Repeated instance destruction must reclaim all internal snapshots.
     for (unsigned i = 0; i < 100; ++i)
     {
-        { GameInput input(true, Poll, Output);
+        { GameInputEngine input(true, Poll, Output);
           IGameInputReading* sample = nullptr;
           assert(SUCCEEDED(input.GetCurrentReading(GameInputKindGamepad, nullptr, &sample)));
           sample->Release(); }

@@ -74,7 +74,7 @@ int main()
         physical[i].Gamepad.sThumbLX = static_cast<SHORT>((i + 1) * 4000);
     }
     // Existing single-device mode remains available even without hardware.
-    GameInput legacy(false, MockPoll, MockOutput);
+    GameInputEngine legacy(false, MockPoll, MockOutput);
     const auto single = Enumerate(legacy);
     assert(single.count == 1);
     IGameInputReading* legacyReading = nullptr;
@@ -82,7 +82,7 @@ int main()
     GameInputGamepadState state{};
     assert(legacyReading->GetGamepadState(&state) && state.buttons == GameInputGamepadA);
 
-    GameInput multi(true, MockPoll, MockOutput, MockTick);
+    GameInputEngine multi(true, MockPoll, MockOutput, MockTick);
     const auto devices = Enumerate(multi);
     assert(devices.count == 4);
     assert(Enumerate(multi, nullptr, GameInputNoEnumeration).count == 0);
@@ -238,7 +238,7 @@ int main()
     legacyReading->Release();
     // Deterministic polling budget: no real sleeps or timing assumptions.
     online[0] = true;
-    GameInput optimized(true, MockPoll, MockOutput, MockTick);
+    GameInputEngine optimized(true, MockPoll, MockOutput, MockTick);
     const auto only = Enumerate(optimized);
     assert(only.count == 1);
     IGameInputReading* quiet = nullptr;

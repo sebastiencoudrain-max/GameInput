@@ -114,7 +114,7 @@ void CALLBACK Record(GameInputCallbackToken,void* context,IGameInputDevice* d,
 }
 void CALLBACK Noop(GameInputCallbackToken,void*,IGameInputDevice*,uint64_t,
     GameInputDeviceStatus,GameInputDeviceStatus){}
-GameInputCallbackToken Subscribe(GameInput& input, bool enumerate, Subscription* c)
+GameInputCallbackToken Subscribe(GameInputEngine& input, bool enumerate, Subscription* c)
 {
     GameInputCallbackToken token=0;
     assert(SUCCEEDED(input.RegisterDeviceCallback(nullptr,GameInputKindGamepad,
@@ -122,7 +122,7 @@ GameInputCallbackToken Subscribe(GameInput& input, bool enumerate, Subscription*
         c,enumerate?Record:Noop,&token)) && token);
     return token;
 }
-bool Read(GameInput& input,IGameInputDevice* device)
+bool Read(GameInputEngine& input,IGameInputDevice* device)
 {
     IGameInputReading* r=nullptr;
     const auto hr=input.GetCurrentReading(GameInputKindGamepad,device,&r);
@@ -140,7 +140,7 @@ void Idle(const char* label, unsigned seconds)
     std::this_thread::sleep_until(before.start+std::chrono::seconds(seconds));
     Report(label,before);
 }
-void Paced(const char* label,GameInput& input,IGameInputDevice* device,unsigned seconds)
+void Paced(const char* label,GameInputEngine& input,IGameInputDevice* device,unsigned seconds)
 {
     // Keep the mock driver identical for every mode. Change the packet on
     // each foreground read. No catch-up bursts or spin loops.
@@ -167,7 +167,7 @@ void Run(const char* label,bool multi,bool autonomous,bool actual,unsigned secon
     // Explicit owner: its monitor is joined before the next scenario.
     // The production opt-in DLL uses a pinned process-lifetime singleton.
     Subscription c;
-    GameInput input(multi,CountedPoll,NoOutput,GetTickCount64,autonomous,100);
+    GameInputEngine input(multi,CountedPoll,NoOutput,GetTickCount64,autonomous,100);
     const auto token=Subscribe(input,!actual,actual?nullptr:&c);
     std::printf("\n=== %s | %s backend ===\n",label,actual?"real XInput (read-only)":"mock: 1 connected / 3 empty");
     Sleep(200); // settle initial enumeration and monitor startup

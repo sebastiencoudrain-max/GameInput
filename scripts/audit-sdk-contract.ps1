@@ -10,8 +10,10 @@ $report = (New-Item -ItemType Directory -Force -Path $ReportDirectory).FullName
 if (-not $env:RUNNER_TEMP) { throw 'RUNNER_TEMP is required' }
 $sdk = Join-Path $env:RUNNER_TEMP "gameinput-sdk-$version-$Architecture"
 New-Item -ItemType Directory -Force -Path $sdk | Out-Null
-& nuget.exe install Microsoft.GameInput -Version $version -Source https://api.nuget.org/v3/index.json -OutputDirectory $sdk -NonInteractive -DirectDownload
-if ($LASTEXITCODE -ne 0) { throw 'SDK acquisition failed' }
+$include = & (Join-Path $PSScriptRoot 'prepare-gameinput-sdk.ps1') -Destination $sdk
+if ($env:GAMEINPUT_SDK_INCLUDE -and (Resolve-Path $env:GAMEINPUT_SDK_INCLUDE).Path -ne (Resolve-Path $include).Path) {
+    throw 'Build SDK and audit SDK include roots differ'
+}
 
 $package = Join-Path $sdk "Microsoft.GameInput.$version"
 function Find-VersionHeader([string]$api) {

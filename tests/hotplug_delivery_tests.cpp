@@ -16,7 +16,7 @@ DWORD WINAPI Poll(DWORD slot,XINPUT_STATE* s){
 DWORD WINAPI Output(DWORD,XINPUT_VIBRATION*){return ERROR_SUCCESS;}
 struct Event { IGameInputDevice* device; GameInputDeviceStatus current,previous; uint64_t stamp; };
 struct Context {
-    GameInput* input=nullptr;
+    GameInputEngine* input=nullptr;
     std::vector<Event> events;
     bool reenter=false, stop=false;
     unsigned depth=0;
@@ -31,13 +31,13 @@ void CALLBACK Record(GameInputCallbackToken token,void* raw,IGameInputDevice* de
     if(c.stop) c.input->StopCallback(token);
     --c.depth;
 }
-GameInputCallbackToken Subscribe(GameInput& input,Context& c,GameInputEnumerationKind kind,
+GameInputCallbackToken Subscribe(GameInputEngine& input,Context& c,GameInputEnumerationKind kind,
                                  IGameInputDevice* filter=nullptr){
     c.input=&input; GameInputCallbackToken t=0;
     assert(SUCCEEDED(input.RegisterDeviceCallback(filter,GameInputKindGamepad,GameInputDeviceConnected,
         kind,&c,Record,&t)) && t); return t;
 }
-void Scan(GameInput& input){
+void Scan(GameInputEngine& input){
     tick+=100; IGameInputReading* r=nullptr;
     input.GetCurrentReading(GameInputKindGamepad,nullptr,&r);
     if(r)r->Release();
@@ -55,7 +55,7 @@ void CALLBACK BlockFirst(GameInputCallbackToken,void* raw,IGameInputDevice*,uint
 }
 int main(){
     SetEnvironmentVariableW(L"GAMEINPUT2XINPUT_LOG",L"0");
-    GameInput input(true,Poll,Output,Tick);
+    GameInputEngine input(true,Poll,Output,Tick);
     Context all{};all.reenter=true;
     auto token=Subscribe(input,all,GameInputNoEnumeration);
     assert(all.events.empty());

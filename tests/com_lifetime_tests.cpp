@@ -7,8 +7,7 @@
 
 namespace
 {
-    // SDK v1 IIDs confirmed by the dev.1 independent SDK probes; these must
-    // continue to fail until an actual v1 implementation exists (dev.3).
+    // SDK v1 IIDs confirmed by the independent SDK probes. Both views share identity.
     const IID v1Input = {0x40ffb7e4,0x6150,0x407a,{0xb4,0x39,0x13,0x2b,0xad,0xc0,0x8d,0x2d}};
     const IID v1Device = {0xb169652a,0x4a32,0x40d7,{0x9f,0xa9,0x90,0x59,0x97,0x95,0x25,0x16}};
     const IID v1Reading = {0x86318e60,0x0b3c,0x40d6,{0xbe,0xfa,0xc6,0x2f,0x2d,0x95,0x27,0x24}};
@@ -53,8 +52,16 @@ namespace
 
         void* rejected = object;
         assert(object->QueryInterface(other, &rejected) == E_NOINTERFACE && rejected == nullptr);
-        rejected = object;
-        assert(object->QueryInterface(version1, &rejected) == E_NOINTERFACE && rejected == nullptr);
+        void* modern = nullptr;
+        assert(object->QueryInterface(version1, &modern) == S_OK && modern && modern != object);
+        auto* modernUnknown = static_cast<IUnknown*>(modern);
+        void* canonical = nullptr;
+        assert(modernUnknown->QueryInterface(__uuidof(IUnknown), &canonical) == S_OK && canonical == unknown);
+        void* legacy = nullptr;
+        assert(modernUnknown->QueryInterface(__uuidof(T), &legacy) == S_OK && legacy == object);
+        assert(static_cast<T*>(legacy)->Release() == before + 6);
+        assert(static_cast<IUnknown*>(canonical)->Release() == before + 5);
+        assert(modernUnknown->Release() == before + 4);
 
         assert(static_cast<T*>(twice)->Release() == before + 3);
         assert(static_cast<IUnknown*>(roundtrip)->Release() == before + 2);
@@ -117,7 +124,7 @@ namespace
 
     void Legacy()
     {
-        GameInput engine(false, Poll, Output);
+        GameInputEngine engine(false, Poll, Output);
         IGameInput* input = &engine;
         assert(input->AddRef() == 2);
         Identity(input, __uuidof(IGameInputDevice), v1Input);
@@ -160,7 +167,7 @@ namespace
     {
         assert(liveSnapshots == 0);
         {
-            GameInput engine(true, Poll, Output);
+            GameInputEngine engine(true, Poll, Output);
             IGameInput* input = &engine;
             assert(input->AddRef() == 2);
             Identity(input, __uuidof(IGameInputDevice), v1Input);

@@ -39,7 +39,7 @@ namespace {
         assert(inv.count < 4);
         inv.devices[inv.count++] = d;
     }
-    Inventory Enumerate(GameInput& input) {
+    Inventory Enumerate(GameInputEngine& input) {
         Inventory inv;
         GameInputCallbackToken token=0;
         assert(SUCCEEDED(input.RegisterDeviceCallback(nullptr,GameInputKindGamepad,
@@ -48,7 +48,7 @@ namespace {
         input.UnregisterCallback(token, 1000000);
         return inv;
     }
-    void Read(GameInput& input, IGameInputDevice* d, unsigned slot) {
+    void Read(GameInputEngine& input, IGameInputDevice* d, unsigned slot) {
         IGameInputReading* r=nullptr;
         assert(SUCCEEDED(input.GetCurrentReading(GameInputKindGamepad,d,&r)) && r);
         GameInputGamepadState s{};
@@ -60,7 +60,7 @@ namespace {
 int main() {
     SetEnvironmentVariableW(L"GAMEINPUT2XINPUT_LOG",L"0");
     {
-        GameInput input(true,Poll,Output);
+        GameInputEngine input(true,Poll,Output);
         const auto inv=Enumerate(input);
         assert(inv.count==4);
         std::atomic<bool> go{false};
@@ -97,7 +97,7 @@ int main() {
     assert(liveSnapshots==0);
     // Preserve the single-device mode and its serialized routing.
     {
-        GameInput input(false,Poll,Output);
+        GameInputEngine input(false,Poll,Output);
         auto inv=Enumerate(input);
         assert(inv.count==1);
         Read(input,inv.devices[0],0);

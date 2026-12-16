@@ -1,5 +1,5 @@
 #pragma once
-#include "gameinput.h"
+#include "gameinput_v1.h"
 #include <array>
 #include <atomic>
 #include <mutex>
@@ -9,7 +9,7 @@
 
 namespace hotplug
 {
-    // Bounded registry for the project's legacy device-callback ABI.
+    // Bounded registry for the project's versioned device-callback ABIs.
     // The owner must outlive all API calls; no worker thread is created here.
     class DeviceCallbacks
     {
@@ -29,7 +29,7 @@ namespace hotplug
             GameInputCallbackToken token = 0;
             IGameInputDevice* filter = nullptr;
             void* context = nullptr;
-            GameInputDeviceCallback callback = nullptr;
+            versioned::DeviceCallback callback = nullptr;
             bool stopped = false;
             DWORD executingThread = 0;
             bool initializing = false;
@@ -75,7 +75,7 @@ namespace hotplug
 
     public:
         HRESULT Register(IGameInputDevice* filter, void* context,
-                         GameInputDeviceCallback callback, GameInputCallbackToken& token,
+                         versioned::DeviceCallback callback, GameInputCallbackToken& token,
                          bool initializing = false) noexcept
         {
             token = 0;
@@ -184,7 +184,7 @@ namespace hotplug
                     std::uint64_t timestamp, GameInputDeviceStatus current,
                     GameInputDeviceStatus previous) noexcept
         {
-            GameInputDeviceCallback callback = nullptr;
+            versioned::DeviceCallback callback = nullptr;
             void* context = nullptr;
             {
                 std::lock_guard<std::mutex> lock(mutex_);

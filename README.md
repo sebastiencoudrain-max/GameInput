@@ -1,12 +1,24 @@
 # GameInput2XInput 1.5.0-dev — development / développement
 
-The 1.5.0 development branch starts from the stable 1.3.0 engine and targets GameInput API/ABI compatibility. SDK inventories and CI are not certification of v1 runtime support. Use Latest stable for ordinary gameplay.
+The 1.5.0 development branch starts from the stable 1.3.0 engine and targets GameInput API/ABI compatibility. Initial v1 adapters use the official archived SDK and share v0 object identity; full v1 conformance and physical compatibility remain unverified. Use Latest stable for ordinary gameplay.
 
 Version 1.3.0 accepted by the maintainer on 14 December 2026 after RENNSPORT physical tests: Xbox One controllers, two arcade controllers and Oniverse Walli XHD-9017 detected and usable; reconnection and controller replacement worked. One active controller in-game; simultaneous multiplayer remains untested. The runtime engine is unchanged from the tested RC1. Legacy mode remains default; opt-in multi mode exposes up to four XInput slots, and optional autonomous hotplug pins the module until exit. Local INI, rotating logs and graphical diagnostics are included. See [compatibility register](docs/COMPATIBILITY.md), [validation](VALIDATION.md) and [release notes](RELEASE_NOTES.md).
 
 [English user guide](docs/USER_GUIDE.md) · [Guide utilisateur français](docs/GUIDE_UTILISATEUR.md) · [Compatibility and reporting / Compatibilité et rapports](docs/COMPATIBILITY.md)
 
 GameInput2XInput is a partial Windows GameInput compatibility library backed by XInput. It is not the official Microsoft runtime or a complete GameInput implementation. The DLL is loaded by a Windows game, including games running under Wine/Proton.
+
+## Build prerequisites (1.5 development)
+
+Visual Studio 2022 C++ desktop workload, Windows SDK and NuGet CLI. Run in Developer PowerShell:
+
+```powershell
+$env:GAMEINPUT_SDK_INCLUDE = & ./scripts/prepare-gameinput-sdk.ps1 -Destination "$env:TEMP/gameinput-sdk-4.1.324"
+msbuild gameinput2xinput.vcxproj /m /p:Configuration=Release /p:Platform=x64
+msbuild gameinput2xinput.vcxproj /m /p:Configuration=Release /p:Platform=Win32
+```
+
+The pinned Microsoft.GameInput 4.1.324 package supplies only the archived v1 header at build time; its runtime, libraries and redistributable are not linked or packaged. See [v0/v1 support and limitations](docs/GAMEINPUT_V1.md).
 
 ## Controller diagnostic / Diagnostic des manettes
 

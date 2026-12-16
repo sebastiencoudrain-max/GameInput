@@ -16,7 +16,7 @@ DWORD WINAPI Output(DWORD, XINPUT_VIBRATION*) { assert(false); return ERROR_GEN_
 
 struct Context
 {
-    GameInput* input = nullptr;
+    GameInputEngine* input = nullptr;
     unsigned calls = 0;
     GameInputCallbackToken token = 0;
     IGameInputDevice* device = nullptr;
@@ -38,7 +38,7 @@ void CALLBACK OnDevice(GameInputCallbackToken token, void* raw,
     if (c.unregisterSelf) c.selfResult = c.input->UnregisterCallback(token, UINT64_MAX);
 }
 
-HRESULT Register(GameInput& input, Context& c, GameInputCallbackToken& token,
+HRESULT Register(GameInputEngine& input, Context& c, GameInputCallbackToken& token,
     GameInputEnumerationKind kind = GameInputBlockingEnumeration, IGameInputDevice* filter = nullptr)
 {
     c.input = &input;
@@ -70,7 +70,7 @@ void CALLBACK Throws(GameInputCallbackToken, void*, IGameInputDevice*,
 int main()
 {
     SetEnvironmentVariableW(L"GAMEINPUT2XINPUT_LOG", L"0");
-    GameInput input(true, Poll, Output);
+    GameInputEngine input(true, Poll, Output);
     Context c{};
     GameInputCallbackToken token = 0;
     assert(SUCCEEDED(Register(input,c,token)) && token && c.calls==4);
@@ -162,7 +162,7 @@ int main()
     });
     for(auto& w:workers) w.join();
 
-    GameInput legacy(false,Poll,Output);
+    GameInputEngine legacy(false,Poll,Output);
     Context legacyContext{};
     legacyContext.input=&legacy;
     // Legacy callbacks intentionally keep their historical status pair,

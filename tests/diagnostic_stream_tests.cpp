@@ -1,4 +1,4 @@
-// Exercise the real diagnostic cursor with the actual simulated GameInput implementation.
+// Exercise the real diagnostic cursor with the actual simulated GameInputEngine implementation.
 #define wmain diagnostic_wmain
 #include "../tools/gameinput_test.cpp"
 #undef wmain
@@ -26,7 +26,7 @@ namespace
 int main()
 {
     SetEnvironmentVariableW(L"GAMEINPUT2XINPUT_LOG", L"0");
-    GameInput input(true, DiagnosticPoll, DiagnosticOutput);
+    GameInputEngine input(true, DiagnosticPoll, DiagnosticOutput);
     Inventory inventory;
     GameInputCallbackToken token = 0;
     assert(SUCCEEDED(input.RegisterDeviceCallback(nullptr, GameInputKindGamepad,
@@ -72,7 +72,7 @@ int main()
     for (auto& connected : online) connected = false;
     StreamCursor empty;
     assert(empty.Advance(&input) == GAMEINPUT_E_READING_NOT_FOUND);
-    GameInput legacy(false, DiagnosticPoll, DiagnosticOutput);
+    GameInputEngine legacy(false, DiagnosticPoll, DiagnosticOutput);
     assert(empty.Advance(&legacy) == E_NOTIMPL);
     std::puts("Diagnostic cursor, device attribution, CSV sample, expiration and legacy tests passed");
 }

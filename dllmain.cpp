@@ -1,7 +1,7 @@
 // dllmain.cpp : Defines the entry point for the DLL application.
 
 #include "pch.h"
-#include "gameinput.h"
+#include "gameinput_v1.h"
 #include "aixlog.hpp"
 #include "xinput.h"
 #include <algorithm>
@@ -91,7 +91,7 @@ static uint64_t TimestampMicroseconds() noexcept
     return input_math::CounterToMicroseconds(static_cast<uint64_t>(counter.QuadPart), frequency);
 }
 
-// All devices in one GameInput instance share the logical slot bank.
+// All devices in one GameInputEngine instance share the logical slot bank.
 // Function injection is internal, used by deterministic tests, not exported.
 struct XInputBackend
 {
@@ -176,6 +176,7 @@ private:
 	std::atomic<ULONG> _references{1};
 	DWORD _lastRumbleResult = ERROR_SUCCESS;
 	int _lastRumbleSlot = -1;
+	versioned::Device _v1{*this, _deviceState->fixedSlot};
 
 public:
 	explicit GameInputDevice(GameInputDeviceState* deviceState) : _deviceState(deviceState)
@@ -186,7 +187,7 @@ public:
 	HRESULT STDMETHODCALLTYPE QueryInterface(const IID& riid, void** ppvObj) noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		return com_lifetime::QuerySingleInterface<IGameInputDevice>(this, riid, ppvObj);
+		return versioned::Query<IGameInputDevice, gi1::IGameInputDevice>(this, &_v1, riid, ppvObj);
 	}
 
 	// Internal snapshot ownership must not log during DLL teardown.
@@ -455,6 +456,7 @@ private:
 	uint64_t _lastSlotSequence = 0;
 	GameInputDeviceState* _deviceState;
 	GameInputDevice* _device;
+	versioned::Reading _v1{*this};
 	ULONGLONG _nextProbeTime = 0;
 	bool _reportedNoController = false;
 
@@ -495,7 +497,7 @@ public:
 	HRESULT STDMETHODCALLTYPE QueryInterface(const IID& riid, void** ppvObj) noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		return com_lifetime::QuerySingleInterface<IGameInputReading>(this, riid, ppvObj);
+		return versioned::Query<IGameInputReading, gi1::IGameInputReading>(this, &_v1, riid, ppvObj);
 	}
 
 	ULONG STDMETHODCALLTYPE AddRef() noexcept override
@@ -817,7 +819,7 @@ struct DeviceBinding
 	~DeviceBinding() { if (latest) latest->DropSnapshot(); }
 };
 
-class GameInput : public IGameInput {
+class GameInputEngine : public IGameInput {
 private:
 	// The module-owned singleton (or explicit test owner) retains one anchor.
 	std::atomic<ULONG> _references{1};
@@ -829,6 +831,7 @@ private:
 	DeviceBinding _slot2{ _backend, 2 };
 	DeviceBinding _slot3{ _backend, 3 };
 	std::array<DeviceBinding*, XUSER_MAX_COUNT> _fixed{{ &_slot0, &_slot1, &_slot2, &_slot3 }};
+	versioned::Input _v1{*this, _multi ? nullptr : &_legacy.device};
 	std::atomic<GameInputCallbackToken> _nextCallbackToken{1}; // legacy only
 	// Bounded observed-sample journal, not the native asynchronous 500 ms stream.
 	static constexpr unsigned HistoryCapacity = 64;
@@ -988,7 +991,7 @@ private:
 	}
 
 public:
-	explicit GameInput(bool multi = false, XInputBackend::PollFn poll = XInputGetState,
+	explicit GameInputEngine(bool multi = false, XInputBackend::PollFn poll = XInputGetState,
 		XInputBackend::OutputFn output = XInputSetState, TickFn tick = GetTickCount64,
 		bool autonomous = false, unsigned monitorIntervalMs = 100)
 		: _backend(poll, output), _multi(multi), _tick(tick),
@@ -1001,7 +1004,7 @@ public:
 				_backend.devices[i] = &_fixed[i]->device;
 	}
 
-	~GameInput()
+	~GameInputEngine()
 	{
 		// Explicit/test owners join before destroying devices and the backend.
 		// The production autonomous singleton is pinned and never destructed.
@@ -1013,7 +1016,7 @@ public:
 	HRESULT STDMETHODCALLTYPE QueryInterface(const IID& riid, void** ppvObj) noexcept override
 	{
 		LOG_FUNCTION_CALL;
-		return com_lifetime::QuerySingleInterface<IGameInput>(this, riid, ppvObj);
+		return versioned::Query<IGameInput, gi1::IGameInput>(this, &_v1, riid, ppvObj);
 	}
 
 	ULONG STDMETHODCALLTYPE AddRef() noexcept override
@@ -1112,11 +1115,16 @@ public:
 
 	HRESULT STDMETHODCALLTYPE RegisterDeviceCallback(IGameInputDevice* device, GameInputKind inputKind, GameInputDeviceStatus statusFilter, GameInputEnumerationKind enumerationKind, void* context, GameInputDeviceCallback callbackFunc, GameInputCallbackToken* callbackToken) noexcept override
 	{
+		return RegisterDeviceCallbackImpl(device, inputKind, statusFilter, enumerationKind, context, callbackFunc, callbackToken);
+	}
+
+	HRESULT RegisterDeviceCallbackImpl(IGameInputDevice* device, GameInputKind inputKind, GameInputDeviceStatus statusFilter, GameInputEnumerationKind enumerationKind, void* context, versioned::DeviceCallback callbackFunc, GameInputCallbackToken* callbackToken) noexcept
+	{
 		LOG_FUNCTION_CALL;
 
 		if (callbackToken != nullptr)
 			*callbackToken = 0;
-		if (callbackFunc == nullptr)
+		if (!callbackFunc)
 			return E_POINTER;
 
 		if ((inputKind & GameInputKindGamepad) != 0 && (statusFilter & GameInputDeviceConnected) != 0)
@@ -1292,6 +1300,25 @@ public:
 	}
 };
 
+HRESULT versioned::Input::RegisterDeviceCallback(gi1::IGameInputDevice* device, gi1::GameInputKind kind,
+    gi1::GameInputDeviceStatus status, gi1::GameInputEnumerationKind enumeration, void* context,
+    gi1::GameInputDeviceCallback callback, gi1::GameInputCallbackToken* token) noexcept
+{
+    if (token) *token = 0;
+    if (!callback) return E_POINTER;
+    if (enumeration != gi1::GameInputNoEnumeration && enumeration != gi1::GameInputAsyncEnumeration &&
+        enumeration != gi1::GameInputBlockingEnumeration) return E_INVALIDARG;
+    if (!(kind & gi1::GameInputKindGamepad) || !(status & gi1::GameInputDeviceConnected)) return E_NOTIMPL;
+    Ref<::IGameInputDevice> filter;
+    if (FAILED(DeviceArg(device, filter))) return GAMEINPUT_E_DEVICE_NOT_FOUND;
+    if (legacyDevice_ && filter.ptr && filter.ptr != legacyDevice_) return GAMEINPUT_E_DEVICE_NOT_FOUND;
+    // Legacy enumeration is deliberately one-shot, not an asynchronous subscription.
+    if (legacyDevice_ && enumeration == gi1::GameInputNoEnumeration) return E_NOTIMPL;
+    return static_cast<GameInputEngine&>(owner_).RegisterDeviceCallbackImpl(filter.ptr, GameInputKindGamepad,
+        GameInputDeviceConnected, static_cast<GameInputEnumerationKind>(enumeration), context,
+        DeviceCallback(callback), token);
+}
+
 // Export the undecorated GameInputCreate name on 32-bit Windows as well.
 #if defined(_MSC_VER) && defined(_M_IX86)
 #pragma comment(linker, "/EXPORT:GameInputCreate=_GameInputCreate@4")
@@ -1314,10 +1341,10 @@ extern "C" __declspec(dllexport) HRESULT __stdcall GameInputCreate(_COM_Outptr_ 
 	// An ordinary FreeLibrary must never unmap a running worker. Allocate a
 	// process-lifetime instance so CRT DLL teardown cannot join it under the
 	// loader lock. The default call-driven singleton remains unloadable.
-	static GameInput* autonomous = []() noexcept -> GameInput* {
+	static GameInputEngine* autonomous = []() noexcept -> GameInputEngine* {
 		if (!multi || !configuration::Effective().hotplug) return nullptr;
-		GameInput* instance = nullptr;
-		try { instance = new GameInput(true, XInputGetState, XInputSetState, GetTickCount64, true, configuration::Effective().interval); }
+		GameInputEngine* instance = nullptr;
+		try { instance = new GameInputEngine(true, XInputGetState, XInputSetState, GetTickCount64, true, configuration::Effective().interval); }
 		catch (...) { return nullptr; }
 		static int moduleAnchor;
 		HMODULE module = nullptr;
@@ -1333,10 +1360,10 @@ extern "C" __declspec(dllexport) HRESULT __stdcall GameInputCreate(_COM_Outptr_ 
 	}();
 	try
 	{
-		GameInput* instance = autonomous;
+		GameInputEngine* instance = autonomous;
 		if (!instance)
 		{
-			static GameInput gameInputSingleton{ multi };
+			static GameInputEngine gameInputSingleton{ multi };
 			instance = &gameInputSingleton;
 		}
 		// Each successful factory call transfers one client-owned reference.

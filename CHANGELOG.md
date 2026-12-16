@@ -2,11 +2,13 @@
 
 ## 1.5.0-dev
 
-- Implement v0 IUnknown identity and client-reference ownership for GameInput, devices and legacy/immutable readings. Preserve a module-owned singleton and binding anchors; snapshots retain their device reference and are destroyed when their independent references expire. Factory and legacy reading acquisition now return owned references. Unknown and v1 IIDs are rejected until versioned adapters exist. Add deterministic and actual-DLL COM regression gates on x86/x64.
+- Add distinct official-SDK v1 views for IGameInput, IGameInputDevice and IGameInputReading with shared v0 identity and lifetime, typed device callbacks, v1 gamepad reads and metadata, device lookup and rumble. Explicitly reject unsupported methods rather than aliasing v0 slots. Compile independent v1 binary client and deterministic adapter tests on both architectures. Full v1 behavior remains in development.
+
+- Implement v0 IUnknown identity and client-reference ownership for GameInput, devices and legacy/immutable readings. Preserve a module-owned singleton and binding anchors; snapshots retain their device reference and are destroyed when their independent references expire. Factory and legacy reading acquisition now return owned references. Unknown IIDs remain rejected; v1 IIDs are supported by the subsequent versioned adapters. Add deterministic and actual-DLL COM regression gates on x86/x64.
 
 - Start the GameInput API/ABI development cycle from the accepted 1.3.0 engine on a dedicated branch.
 - Preserve the legacy ABI header and previous regression tests; compile independent SDK v0/v1 contract probes for x86 and x64 and record header fingerprints, interface IDs, method order, sizes and selected signatures.
-- Development packages are explicitly pre-release; the current engine does not yet implement v1 runtime interfaces.
+- Development packages are explicitly pre-release; initial v1 adapters are partial; this is not full API conformance.
 
 ## 1.3.0 (stable; maintainer accepted 2026-12-14)
 
