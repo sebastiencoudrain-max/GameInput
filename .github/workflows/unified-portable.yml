@@ -1,4 +1,4 @@
-name: Gameinput unified rc.2 - portable contract and correlation policy
+name: Gameinput unified rc.3 - portable contract and correlation policy
 on:
   push:
     branches: [Gameinput]
@@ -38,3 +38,9 @@ jobs:
           set -euo pipefail
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -pthread unified/tests/correlation_tests.cpp -o correlation-tests
           ./correlation-tests
+
+      - name: Verify callback lifecycle, deadlines and scope cancellation (NDEBUG, UBSan)
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -DNDEBUG -Wall -Wextra -Werror -pedantic -fsanitize=undefined -pthread unified/tests/callback_registry_tests.cpp -o callback-tests
+          ./callback-tests

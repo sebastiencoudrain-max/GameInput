@@ -22,7 +22,7 @@
 #pragma pop_macro("GAMEINPUT_E_DEVICE_DISCONNECTED")
 #include "../backends/sdl3/sdl3_poc/sdl_port.hpp"
 #include "../backends/sdl3/sdl3_poc/history.hpp"
-#include "../backends/sdl3/sdl3_poc/callback_registry.hpp"
+#include "callback_registry.hpp"
 #include "../backends/sdl3/sdl3_poc/owner_loop.hpp"
 #include "trace.hpp"
 #include "backend_loader.hpp"
@@ -244,7 +244,7 @@ struct Event {
     uint64_t timestamp{};
     GameInputDeviceStatus current{},previous{};
 };
-using Callbacks=CallbackRegistry<Event>;
+using Callbacks=unified::CallbackRegistry<Event>;
 using Worker=OwnerLoop<128>;
 struct Runtime {
     const std::thread::id owner=std::this_thread::get_id();
@@ -643,7 +643,7 @@ public:
     HRESULT STDMETHODCALLTYPE RegisterSystemButtonCallback(gi1::IGameInputDevice*,gi1::GameInputSystemButtons,void*,gi1::GameInputSystemButtonCallback,gi1::GameInputCallbackToken* t) noexcept override{return tokenUnsupported(t);}
     HRESULT STDMETHODCALLTYPE RegisterKeyboardLayoutCallback(gi1::IGameInputDevice*,void*,gi1::GameInputKeyboardLayoutCallback,gi1::GameInputCallbackToken* t) noexcept override{return tokenUnsupported(t);}
     void STDMETHODCALLTYPE StopCallback(gi1::GameInputCallbackToken t) noexcept override{owner_.StopCallback(t);}
-    bool STDMETHODCALLTYPE UnregisterCallback(gi1::GameInputCallbackToken t) noexcept override{return owner_.UnregisterCallback(t,1000000);}
+    bool STDMETHODCALLTYPE UnregisterCallback(gi1::GameInputCallbackToken t) noexcept override{return runtime_.callbacks.removeWait(scope_,t);}
     HRESULT STDMETHODCALLTYPE CreateDispatcher(gi1::IGameInputDispatcher** x) noexcept override{return unsupported(x);}
     HRESULT STDMETHODCALLTYPE FindDeviceFromId(const APP_LOCAL_DEVICE_ID* id,gi1::IGameInputDevice** x) noexcept override{
         if(!x)return E_POINTER;*x=nullptr;Ref<::IGameInputDevice> result;
@@ -657,10 +657,10 @@ class Input final : public Counted<::IGameInput,Input> {
 public:
     explicit Input(Runtime& r):runtime_(r),v1_(*this,r,scope_){}
     ~Input(){
-        // Autonomous final Release waits behind any active callback. The
-        // caller must still manage the lifetime of registered contexts.
-        if(runtime_.gameMode)runtime_.callbacks.removeScope(scope_);
-        else guarded([&]{return runtime_.dispatch([&]{runtime_.callbacks.removeScope(scope_);return S_OK;},true);});
+        // Scope cancellation prevents new invocations but cannot revoke a
+        // callback already executing. The caller must unregister successfully
+        // before freeing its own callback context.
+        runtime_.callbacks.removeScope(scope_);
     }
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void** out) noexcept override{return query<::IGameInput,gi1::IGameInput>(this,&v1_,id,out);}
     uint64_t STDMETHODCALLTYPE GetCurrentTimestamp() noexcept override{return micros();}
@@ -692,8 +692,7 @@ public:
         else guarded([&]{return runtime_.dispatch([&]{runtime_.callbacks.stop(scope_,t);return S_OK;},true);});
     }
     bool STDMETHODCALLTYPE UnregisterCallback(GameInputCallbackToken t,uint64_t timeout) noexcept override{
-        if(runtime_.gameMode)return runtime_.callbacks.remove(scope_,t,timeout);
-        return guarded([&]{return runtime_.dispatch([&]{return runtime_.callbacks.remove(scope_,t)?S_OK:S_FALSE;},true);})==S_OK;
+        return runtime_.callbacks.remove(scope_,t,timeout);
     }
     HRESULT STDMETHODCALLTYPE CreateDispatcher(IGameInputDispatcher** x) noexcept override{trace("CreateDispatcher E_NOTIMPL");return unsupported(x);}
     HRESULT STDMETHODCALLTYPE CreateAggregateDevice(GameInputKind,IGameInputDevice** x) noexcept override{return unsupported(x);}
@@ -789,7 +788,7 @@ extern "C" __declspec(dllexport) HRESULT WINAPI GameInputCreate(IGameInput** out
             if(log->valid())gameTrace.store(log.release());
         }
         if(cfg.mode==unified::Mode::invalid){trace("invalid Backend/Hybrid configuration");return E_INVALIDARG;}
-        trace("GameInput unified 0.1.0-rc.2 requested=%s priority=%s,%s fallback=%u",
+        trace("GameInput unified 0.1.0-rc.3 requested=%s priority=%s,%s fallback=%u",
             unified::modeName(cfg.mode),unified::modeName(cfg.priority.first),unified::modeName(cfg.priority.second),
             static_cast<unsigned>(cfg.fallback));
         HMODULE module=nullptr;

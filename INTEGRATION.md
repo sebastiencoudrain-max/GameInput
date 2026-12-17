@@ -62,3 +62,7 @@ The planned beta.5–beta.8 work is consolidated in this candidate, without sepa
 ## 0.1.0-rc.2 — reviewed hardening
 
 Audit findings retained: idle XInput probe throttling, conservative per-lease current-reading fault isolation, consistent optional INI booleans and bounded configurable rumble pulse. Physical acceptance pending; RC1 and independent 1.5.0 stable remain reference builds. No changes to the pinned SDL3 subtree or adaptive/manual barriers. CI artifacts only, no stable promotion. See [RC2 checklist](unified/TEST_RC2_FR.md).
+
+## 0.1.0-rc.3 — callback lifecycle
+
+Unified-specific registry separates Stop from Unregister, respects the full v0 timeout without chrono overflow, waits for completion in v1, rejects reentrant unregistration without mutation, and retires canceled scopes after an admitted callback completes. Caller still owns callback context lifetime. Portable gated tests and independent archived v0/v1 facade probes exercise the contract; no physical acceptance or stable promotion implied. Existing routing, vibration and source pins unchanged. See [RC3 checklist](unified/TEST_RC3_FR.md).

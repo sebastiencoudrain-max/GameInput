@@ -1,4 +1,4 @@
-name: Gameinput unified rc.2 - fault isolation and adaptive runtime
+name: Gameinput unified rc.3 - fault isolation and adaptive runtime
 on:
   push:
     branches: [Gameinput]
@@ -101,6 +101,11 @@ jobs:
           if errorlevel 1 exit /b 1
           cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%GAMEINPUT_SDK_INCLUDE%" unified\tests\partial_facade_probe.cpp /Fe:partial_facade_probe.exe
           if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT unified\tests\callback_registry_tests.cpp /Fe:callback_registry_tests.exe
+          if errorlevel 1 exit /b 1
+          callback_registry_tests.exe > package\CALLBACK_TESTS.txt
+          if errorlevel 1 exit /b 1
+          type package\CALLBACK_TESTS.txt
           dumpbin /exports package\gameinput.dll > package\EXPORTS.txt
           if errorlevel 1 exit /b 1
           dumpbin /dependents package\gameinput.dll > package\DEPENDENCIES.txt
@@ -256,11 +261,11 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $info = (Get-Item package/gameinput.dll).VersionInfo
-          if ($info.FileVersion -ne '0.1.0-rc.2' -or !$info.IsPreRelease) { throw 'Wrong RC metadata' }
-          Copy-Item unified/gameinput.ini,unified/README.md,unified/TEST_RC2_FR.md,unified/VERSION,LICENSE,THIRD_PARTY_NOTICES.md package
+          if ($info.FileVersion -ne '0.1.0-rc.3' -or !$info.IsPreRelease) { throw 'Wrong RC metadata' }
+          Copy-Item unified/gameinput.ini,unified/README.md,unified/TEST_RC3_FR.md,unified/VERSION,LICENSE,THIRD_PARTY_NOTICES.md package
           Copy-Item -LiteralPath $env:SDL_DLL -Destination package/SDL3.dll
           Copy-Item -LiteralPath $env:SDL_LICENSE -Destination package/SDL3-LICENSE.txt
-          @("Source: $env:GITHUB_SHA","Version: 0.1.0-rc.2","Architecture: ${{ matrix.arch }}","Provided INI: Hybrid, XInput primary, correlation observation only; missing INI defaults to XInput") | Set-Content -Encoding ascii package/BUILD_INFO.txt
+          @("Source: $env:GITHUB_SHA","Version: 0.1.0-rc.3","Architecture: ${{ matrix.arch }}","Provided INI: Hybrid, XInput primary, correlation observation only; missing INI defaults to XInput") | Set-Content -Encoding ascii package/BUILD_INFO.txt
           Push-Location package
           try {
             Get-ChildItem -File | Sort-Object Name | ForEach-Object {
@@ -269,6 +274,6 @@ jobs:
           } finally { Pop-Location }
       - uses: actions/upload-artifact@v4
         with:
-          name: gameinput-unified-0.1.0-rc.2-${{ matrix.arch }}
+          name: gameinput-unified-0.1.0-rc.3-${{ matrix.arch }}
           path: package/
           if-no-files-found: error

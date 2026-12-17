@@ -1,10 +1,10 @@
-# GameInput unified — 0.1.0-rc.2
+# GameInput unified — 0.1.0-rc.3
 
 **Release candidate for physical testing, not a production release.** Common GameInput v0/v1 COM facade, XInput and pinned SDL3 3.4.22. The independently maintained stable GameInput2XInput 1.5.0 and specialized SDL3 0.7 remain unchanged. The beta.4 conservative hybrid is the previously tested baseline; RC1 adds observation and opt-in experimental adaptive ownership. Simulation/CI acceptance is not physical certification.
 
 ## Installation
 
-Use the archive matching the actual game EXE architecture (x64/x86). Back up the preceding game-local DLL and INI. Copy gameinput.dll, SDL3.dll and gameinput.ini beside the game EXE, preserve the Wine/Proton gameinput=n,b override when needed. Never install to System32. See [French physical acceptance checklist](TEST_RC2_FR.md).
+Use the archive matching the actual game EXE architecture (x64/x86). Back up the preceding game-local DLL and INI. Copy gameinput.dll, SDL3.dll and gameinput.ini beside the game EXE, preserve the Wine/Proton gameinput=n,b override when needed. Never install to System32. See [French physical acceptance checklist](TEST_RC3_FR.md).
 
 ## Configuration
 
@@ -70,3 +70,7 @@ gameinput-unified-PID.log records inventories, routes, partition, adaptive plann
 ## Limitations and CI
 
 One common facade, owner poll 8 ms; pulses bounded to configured 1–1000 ms (default 250), XInput four-to-two output mix and SDL distinct four channels where supported. No guaranteed output stop after process kill; native slot reassignment invisible to backend remains a limitation. No full Microsoft GameInput conformance, DirectInput, other games or physical validation implied. No dependency on private service mechanisms. CI uses portable deterministic simulated clocks and independent archived SDK probes; Windows hybrid tests use actual SDL virtual gamepads and isolated synthetic XInput DLL fixture (never shipped). No release tag or stable promotion is automated by this branch.
+
+## RC3 callback lifecycle
+
+The unified facade now uses its own registry without changing the pinned SDL3 source. v0 UnregisterCallback respects the supplied microsecond timeout, including zero; timeout returns false and retains an inactive token for retry. v1 UnregisterCallback waits for the admitted invocation to complete. Unregistration inside a callback returns false without changing registration; StopCallback is the nonblocking operation for callback code. Stopping does not release the registered token. Successful unregistration outside callbacks is the context lifetime barrier; final COM Release cancels the scope, but does not wait for already executing user code, and cannot manage game-owned context memory. Callbacks still run on the existing serialized owner worker. No separate callback thread or routing changes. CI exercises gated concurrent delivery through both archived SDKs and the portable registry. Physical acceptance pending.

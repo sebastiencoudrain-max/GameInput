@@ -6,6 +6,7 @@
 #include <cstring>
 #include <cwchar>
 #include <string>
+#include "callback_facade_test.hpp"
 using Factory=HRESULT(WINAPI*)(IGameInput**);
 using Command=HRESULT(WINAPI*)();
 using ReadBackend=HRESULT(WINAPI*)(UINT32*);
@@ -19,6 +20,9 @@ struct Enumeration {unsigned count=0;};
 void CALLBACK onDevice(GameInputCallbackToken,void* context,IGameInputDevice* device,
     uint64_t,GameInputDeviceStatus now,GameInputDeviceStatus){
     if(device&&(now&GameInputDeviceConnected))++static_cast<Enumeration*>(context)->count;
+}
+void CALLBACK gatedV0(GameInputCallbackToken token,void* context,IGameInputDevice*,uint64_t,GameInputDeviceStatus,GameInputDeviceStatus){
+    static_cast<CallbackGate*>(context)->arrive(token);
 }
 int wmain(int argc,wchar_t** argv){
     CHECK(argc==3);
@@ -67,6 +71,15 @@ int wmain(int argc,wchar_t** argv){
     again->Release();
     std::puts("Backend sticky after INI change PASS");
     if(synthetic){
+        CHECK(verifyCallbackBarrier([&](CallbackGate& gate,std::uint64_t& token){
+            GameInputCallbackToken t=0;
+            const auto result=input->RegisterDeviceCallback(nullptr,GameInputKindGamepad,GameInputDeviceConnected,
+                GameInputBlockingEnumeration,&gate,gatedV0,&t);
+            token=t;return result==S_OK;
+        },[&](std::uint64_t t){return !input->UnregisterCallback(t,0);},
+          [&](std::uint64_t t){return input->UnregisterCallback(t,5000000);}));
+        CHECK(pump()==S_OK);
+        std::puts("Unified SDK v0 callback timeout barrier PASS");
         Enumeration enumeration;
         GameInputCallbackToken token=0;
         CHECK(input->RegisterDeviceCallback(nullptr,GameInputKindGamepad,
