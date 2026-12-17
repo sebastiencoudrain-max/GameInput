@@ -1,4 +1,6 @@
-# GameInput2XInput 1.5.0 — stable / version stable
+# GameInput2XInput 1.6.0 RC1 — candidate
+
+This branch is a release candidate derived from accepted 1.5.0; production Latest remains 1.5.0. See [candidate notes](RELEASE_NOTES.md). No physical acceptance for 1.6 is implied.
 
 Version 1.5.0 is promoted from the RC1 accepted by the maintainer on 16 December 2026 for RENNSPORT under Batocera 44 / Proton. The tested game-local profile is `MultiPad=1`, `Hotplug.Enabled=0`: three USB/Bluetooth controllers responded individually, reconnections, vibrations and repeated start/exit passed. The default single-controller mode remains unchanged. This is a partial XInput-backed GameInput compatibility library; other games, true multiplayer, autonomous mode and full v1 conformance are not established by that physical test. See [release notes](RELEASE_NOTES.md) and [compatibility register](docs/COMPATIBILITY.md).
 

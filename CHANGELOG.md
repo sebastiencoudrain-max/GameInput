@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.0-rc1 — candidate
+
+- Autonomous reading subscriptions now respect the existing 100 ms confirmed-empty-slot cooldown; explicit reads and transient-error handling are unchanged.
+- Journal/callback regression checks always evaluate with NDEBUG, including calls with side effects; deterministic idle-scan/reconnect regression added.
+- No change to stable default mode, motor behavior, device capability claims, or API/ABI.
+
 ## 1.5.0 — stable
 
 - Promote the exact RC1 engine after scoped physical acceptance on RENNSPORT/Batocera 44: `MultiPad=1`, `Hotplug.Enabled=0`, USB/BT controllers, reconnect, vibration and repeated launch/exit. Only release metadata, docs and publication changed. Other modes/platforms remain unverified.

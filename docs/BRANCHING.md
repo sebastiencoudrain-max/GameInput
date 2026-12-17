@@ -2,7 +2,7 @@
 
 | Branch | Purpose |
 |---|---|
-| master | Stable, maintainer-approved production version. Currently 1.3.0, accepted by maintainer; publication gated by stable CI. |
+| master | Stable, maintainer-approved production version. Currently 1.5.0, accepted by maintainer; publication gated by stable CI. |
 | release/1.2.0 | Maintenance and controlled acceptance of 1.2.0. RC1 was published from b29b6db1c2a8aab1c0331970ebfdcaf41cc825ea after successful x86/x64 CI (run 49303988963). |
 | release/1.3.0 | Maintenance of 1.3.0; RC1 tag retained, physical acceptance recorded. |
 | dev | Historical development branch; preserved. |
@@ -28,3 +28,5 @@ Les essais physiques de la 1.2.0 restent à effectuer séparément, sans bloquer
 The default-branch [Release retention workflow](../.github/workflows/release-retention.yml) enforces this policy after successful publishing/build workflows and can be dispatched manually. It uses the trusted default-branch script, tests the retention rules first, and serializes cleanup runs. Publication and retention remain separate; no runtime changes.
 
 For 1.5.0, `release/1.5.0` freezes the candidate from `dev-1.5.0`. On this branch the push/dispatch workflow publishes the fixed named tag `v1.5.0-rc1` only after both architectures pass. A different commit cannot overwrite an existing candidate; increment the candidate version before preparing RC2. Physical acceptance remains a separate gate before stable promotion.
+
+For 1.6.0, `release/1.6.0` starts from the accepted 1.5.0 master. CI publishes `v1.6.0-rc1` as a pre-release after both architectures succeed, never Latest. No merge to master or stable promotion before physical acceptance.

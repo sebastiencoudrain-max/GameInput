@@ -1091,10 +1091,17 @@ private:
 		DeferredSnapshotDrops retired;
 		std::unique_lock<std::mutex> lock(_backend.ioMutex, std::try_to_lock);
 		if (!lock.owns_lock() || !_backend.callbacks.HasActive()) return;
-		for (auto* binding : _fixed) Capture(*binding, false, _tick(), retired);
+		// Only autonomous discovery backs off confirmed empty slots. The
+        // foreground device-specific path and transient failures still probe.
+        const auto now = _tick();
+        for (auto* binding : _fixed) Capture(*binding, true, now, retired);
 	}
 
 public:
+#ifdef GAMEINPUT_SNAPSHOT_TEST
+    // Exercise the real monitor scan synchronously with a deterministic clock.
+    void ScanIdleForTest() noexcept { ScanIdle(); }
+#endif
 	explicit GameInputEngine(bool multi = false, XInputBackend::PollFn poll = XInputGetState,
 		XInputBackend::OutputFn output = XInputSetState, TickFn tick = GetTickCount64,
 		bool autonomous = false, unsigned monitorIntervalMs = 100)

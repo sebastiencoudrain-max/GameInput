@@ -1,26 +1,24 @@
-# GameInput2XInput 1.5.0 — stable
+# GameInput2XInput 1.6.0 RC1 — candidate
 
-Promoted by the maintainer from the physically tested [1.5.0 RC1](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.5.0-rc1) (source `6d94bf96389f2abaf70e95a548af5b7c8b416ac1`). Only release metadata, documentation and publication workflow are changed for 1.5.0. No new runtime or backend changes.
+Based on accepted 1.5.0 (master a7852032fa2b35b32d1aa038616fca1fe0737024). Stable 1.5.0 remains untouched.
 
-## Accepted scope — 16 December 2026
+## Changes
 
-RENNSPORT, Batocera 44 / Proton, single-player gameplay. Maintainer reports three controllers responding individually (two Xbox 360 USB and one Xbox Wireless Bluetooth), both with and without the local Bluetooth-priority service, with `MultiPad=1` and `Hotplug.Enabled=0`. In-game Bluetooth and USB reconnection, physical vibration, and repeated game start/exit passed in this profile. The default legacy mono mode exposes only one virtual controller, as designed. For this game the recommended local INI is:
+- Autonomous reading callback scan now uses the existing confirmed-empty 100 ms probe interval and a single clock observation per pass. Connected slots, explicit reads, and unavailable/error retries retain their prior behavior.
+- Always-on journal/callback test checks under NDEBUG, including a deterministic 125-tick scenario, recovery from transient failure and a fresh disconnect.
+- Clarified monitor lock comment; no scheduling or lock order changes. No change to default legacy/multipad/hotplug settings, rumble, ABI or capability declarations.
 
-```ini
-[General]
-MultiPad=1
+## Verification
 
-[Hotplug]
-Enabled=0
-```
+CI must build and test both x64/x86, including independent SDK clients, journal and lifecycle stress, ABI/dependency gates and package hashes. Physical acceptance is pending. Local portable results do not replace Windows CI. No stable promotion.
 
-Other games may need different settings. The default remains unchanged. This test does not establish simultaneous multiplayer, all controller types, physical motor-channel independence or vibration stop on exit, autonomous hotplug, Windows physical acceptance, other Proton distributions, complete GameInput ABI/API conformance or formal 1.4 acceptance. SDL3 POC and the Gameinput convergence branch are separate experimental work.
+## Physical acceptance (FR)
 
-## Changes since 1.3.0
+- Comparer à 1.5.0 sur RENNSPORT / Batocera 44 avec `MultiPad=1`, `Hotplug.Enabled=0` : trois manettes, commandes, vibration, déconnexion/reconnexion, plusieurs cycles de lancement.
+- Refaire en mode autonome uniquement après le premier essai, avec `Hotplug.Enabled=1` et le même matériel. Comparer les temps de connexion et la stabilité.
+- Tester en mode historique par défaut, puis sans manette au démarrage. Aucun changement de comportement des profils existants attendu.
+- Noter architecture, version/commit, jeu, Proton, état du service Bluetooth Priority et résultats. En cas d'échec, restaurer 1.5.0 ; ne pas promouvoir. Les essais RENNSPORT ne certifient pas le multijoueur simultané.
 
-- v0 COM reference ownership, versioned v1 interface views sharing object identity.
-- Versioned immutable observed-reading journal, current/next/previous, typed callbacks and explicit errors for unsupported behavior.
-- Independent SDK clients and v0/v1 ABI, lifecycle, regression, dependency, packaging gates on x86 and x64.
-- Partial APIs; see [limitations](docs/GAMEINPUT_V1.md). Backup any local DLL/config, choose game EXE architecture, use only permitted game-local loading. Restore [1.3.0](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.3.0) if needed.
+## Deliberately deferred
 
-[Physical validation record](docs/COMPATIBILITY.md) · [French installation guide](docs/INSTALLATION_LINUX_FR.md) · [Changelog](CHANGELOG.md)
+Capability declarations may be relied on by clients; do not reduce them without a compatibility matrix. No arbitrary callback timeout increase, unverified scheduling changes, or broad refactoring in this candidate.

@@ -2,13 +2,13 @@ name: Build and test DLL
 
 on:
   push:
-    branches: [master]
+    branches: [release/1.6.0]
   pull_request:
-    branches: [master]
+    branches: [release/1.6.0]
   workflow_dispatch:
 
 env:
-  STABLE_VERSION: '1.5.0'
+  CANDIDATE_VERSION: '1.6.0-rc1'
 
 permissions:
   contents: read
@@ -337,7 +337,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\journal_callback_tests.cpp /Fe:journal_callback_tests.exe /link xinput.lib
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 /DNDEBUG tests\journal_callback_tests.cpp /Fe:journal_callback_tests.exe /link xinput.lib
           if errorlevel 1 exit /b 1
           journal_callback_tests.exe
           if errorlevel 1 exit /b 1
@@ -491,8 +491,8 @@ jobs:
         run: |
           $dll = Get-Item artifacts/gameinput2xinput.dll -ErrorAction Stop
           Write-Host "File version: $($dll.VersionInfo.FileVersion)"
-          if ($dll.VersionInfo.FileVersion -ne $env:STABLE_VERSION -or $dll.VersionInfo.ProductVersion -ne $env:STABLE_VERSION -or $dll.VersionInfo.IsPreRelease) { throw "Expected stable metadata" }
-          if ($dll.VersionInfo.FileMajorPart -ne 1 -or $dll.VersionInfo.FileMinorPart -ne 5 -or $dll.VersionInfo.FileBuildPart -ne 0 -or $dll.VersionInfo.FilePrivatePart -ne 0) { throw "Expected file version 1.5.0.0" }
+          if ($dll.VersionInfo.FileVersion -ne $env:CANDIDATE_VERSION -or $dll.VersionInfo.ProductVersion -ne $env:CANDIDATE_VERSION -or !$dll.VersionInfo.IsPreRelease) { throw "Expected prerelease metadata" }
+          if ($dll.VersionInfo.FileMajorPart -ne 1 -or $dll.VersionInfo.FileMinorPart -ne 6 -or $dll.VersionInfo.FileBuildPart -ne 0 -or $dll.VersionInfo.FilePrivatePart -ne 1) { throw "Expected file version 1.6.0.1" }
           New-Item -ItemType Directory -Path package -Force | Out-Null
           Copy-Item $dll.FullName package/gameinput.dll
           Copy-Item LICENSE,README.md,CHANGELOG.md,THIRD_PARTY_NOTICES.md,VALIDATION.md,RELEASE_NOTES.md,RELEASE_NOTES_RC1.md package/
@@ -514,20 +514,20 @@ jobs:
       - name: Upload DLL
         uses: actions/upload-artifact@v4
         with:
-          name: gameinput-${{ env.STABLE_VERSION }}-${{ matrix.arch }}
+          name: gameinput-${{ env.CANDIDATE_VERSION }}-${{ matrix.arch }}
           path: package/
           if-no-files-found: error
 
 
-  publish-stable:
-    name: Publish tested 1.5.0 stable Latest
+  publish-candidate:
+    name: Publish tested 1.6.0 RC1 (pre-release)
     needs: build
-    if: github.ref == 'refs/heads/master' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    if: github.ref == 'refs/heads/release/1.6.0' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
     runs-on: ubuntu-latest
     permissions:
       contents: write
     concurrency:
-      group: stable-1.5.0
+      group: candidate-1.6.0-rc1
       cancel-in-progress: false
     steps:
       - uses: actions/checkout@v4
@@ -535,11 +535,11 @@ jobs:
           persist-credentials: false
       - uses: actions/download-artifact@v4
         with:
-          name: gameinput-1.5.0-x64
+          name: gameinput-1.6.0-rc1-x64
           path: release-x64
       - uses: actions/download-artifact@v4
         with:
-          name: gameinput-1.5.0-x86
+          name: gameinput-1.6.0-rc1-x86
           path: release-x86
       - name: Verify, package and publish exact tested revision
         env:
@@ -547,15 +547,15 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tag="v$STABLE_VERSION"
-          [[ "$STABLE_VERSION" == 1.5.0 ]] || exit 1
+          tag="v$CANDIDATE_VERSION"
+          [[ "$CANDIDATE_VERSION" == 1.6.0-rc1 ]] || exit 1
           if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             existing=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish)
             if [[ "$existing" == "$GITHUB_SHA" ]]; then
               echo "Release $tag already exists for this commit; not overwriting it."
               exit 0
             fi
-            echo "Stable tag already exists for a different commit; manual review required."
+            echo "Candidate tag already exists for a different commit; manual review required."
             exit 1
           fi
           if git ls-remote --exit-code origin "refs/tags/$tag" >/dev/null 2>&1; then
@@ -582,13 +582,13 @@ jobs:
           assets+=("$tag-SHA256.txt")
           cp RELEASE_NOTES.md release-notes.txt
           printf '\n\nSource commit: %s\nCI run: %s/%s/actions/runs/%s\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" >> release-notes.txt
-          gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "GameInput2XInput 1.5.0" --notes-file release-notes.txt --latest
+          gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "GameInput2XInput 1.6.0 RC1" --notes-file release-notes.txt --prerelease --latest=false
       - name: Retain verified release packages if publication fails
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: verified-stable-release-packages
+          name: verified-candidate-release-packages
           path: |
-            v1.5.0-*.zip
-            v1.5.0-*-SHA256.txt
+            v1.6.0-rc1-*.zip
+            v1.6.0-rc1-SHA256.txt
           if-no-files-found: warn

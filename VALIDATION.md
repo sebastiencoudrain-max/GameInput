@@ -1,3 +1,11 @@
+# 1.6.0 RC1 — validation pending
+
+- [x] Candidate scope defined from stable 1.5.0.
+- [ ] Windows x64/x86 full CI and exact package verification.
+- [ ] Physical acceptance and approval.
+
+Historical evidence follows.
+
 # 1.3.0 — stable release validation
 
 - [x] Base RC1 published with x86/x64 CI, ABI and import gates (b29b6db, run 49303988963).

@@ -14,3 +14,7 @@ See [docs/BRANCHING.md](docs/BRANCHING.md) for branch policy.
 ## 1.5.0 stable decision
 
 The maintainer accepted RC1 in the scoped RENNSPORT/Batocera profile. Promote on master with unchanged engine, no 1.4 acceptance implied. Continue XInput and separate SDL3 research in parallel; `Gameinput` is experimental convergence. See [release notes](RELEASE_NOTES.md).
+
+## 1.6.0 RC1 — reliability and performance
+
+Candidate branch `release/1.6.0` from accepted master 1.5.0. Scope: confirmed-empty autonomous reading probe budget, always-on journal/callback checks, unchanged public behavior and physical regression checklist. Metadata strictness, callback semantics changes and broader API expansion deferred for evidence; do not merge until acceptance.

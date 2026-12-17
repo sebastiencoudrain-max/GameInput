@@ -1,12 +1,24 @@
-# GameInput2XInput 1.5.0 RC1
+# GameInput2XInput 1.6.0 RC1 — candidate
 
-Candidate for maintainer's physical acceptance on Batocera 44. Not a stable release.
+Based on accepted 1.5.0 (master a7852032fa2b35b32d1aa038616fca1fe0737024). Stable 1.5.0 remains untouched.
 
-- SDK-audited v0/v1 COM identity and versioned API entry points, independent Win32 and x64 SDK clients.
-- Immutable observed-gamepad readings in v1, current/next/previous history, bounded callback delivery; optional multi-controller mode, threshold-zero reading callbacks in v0 multi.
-- Legacy v0 single-controller mode preserved for RENNSPORT; opt-in multi and autonomous hotplug unchanged in intent.
-- Automated build, export, SDK, COM and simulated regression tests on x86 and x64 gate release publication.
+## Changes
 
-[Physical acceptance checklist in French](docs/RC1_TEST_CHECKLIST_FR.md) · [API limitations](docs/GAMEINPUT_V1.md) · [Changelog](CHANGELOG.md)
+- Autonomous reading callback scan now uses the existing confirmed-empty 100 ms probe interval and a single clock observation per pass. Connected slots, explicit reads, and unavailable/error retries retain their prior behavior.
+- Always-on journal/callback test checks under NDEBUG, including a deterministic 125-tick scenario, recovery from transient failure and a fresh disconnect.
+- Clarified monitor lock comment; no scheduling or lock order changes. No change to default legacy/multipad/hotplug settings, rumble, ABI or capability declarations.
 
-Physical acceptance, full GameInput v1 implementation, concurrent multiplayer, other Linux distributions, and formal 1.4 validation are still pending. Latest stable remains 1.3.0. Do not replace the known-good DLL without backing up it and its configuration.
+## Verification
+
+CI must build and test both x64/x86, including independent SDK clients, journal and lifecycle stress, ABI/dependency gates and package hashes. Physical acceptance is pending. Local portable results do not replace Windows CI. No stable promotion.
+
+## Physical acceptance (FR)
+
+- Comparer à 1.5.0 sur RENNSPORT / Batocera 44 avec `MultiPad=1`, `Hotplug.Enabled=0` : trois manettes, commandes, vibration, déconnexion/reconnexion, plusieurs cycles de lancement.
+- Refaire en mode autonome uniquement après le premier essai, avec `Hotplug.Enabled=1` et le même matériel. Comparer les temps de connexion et la stabilité.
+- Tester en mode historique par défaut, puis sans manette au démarrage. Aucun changement de comportement des profils existants attendu.
+- Noter architecture, version/commit, jeu, Proton, état du service Bluetooth Priority et résultats. En cas d'échec, restaurer 1.5.0 ; ne pas promouvoir. Les essais RENNSPORT ne certifient pas le multijoueur simultané.
+
+## Deliberately deferred
+
+Capability declarations may be relied on by clients; do not reduce them without a compatibility matrix. No arbitrary callback timeout increase, unverified scheduling changes, or broad refactoring in this candidate.

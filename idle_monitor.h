@@ -36,7 +36,7 @@ namespace hotplug
                     [&]{ return stopping_ || !active_(context_); }))
                     continue;
                 lock.unlock();
-                scan_(context_); // backend/callback code never under monitor mutex
+                scan_(context_); // scanning and callback delivery outside monitor mutex
                 lock.lock();
             }
         }
