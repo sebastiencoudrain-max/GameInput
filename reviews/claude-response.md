@@ -485,3 +485,79 @@ Au commit `d1c1e34`, les workflows suivants sont terminés avec succès sur `mai
 4. Ajouter le scénario Proton « jeu exigeant la v1 » aux recettes (V2).
 
 Limites : lecture de l'arborescence et d'extraits de `README`, `AGENTS.md`, manifeste et script de pins ; rien compilé ni exécuté sur Windows ; contenu des tickets externes tel que restitué par le service de lecture.
+
+---
+
+# W. Spécification d'une sonde GameInput v1 autonome (réponse au retour sur V, 17 décembre 2026)
+
+Statut : **spécification, aucune implémentation, aucun changement de DLL, de snapshot ni de release.** Je réponds à la question posée dans `reviews/claude.ai` (« Retour ChatGPT — section V »). Lu sur `main` au commit `3b26ee6`. Les signatures exactes des méthodes v1 sont à reprendre du **header SDK épinglé**, pas de ma mémoire ; je n'y ai pas accès depuis mon environnement (NuGet bloqué), seulement au miroir `backends/xinput/integration/gameinput_v1.h` et au probe CI.
+
+## W1. Deux choses à ne pas confondre
+
+| | `tests/unified/facade_probe_v1.cpp` (CI) | Sonde v1 autonome (à écrire) |
+|---|---|---|
+| Objet | Contrat de la façade sur **transport synthétique** (DLL fixture) | Comportement de la **DLL exacte** de release, sur **vraie manette**, Windows ou Wine/Proton |
+| Manette | Aucune ; lectures fabriquées (B, gâchette 1, stick −1) | Réelle, ou **absente** (cas géré explicitement) |
+| Chargement | Fixture compilée avec `GAMEINPUT_UNIFIED_TEST_TRANSPORT` | `LoadLibraryExW` d'un chemin explicite vers la DLL de release |
+| Verdict | Gate de CI | Mesures consignées en JSONL, comparables entre exécutions |
+| Ce qu'il prouve | QI v1, identité `IUnknown`, lecture/callback de la façade | Que la DLL livrée, chargée par un exécutable, répond comme attendu. **Pas** que le jeu fonctionne. |
+
+## W2. Spécification
+
+**Nom et emplacement** : `tools/guided_probe_v1/` (indépendant de `tools/guided_probe/`, qui reste v0 ; ne pas mélanger les deux en-têtes dans un même exécutable). Compilation x86 + x64 avec `/I"%GAMEINPUT_SDK_INCLUDE%"`, `#include <v1/GameInput.h>`, aucun lien vers une bibliothèque d'import GameInput. **Aucun en-tête ni binaire Microsoft n'est versionné** (CI, comme aujourd'hui).
+
+**Cœur réutilisé** : `tools/guided_probe/guided_probe_core.h` (SHA-256, JSONL, tally) ; même schéma d'enregistrements (`session`, `result`, `note`, `summary`) pour que `compare_guided_logs.py` fonctionne ; scénarios nommés `v1_*`.
+
+**Étapes, dans cet ordre, chacune avec son HRESULT en hexadécimal et sa durée** :
+
+| Id | Action | Verdict |
+|---|---|---|
+| `v1_load` | `LoadLibraryExW(chemin explicite)` ; consigner le code Win32 d'échec, bits du processus | fail si échec |
+| `v1_factory_name` | `GetProcAddress("GameInputCreate")` | fail si absent |
+| `v1_factory_ordinal` | `GetProcAddress(MAKEINTRESOURCEA(1))` ; consigner si l'adresse **est identique** à celle du nom | fail si absent ou différente (le rapporteur de Proton #10366 parle d'un import par ordinal 1) |
+| `v1_create` | Appeler la factory ; consigner HRESULT et pointeur non nul | fail sinon |
+| `v1_qi_v1` | `QueryInterface(__uuidof(gi1::IGameInput))` ; consigner HRESULT | fail si échec |
+| `v1_qi_iunknown_identity` | `IUnknown` obtenu depuis le pointeur de base et depuis l'interface v1 : même adresse ? | fail sinon |
+| `v1_qi_v0` | `QueryInterface` v0 : **information** seulement (la façade expose v0 et v1 ; noter le résultat sans le juger) | info |
+| `v1_timestamp` | `GetCurrentTimestamp()` deux fois ; non nul, non décroissant | fail sinon |
+| `v1_device_callback` | `RegisterDeviceCallback(nullptr, Gamepad, Connected, énumération bloquante)` ; consigner HRESULT, **nombre d'appels**, thread appelant, statut courant/précédent | fail si HRESULT échec ; **zéro appel = `skip` avec `reason:"no_device"`**, jamais fail |
+| `v1_device_info` | `GetDeviceInfo` du premier appareil connecté ; consigner `infoSize`, VID/PID, famille, entrées et moteurs de vibration annoncés | fail si pointeur nul avec appareil présent |
+| `v1_first_reading` | `GetCurrentReading(Gamepad, appareil, &r)` ; consigner HRESULT, type, horodatage | **sans manette** : consigner le HRESULT tel quel et classer `skip/no_device` ; **avec manette** : fail si échec |
+| `v1_gamepad_state` | `r->GetGamepadState(&state)` ; consigner `buttons`, gâchettes, sticks | fail si faux avec manette |
+| `v1_rumble_bounded` | **Opt-in** (`--rumble`), jamais par défaut : `SetRumbleState` basse fréquence à 0,3 pendant 0,5 s puis `SetRumbleState` à zéro puis `nullptr` ; jamais sans lecture valide préalable ; toujours dans un bloc de sécurité (Ctrl+C, exception) qui envoie l'arrêt | info + question à l'opérateur (« senti ? o/n/s ») |
+| `v1_callback_teardown` | `StopCallback` puis `UnregisterCallback(token)` (v1, sans délai) **hors de tout callback** ; consigner la durée et le booléen | info ; `FreeLibrary` seulement si le retour est vrai |
+
+**Règles transversales**
+- Aucune étape n'abandonne le programme : l'échec d'une étape consigne et passe à la suivante quand c'est possible (sans factory, les étapes suivantes sont `skip` avec `reason:"dependency"`).
+- Distinguer **échec d'interface** (load, factory, QI, identité) de **absence de matériel** (callback sans appel, lecture absente) : les deux ne doivent jamais produire le même verdict.
+- Les constantes d'erreur (`GAMEINPUT_E_*`) s'impriment en valeur numérique ; l'interprétation vient du header pinné à la lecture, pas du code de la sonde.
+- Journal sans nom d'utilisateur ni chemin complet ni identifiant d'appareil (même règle que la sonde v0) ; la sonde enregistre la **version du paquet SDK** utilisée à la compilation (variable d'environnement de la CI), pas le contenu du header.
+- Codes de retour : 0 aucun échec, 3 au moins un échec, 2 arguments, 1 chargement impossible.
+- `--selftest` et `--help` sans DLL pour la CI ; tests Linux du cœur partagé inchangés.
+
+**Sorties comparables** : un journal Windows natif et un journal sous le **même runner Proton** avec la **même DLL** (même SHA-256) doivent pouvoir passer par `compare_guided_logs.py`. Ajouter à ce script les champs `v1_*` à comparer (`factory_same_address`, `qi_v1_hr`, `callback_count`, etc.) plutôt que d'écrire un second comparateur.
+
+## W3. Couverture ABI exigée par ce titre : ce qu'on ne sait pas
+
+**Je ne peux pas dire quelles méthodes Shrek 2 Remastered appelle.** Le ticket ne donne que : import par ordinal 1, besoin de `IGameInput` v1, plantage au démarrage attribué à un `GameInputCreate` non vérifié (analyse du rapporteur, non confirmée). Les méthodes à mesurer sont donc celles que **le jeu** appelle, et la sonde ne peut pas les deviner. Deux moyens, à distinguer :
+
+1. **Statique, côté exécutable du jeu** (le sien, légalement détenu) : lire sa table d'imports pour confirmer `GameInputCreate` et son mode d'import (nom ou ordinal). Ce n'est ni du désassemblage ni de la rétro-ingénierie du code, mais vérifiez le contrat du jeu. Cela ne donne **pas** les méthodes de l'interface, qui sont appelées par vtable.
+2. **Dynamique, côté DLL** : la seule mesure fiable est un **compteur d'appels par méthode de la façade v1** (appelée / non appelée, avec le dernier HRESULT), exposé dans la trace existante. C'est un changement de DLL : à décider par vous, **pas** proposé ici comme modification. Il répondrait exactement à votre dernière question.
+
+**Méthodes v1 de la façade aujourd'hui à mesurer** (d'après le miroir `gameinput_v1.h`, à valider contre le header épinglé ; ce sont des **stubs ou valeurs fixes**, donc des risques si le jeu s'en sert) :
+- `IGameInput` : `GetNextReading`, `GetPreviousReading`, `RegisterReadingCallback`, `RegisterSystemButtonCallback`, `RegisterKeyboardLayoutCallback`, `CreateDispatcher`, `FindDeviceFromId`, `FindDeviceFromPlatformString`, `SetFocusPolicy` (sans effet).
+- `IGameInputReading` : `GetControllerAxis/Button/SwitchCount` (renvoient 0), `GetKeyCount`, `GetMouseState`, `GetUiNavigationState` (**plausible pour la navigation de menu** ; je n'ai pas vérifié ce que la façade renvoie), états de volant, de stick d'arcade, de manette de vol.
+- `IGameInputDevice` : `GetDeviceStatus`, `CreateForceFeedbackEffect`, `IsForceFeedbackMotorPoweredOn`, `SetForceFeedbackMotorGain`.
+
+Une sonde autonome peut **exercer** ces méthodes (appel, HRESULT, valeur) sur la DLL mais ne dit pas lesquelles le jeu utilise ; ne confondre ni « la méthode répond » ni « le jeu fonctionne ».
+
+## W4. Ce que la sonde ne couvre pas
+
+- Aucune garantie de compatibilité d'un titre, ni de Proton sur un autre runner : l'absence d'échec n'est pas un résultat de jeu.
+- Pas de latence, pas de multi-manette, pas de hotplug dans cette première sonde (hotplug déjà dans la sonde v0).
+- Le runtime Microsoft n'est pas chargeable comme une simple DLL par chemin dans tous les cas (voir ma réponse sur la licence du redistribuable) : la comparaison avec lui reste un travail séparé ; **aucune DLL Microsoft dans le dépôt**.
+- Les journaux réels restent dans le journal privé (règle de `AGENTS.md`), pas dans le dépôt public.
+
+## W5. Suite proposée
+
+Je peux écrire `tools/guided_probe_v1/` et son job de CI (build x86/x64, `--selftest`, gate Linux sur le cœur) sans toucher à la DLL ni aux snapshots, **si vous le demandez** ; la compilation contre le header v1 ne pourra être vérifiée que par la CI, comme pour la sonde v0. Le compteur d'appels par méthode (W3, moyen 2) est une décision distincte, côté DLL.
