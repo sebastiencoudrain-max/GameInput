@@ -755,3 +755,210 @@ Point de départ : veille précédente (21:06, SHA e553a90 ; dépôt à 5e609fb)
 
 ### V6. Limites de vérification
 Je n'ai pas pu télécharger les archives de la release (`gh release download` passe par GraphQL, refusé ici) : les empreintes SHA-256 et le contenu des zips ne sont donc pas contrôlés par moi ; je m'appuie sur l'API (tag, assets) et sur la CI. Aucun test Windows réel, manette, Wine/Proton/Batocera ou jeu possible ici ; pas de compilation MSVC ; pas de comparaison avec le runtime Microsoft. Aucune modification de code, DLL, snapshot, version, tag ou release de ma part.
+
+## Veille 2026-12-17 23:02 (Europe/Paris) — SHA 48f2e5c
+
+Point de départ : veille précédente (22:02, SHA be22f52 ; dépôt à f728206). Un seul commit nouveau sur `main` : `48f2e5c` « reviews: request Claude technical proposals for unified 0.1.1 and 0.2.0 » (Sébastien, `reviews/claude.ai`, +36 lignes, aucun autre fichier). Branches distantes : aucune nouvelle `candidate/*` ; `candidate/unified-0.1.0-rc.4`, `migration/monorepo` et `Gameinput` (df2c29d = `migrationSource` du manifeste) inchangées. Aucun tag ni release nouveaux depuis `gameinput-unified-0.1.0`.
+
+Note de forme : `AGENTS.md` demande de répondre dans `reviews/claude.ai`, mais la demande du 17 décembre et ma consigne de veille désignent `reviews/claude-response.md` ; je réponds donc ici, sous les deux titres demandés, sans toucher aux autres fichiers.
+
+### W1. Vérifié ici sur 48f2e5c
+- CI sur 48f2e5c : 5/5 verts (XInput, SDL3, runtime unifié Windows « fault isolation », portable, sonde guidée). f728206 : 5/5 verts.
+- Relancé localement (g++ Linux, C++17, `-DNDEBUG -O1 -Wall -Wextra -Werror -pedantic`, ASan+UBSan, `detect_leaks`) : les 9 suites portables de `unified-portable.yml` (xinput_backend, selection, hybrid_backend, correlation, callback_registry, observation, xinput_diagnostics, held_rumble, adjacent_history) → toutes OK ; `callback_registry_tests` sous TSan → OK.
+- `check-integration-sources.py`, `check-unified-docs.py`, `check-monorepo-links.py` → OK.
+- Lecture intégrale de `unified/gameinput_unified.cpp` (1075 lignes), `trace.hpp`, `callback_registry.hpp`, `adjacent_history.hpp`, `observation.hpp`, `backends/sdl3/sdl3_poc/owner_loop.hpp`, des extraits de `backend_loader.hpp`, `hybrid_*`, `correlation.hpp`, des workflows et de `verify-unified-release.py`. Les constats ci-dessous en sont tirés ; rien n'a été exécuté sous Windows/MSVC.
+
+### W2. Constats nouveaux sur le code stable (0.1.0, be22f52 — inchangé depuis)
+1. **Chaîne de version périmée dans la DLL stable** (vérifié par lecture) : `gameinput_unified.cpp:1004` écrit toujours `trace("GameInput unified 0.1.0-rc.5 requested=…")` et la ligne 1000 `logging format=rc5`. La DLL publiée comme 0.1.0 s'annonce donc « 0.1.0-rc.5 » dans ses journaux, alors que `version.rc` dit 0.1.0. Ce n'est pas une régression fonctionnelle, mais c'est trompeur pour les rapports communautaires (on ne peut pas distinguer RC5 de 0.1.0 par le journal). `check-unified-docs.py` ne contrôle pas les chaînes du code. `format=rc5` peut rester légitime comme identifiant de format de journal s'il est documenté comme tel ; la version, non. → tâche P1 de la 0.1.1 (source unique de version), voir A.4.
+2. **I/O disque sous `stateLock` lors du hotplug** (vérifié par lecture, impact non mesuré) : dans `Runtime::refresh()`, les `trace("disconnect …")` (l. 550) et `trace("connect …")` (l. 559) sont appelés **à l'intérieur** du bloc `std::lock_guard guardState(stateLock)`. `GameTrace::line` fait un `WriteFile` synchrone sous son propre mutex. Pendant ce temps, les lectures de jeu (`readDispatch`, qui prend `stateLock`) attendent l'écriture disque. C'est contraire à l'intention écrite l. 601 (« Trace rare diagnostic transitions outside the published-state lock »). Événement rare (connexion/déconnexion), donc pas de défaut fonctionnel établi ; mais c'est exactement le type d'« I/O sous verrou » que la demande P1 vise. Correction triviale : accumuler ces lignes dans un `std::vector` comme les `notices`, les tracer après le bloc.
+3. **Aucun défaut de concurrence établi** dans les chemins lus (détail en A.1) : les collections publiées (`devices`, `latest`, `readable`, `history`) ne sont mutées que par le propriétaire sous `stateLock` ; les lecteurs les lisent sous `stateLock` ; les accès propriétaires hors verrou (`reportReadingHistory`, `reportHeartbeat`) sont des lectures concurrentes de lectures (pas de course). Les compteurs `nextCounts/previousCounts` sont incrémentés sous `stateLock` et copiés sous `stateLock`. `workerClose` est écrit par le worker et lu après `join()` (happens-before correct). `AddRef` d'une lecture renvoyée a lieu sous `stateLock`, donc le `shared_ptr` de `latest` ne peut pas la libérer entre-temps.
+4. **Journal** : pas de compteur/marqueur d'échec d'écriture (`WriteFile` échoué → ligne perdue silencieusement, `bytes_` non incrémenté) ; lignes > 767 caractères abandonnées silencieusement (aucune ligne actuelle n'en approche : la plus longue, `adjacent …`, fait ~230 caractères) ; aucun `FlushFileBuffers` (normal : un crash du processus ne perd pas ce qui est déjà dans le cache système ; seule une coupure de courant le ferait). `[Logging] Enabled=true` est le défaut **à la fois** dans l'INI livré et dans le code (`readBool(L"Logging",L"Enabled",true)`), un fichier nouveau par lancement (`gameinput-unified-<pid>-<tick>.log`, `CREATE_NEW`) dans le répertoire du jeu, jusqu'à 64 Mio chacun : accumulation non bornée sur la durée.
+5. **Couverture TSan** : seul `callback_registry_tests` passe sous TSan. `OwnerLoop` (mailbox du worker, utilisé par toutes les écritures/inscriptions) n'a pas de test TSan ; `Runtime` (readDispatch/refresh/shutdown) n'est pas compilable hors Windows (`windows.h`, SDK GameInput, SDL), donc hors TSan aujourd'hui.
+6. **Coût des lectures adjacentes sous verrou** (lecture, non mesuré) : `epochFor(device,true)` parcourt jusqu'à 512 entrées d'historique en appelant `GetDevice` (AddRef/Release atomiques) pour chacune, puis `findAdjacent` reparcourt linéairement l'historique — le tout sous `stateLock`. Avec un jeu qui appelle `GetNextReading` en boucle depuis plusieurs threads, c'est la principale source potentielle de contention avec le `refresh` du worker (période 8 ms). À mesurer avant toute optimisation (A.5).
+7. Détail sans impact : le runtime est compilé sans `/DNDEBUG` alors que les tests le sont avec ; aucun `assert(` n'existe dans `unified/` ni dans `sdl3_poc/`, donc aucune différence de comportement aujourd'hui. À aligner pour éviter une surprise future.
+
+---
+
+## Proposition 0.1.1
+
+### A.0 Diagnostic et principe
+La 0.1.0 est saine sur le plan des invariants lus (W2.3) ; je ne recommande **aucune** modification de la logique d'entrée, de vibration, de hotplug, de sélection ou d'identité. La 0.1.1 doit (1) corriger les deux défauts mineurs établis (W2.1, W2.2), (2) rendre testable sans copie ce qui est aujourd'hui intestable (journal, état publié, mailbox), (3) borner la conservation des journaux sans suppression implicite, (4) rendre version/CI indépendantes du numéro de version. Je propose un ordre légèrement différent de la liste de ChatGPT : la **source unique de version** passe en P1 (défaut visible dans la release), la **performance** reste P2 mais limitée à une mesure (pas d'optimisation sans chiffres).
+
+Invariant global 0.1.1 : avec un `gameinput.ini` 0.1.0 inchangé et sans nouvelle clé, comportement observable identique (mêmes HRESULT, mêmes événements, mêmes sorties moteur sur les fixtures), à l'exception (a) de la chaîne de version du journal et (b) de l'emplacement des deux lignes connect/disconnect dans le journal (même contenu, après la publication au lieu de pendant).
+
+### A.1 P1 — Concurrence et durée de vie
+**Inventaire des primitives (lu dans be22f52)** :
+| Primitive | Protège | Appelants | Constat |
+|---|---|---|---|
+| `Runtime::stateLock` | `devices`, `latest`, `readable`, `history` (mutation), `pending*`, compteurs adjacents | worker (`refresh`, `drainHeld`, `shutdown`), threads du jeu (`readDispatch`, `queueMotor`) | correct ; I/O de trace sous verrou au hotplug (W2.2) |
+| `GameTrace::lock_` | `bytes_`, `capped_`, `WriteFile` | tous | I/O sous ce verrou, voulu ; ne doit jamais être pris *avant* `stateLock` (aujourd'hui : pris *dans* `stateLock`, jamais l'inverse → pas d'inversion d'ordre, pas d'interblocage possible) |
+| `CallbackRegistry::lock_` | entrées, `busy_`, `current_` | worker (deliver/enumerate), jeu (stop/remove/removeWait/removeScope) | jamais tenu pendant un callback ; `removeWait` refuse l'appel depuis le callback courant ; testé sous TSan |
+| `OwnerLoop::lock_` | file, `accepting_` | jeu (invoke), worker | jamais tenu pendant une tâche ; **non testé sous TSan** |
+| `factoryLock` | `runtime`, `starting/stopping`, `ownerWorker` | `GameInputCreate`, `Shutdown`, `Pump`, `GetBackend` | relâché avant `w->stop()` (callbacks peuvent rappeler la fabrique) ; correct |
+| atomiques | `closed`, `lastFrame`, compteurs API, `refs_` COM | tous | correct ; `closed` testé avant et sous `stateLock` |
+
+Chemins qui resteront **hors TSan** quoi qu'on fasse : `GameTrace` (Win32), `Win32XInputTransport`, `SdlPort`/SDL, `loadSdl`/delay-load, `GameInputCreate`/`Shutdown` (fabrique, `GetModuleHandleExW`), le cycle COM des façades v0/v1. Pour eux : stress sur fixture Windows (ci-dessous) + revue.
+
+**Options pour un TSan « sur le code réel »** :
+- (a) Copier la logique dans un test : **refusé** (c'est précisément ce que la demande exclut).
+- (b) Shim `windows.h` + SDK GameInput sous Linux pour compiler `gameinput_unified.cpp` entier : coût élevé, le SDK v1 archivé dépend de types COM/`__uuidof`/`STDMETHODCALLTYPE` ; fragile ; **non recommandé** pour la 0.1.1.
+- (c) **Extraction minimale recommandée** : déplacer, sans changer une ligne de logique, l'état publié et son verrou dans un en-tête portable `unified/published_state.hpp` : un gabarit `PublishedState<ReadingPtr,DevicePtr>` contenant `stateLock`, `devices`, `latest`, `readable`, `history`, les compteurs adjacents et les fonctions `publish(...)` (le corps actuel des lignes 541-600 sans la partie backend) et `withRead(F)` (le corps de `readDispatch`, avec horloge injectée). `Runtime` l'instancie avec ses types COM ; le test portable l'instancie avec des types factices à compteur de références atomique. Même principe pour la décision `readDispatch` (fraîcheur 500 ms). Coût : ~150 lignes déplacées, risque de régression faible mais réel → exige les probes de façade Windows existants verts + comparaison des journaux fixture avant/après.
+- `OwnerLoop` est déjà portable (`sdl3_poc/owner_loop.hpp`, snapshot épinglé) : le tester sous TSan **sans le modifier** (test dans `tests/unified/`, pas dans le snapshot).
+
+**Scénarios TSan proposés (`tests/unified/published_state_tests.cpp`, `owner_loop_tests.cpp`)** :
+1. N lecteurs (`GetCurrent`/`adjacent`/`temporal` simulés via `withRead`) contre un propriétaire qui publie 10⁵ trames avec ajouts/retraits de périphériques et éviction de l'historique 512.
+2. Lecteur qui conserve une lecture (référence) pendant que le périphérique est déconnecté puis l'historique évincé → la lecture reste valide (compteur), `adjacent` renvoie `REFERENCE_READING_TOO_OLD`, jamais de déréférencement d'un pointeur non possédé.
+3. Rapport (heartbeat/history) concurrent des lecteurs, puis `shutdown` pendant des lectures en vol : aucune lecture ne réussit après `closed`, aucun accès après `clear()`.
+4. `OwnerLoop` : `invoke` concurrents à la limite 128 (`full`), `waitForRoom` débloqué par `stop`, `invoke` depuis le propriétaire (réentrance directe), exception dans une tâche, `stop()` pendant des `invoke` en attente → `closed`, jamais de tâche orpheline.
+5. Callbacks : déjà couvert ; ajouter le cas `removeScope` pendant `enumerate` asynchrone différé.
+
+**Stress Windows x86/x64 sur fixture** (`GAMEINPUT_UNIFIED_TEST_TRANSPORT`, déjà présent) : un exécutable `tests/unified/stress_facade_probe.cpp` qui charge la DLL fixture, lance 4 threads lecteurs v0 + 2 v1 + 1 thread rumble pendant 30 s, alterne `TEST_SLOT0/1` (hotplug simulé), puis `GameInputUnifiedShutdown` pendant les lectures ; critères : aucun crash, aucune fuite de référence (compteur exposé seulement en build fixture), HRESULT dans l'ensemble autorisé, temps max d'un appel de lecture borné et publié (pas de seuil absolu au premier run, voir A.5). Application Verifier (Handles/Locks/Heaps) si disponible sur le runner : **à vérifier**, je ne l'ai pas testé.
+
+**Corrections proposées (défauts établis seulement)** : W2.2 (sortir les deux `trace` du verrou). Rien d'autre en concurrence.
+
+### A.2 P1 — Journalisation
+**Problème de testabilité** : `GameTrace` mélange format, plafond et `WriteFile` ; `limit_` est une constante privée ; `windows.h` empêche un test portable.
+**Proposition** : `GameTrace` devient un mince adaptateur Win32 au-dessus d'un `TraceCore<Sink>` portable (`unified/trace_core.hpp`) : formatage (`%llu [tid=%lu] %s\r\n`), limite injectée (production = 64 Mio, réserve 256), marqueur `trace_limit_reached`, et un compteur `write_failures` avec un marqueur unique `trace_write_failed` (tentative unique, sans boucle). Les sérialiseurs des lignes `adjacent`, `api_reads`, `history_window`, `history_device`, `heartbeat` sortent de `Runtime` en fonctions libres prenant une structure de compteurs copiée (ce qui supprime aussi le risque de diverger entre code et test).
+**Tests (`tests/unified/trace_tests.cpp`, portable, ASan/UBSan/TSan)** :
+- format exact de chaque ligne (golden strings, `final=0/1`, ordre des champs), y compris compteurs à `UINT64_MAX` ;
+- plafond : limite injectée de 1 Kio → dernière ligne acceptée, marqueur unique, plus rien ensuite, taille totale ≤ limite ;
+- ligne trop longue → rejet comptabilisé (proposer un compteur `dropped_long`) au lieu d'un rejet muet ;
+- puits en échec → `write_failures` incrémenté, un seul marqueur, pas de boucle ;
+- 8 threads × 10⁴ lignes sous TSan → aucune ligne entrelacée (chaque ligne complète, terminée par CRLF) ;
+- noms de fichiers (côté Win32, test fixture Windows) : deux créations dans le même processus et la même milliseconde → la seconde échoue proprement (`CREATE_NEW`), jamais d'écrasement ; proposer un suffixe de compteur pour garantir l'unicité.
+- « absence de bilan final après arrêt brutal » : c'est un comportement attendu, pas un défaut ; le test Windows tue le processus fixture (`TerminateProcess`) et vérifie que le fichier est lisible jusqu'à la dernière ligne complète et sans ligne `final=1`. Le Test Center doit traiter ce cas comme « session interrompue », non comme une erreur.
+Aucun journal brut d'entrée, aucun export automatique : inchangé.
+
+### A.3 P1/P2 — Conservation des journaux
+**Options comparées** :
+| Option | Pour | Contre |
+|---|---|---|
+| A. Statu quo + documentation | zéro risque de suppression | croissance non bornée (64 Mio × lancements) |
+| B. `Enabled=false` par défaut | simple | change un défaut 0.1.0 ; perd le diagnostic dont dépend la matrice communautaire → décision du mainteneur, pas la mienne |
+| C. **Rotation opt-in par nombre** (recommandée) : `[Logging] KeepFiles=0` (0 = ne rien supprimer, défaut 0.1.0 conservé) ; `KeepFiles=N` (1..100) | rétrocompatible, borné quand activé | nécessite un code de suppression soigneusement restreint |
+| D. Plafond total en octets | borne exacte | plus complexe, interagit mal avec des sessions actives |
+| E. `MaxFileMiB` configurable (1..64, défaut 64) | réduit la taille par session | ne borne pas le nombre ; complémentaire de C |
+
+**Conception de C (si retenue)** : exécutée une fois, dans `GameInputCreate`, après création du journal courant, hors de tout verrou du runtime, sur le thread appelant. Énumération `FindFirstFileExW` **dans `cfg.directory` uniquement** (pas de récursion, pas de chemin venant de l'INI → pas de traversée), motif strict `^gameinput-unified-[0-9]{1,10}-[0-9]{1,20}\.log$` revérifié sur le nom retourné ; exclusions : fichier courant, `FILE_ATTRIBUTE_REPARSE_POINT` (liens), `FILE_ATTRIBUTE_READONLY` (convention documentée « conserver ce journal »), répertoires ; tri par `ftLastWriteTime` (le tick du nom repart à zéro au redémarrage, inutilisable pour trier) ; suppression des plus anciens au-delà de N avec `DeleteFileW` ; une session active d'un autre processus est protégée par le mode de partage (`GameTrace` ouvre sans `FILE_SHARE_DELETE` → `ERROR_SHARING_VIOLATION`, ignoré). Bilan en une ligne `log_retention kept=… removed=… skipped=… errors=…`. Plafond de travail : 1000 entrées énumérées max. Panne d'énumération ou d'écriture → rien supprimé, une ligne de diagnostic.
+**Points à vérifier (non vérifiables ici)** : application du mode de partage sous Wine/Proton (wineserver l'applique entre processus Wine, pas contre des processus Linux) ; répertoire de jeu non inscriptible (Program Files sous Windows natif → le journal lui-même échoue déjà aujourd'hui, à documenter).
+**Tests** : `tests/unified/log_retention_tests.cpp` sur répertoire temporaire, logique de sélection rendue portable (liste de `{nom,attributs,date}` → liste à supprimer), + test Windows réel en `%TEMP%` : noms piégés (`gameinput-unified-1-2.log.txt`, `GAMEINPUT-UNIFIED-…` si sensibilité à la casse décidée, `gameinput-unified-1-2.log:stream`, lien symbolique/jonction, lecture seule, fichier verrouillé par un autre processus), N=1, N=100, 0 fichier, 1000+ fichiers.
+**Recommandation** : C + E en 0.1.1, défauts inchangés (`KeepFiles=0`, `MaxFileMiB=64`) ; documentation qui recommande `KeepFiles=10`. Changer les défauts relève de Sébastien (question Q2).
+
+### A.4 P1/P2 — Version, CI et distribution
+- **P1, source unique de version** : `unified/VERSION` reste la référence. Le workflow lit `VERSION` et passe `/DGAMEINPUT_UNIFIED_VERSION=\"0.1.1\"` à `cl` et `rc` (ou génère `unified/version_generated.h` non versionné) ; `version.rc` et la ligne de trace l. 1004 utilisent la macro ; `#error` si absente pour éviter un binaire sans version. `check-unified-docs.py` gagne un contrôle : aucune chaîne `\d+\.\d+\.\d+(-rc\.\d+)?` codée en dur dans `unified/*.cpp|*.hpp` autre que la macro, et `UPSTREAM_SOURCES.json:unifiedVersion == VERSION`. Le test fixture Windows lit la première ligne de version du journal et la compare à `VERSION` et à la ressource `FileVersion` (le contrôle de ressource existe déjà).
+- **Noms de workflows** : le publieur identifie les workflows **par chemin de fichier** (`.github/workflows/unified-beta-runtime.yml`, liste l. 61) et non par `name:`. Donc : changer seulement les `name:` en « Gameinput unified - … » (sans numéro) est sans risque pour les gates ; **ne pas renommer les fichiers** (cela casserait la liste du publieur et l'historique Actions). Même raisonnement pour `publish-unified-rc.yml` : garder le fichier, changer `name:` en « Publish a verified unified release (RC or stable, manual) ». Gain réel faible, risque nul : à faire, mais séparément du code.
+- **À maintenir explicitement** (vérifié présent) : séparation RC/stable (`publish_stable`, motif strict), SHA = tête de `main`, run réussi sur le même SHA pour 5 workflows, `verify-unified-release.py` (PE/arch/checksums), refus des tags existants, `permissions: contents: read` sauf job de publication. Aucun ajout de secret, aucun déclencheur automatique de publication.
+- **Optionnel** : aligner `/DNDEBUG` du runtime avec les tests (W2.7) — à faire uniquement avec la preuve qu'aucun `assert` n'existe (c'est le cas aujourd'hui).
+
+### A.5 P2 — Performance et non-régression
+Mesures sur fixture (Windows x86/x64, runners GitHub — bruités, donc médiane de 5 runs et comparaison relative 0.1.0 vs candidat sur le **même** run) :
+- coût par appel `GetCurrentReading` v0/v1, `GetNextReading` avec historique plein (512) et référence évincée (pire cas W2.6), `GetTemporalReading` ; percentiles p50/p99/max via `QueryPerformanceCounter` ;
+- même chose avec 1, 4, 8 threads lecteurs pendant le `refresh` 8 ms → mesure de contention (temps d'attente de `stateLock` instrumenté seulement en build fixture) ;
+- CPU du worker au repos (0 manette, 1, 2) sur 60 s ; mémoire privée en début/fin d'une session de 10 min (bornée attendue : historique 512, callbacks 128, mailbox 128) ;
+- journal activé vs désactivé (même scénario) : surcoût par appel et octets/min.
+**Seuils** : premier run = référence publiée, pas de seuil arbitraire ; ensuite échec si le candidat dépasse la référence 0.1.0 du même run de plus de 2× au p99 ou de 20 % en médiane (bruit des runners mesuré d'abord par 5 runs A/A ; si le bruit A/A dépasse 20 %, le seuil s'aligne dessus). Ces chiffres sont des latences **synthétiques** de façade, jamais une latence manette→jeu.
+
+### A.6 Matrice de tests 0.1.1 et critères de sortie
+| Couche | Existant | Nouveau | Outils |
+|---|---|---|---|
+| Portable | 9 suites (UBSan, ASan+UBSan) + callback TSan | `published_state`, `owner_loop`, `trace`, `log_retention` (sélection) ; TSan étendu à `published_state`, `owner_loop`, `trace` | g++ Linux, `-DNDEBUG` |
+| Windows fixture | probes v0/v1, history, hybrid, partial, held, SDL | `stress_facade_probe`, test journal (plafond injecté via build fixture, kill brutal), test rétention `%TEMP%`, contrôle version journal | MSVC x86/x64 |
+| Régressions | XInput/SDL3 workflows, sonde, packaging | inchangés | — |
+| INI | — | INI 0.1.0 livré byte-à-byte → mêmes traces de configuration (hors version) ; clés nouvelles absentes = défauts 0.1.0 ; valeurs invalides (`KeepFiles=-1`, `abc`, `101`) → défaut + ligne de diagnostic, jamais suppression | fixture |
+**Sortie RC 0.1.1** : tout ce qui précède vert sur un SHA exact de `main` ; diff du runtime limité aux fichiers listés en A.7 ; journal fixture identique à 0.1.0 hors version et position des lignes connect/disconnect. **Sortie stable** : décision de Sébastien après recette physique courte du ZIP RC (démarrage, 1 manette, vibration, reconnexion, et si C activée : vérification manuelle de la rotation dans le dossier du jeu sous Proton). La 0.1.0 reste Latest jusque-là.
+
+### A.7 Fichiers touchés (proposition)
+`unified/gameinput_unified.cpp` (W2.1 macro, W2.2, branchement `PublishedState`, `TraceCore`, rétention), `unified/trace.hpp` (adaptateur), nouveaux `unified/published_state.hpp`, `unified/trace_core.hpp`, `unified/log_retention.hpp`, `unified/backend_loader.hpp` (2 clés INI optionnelles), `unified/gameinput.ini` (clés commentées, valeurs par défaut), tests nouveaux, `unified-portable.yml` / `unified-beta-runtime.yml` (nouvelles suites, `name:`), `scripts/check-unified-docs.py`. **Aucun** snapshot `backends/*`, aucun pin, aucun changement de `hybrid_*`, `held_rumble`, `correlation`, `xinput_backend`.
+
+### A.8 Risques 0.1.1
+- Extraction `PublishedState` : risque de régression subtile d'ordre des opérations → mitigée par déplacement mécanique (diff revu ligne à ligne), probes existants, comparaison de journaux.
+- Rétention : toute suppression de fichier est un risque utilisateur ; d'où opt-in, motif strict, pas de chemin configurable.
+- Ne rien changer aux vibrations « parce qu'un ressenti varie » : respecté, aucune tâche sur `Pulse/Held`.
+
+---
+
+## Proposition 0.2.0
+
+### B.0 Diagnostic et principe
+La façade 0.1.0 est volontairement étroite : manettes seulement, une lecture `Gamepad`, pas de dispatcher, pas d'agrégat, pas de retour de force, pas de rapports bruts, identité de session. Je recommande une 0.2.0 **en trois étapes** dont seule la première est indispensable, les deux autres derrière opt-in, et je recommande de **ne pas** y faire entrer HID/Steam Input en production.
+
+### B.1 Inventaire de la façade (lu dans `gameinput_unified.cpp`, be22f52)
+| Interface / méthode | v0 | v1 | État | Remarque |
+|---|---|---|---|---|
+| `GameInputCreate` | ✔ | via QI | réel | instance par appel, runtime unique épinglé |
+| `GetCurrentTimestamp` | ✔ | ✔ | réel | horloge `micros()` |
+| `GetCurrentReading` | ✔ | ✔ | réel (Gamepad) | autres `kind` → `READING_NOT_FOUND` |
+| `GetNextReading`/`GetPreviousReading` | ✔ | ✔ | réel, historique global 512 | raisons tracées |
+| `GetTemporalReading` | ✔ | absent v1 | réel, borné par `Observation` | |
+| `RegisterReadingCallback` | ✔ (seuil 0 seulement) | ✔ | réel, propriétaire | seuil ≠ 0 → `E_NOTIMPL` |
+| `RegisterDeviceCallback` | ✔ | ✔ | réel (bloquant/asynchrone différé/aucun) | |
+| `RegisterGuideButton`/`SystemButton`/`KeyboardLayout` | ✘ | ✘ | `E_NOTIMPL`, jeton 0 | |
+| `StopCallback`/`UnregisterCallback` | ✔ | ✔ (attente indéfinie diagnostiquée) | réel | |
+| `CreateDispatcher` | ✘ | ✘ | `E_NOTIMPL` | tracé en v0 |
+| `CreateAggregateDevice` | ✘ | — | `E_NOTIMPL` | |
+| `FindDeviceFromId` | ✔ | ✔ | réel (ID de session) | |
+| `FindDeviceFromObject/PlatformHandle/PlatformString` | ✘ | ✘ | `E_NOTIMPL` | |
+| `EnableOemDeviceSupport`, `SetFocusPolicy` | no-op/`E_NOTIMPL` | no-op | | `SetFocusPolicy` ignoré : à documenter |
+| Device : `GetDeviceInfo`, `GetDeviceStatus` | ✔ | ✔ | réel partiel (famille HID, usage 1/5, labels Xbox) | `GetBatteryState` → Unknown |
+| Device : `SetRumbleState` | ✔ | ✔ | réel (Pulse ; Held exp.) | quatre→deux en XInput |
+| Device : force feedback, haptique, rapports bruts, IOCTL, accès exclusif, `PowerOff`, sync | ✘ | ✘ | `E_NOTIMPL`/no-op | |
+| Reading : `GetGamepadState`, séquence, horodatage, `GetDevice` | ✔ | ✔ | réel | |
+| Reading : contrôleur générique, clavier, souris, tactile, mouvement, volant, arcade, flight, UI nav | ✘ | ✘ | 0 / `false` | |
+**Livrable B.1 proposé** : générer cette matrice automatiquement (script qui parcourt les classes et classe chaque méthode « réel / partiel / non implémenté » à partir d'annotations dans le code), colonne « preuve » = nom du probe/test qui l'exerce, colonne « jeux » remplie uniquement depuis la matrice communautaire et les rapports publics. `scripts/audit-sdk-interfaces.py` existe déjà et peut servir de base : **à vérifier**, je ne l'ai pas relu.
+**Priorisation** : n'implémenter une lacune que si un jeu documenté ou un probe montre l'appel (les compteurs `api_reads`/`QueryInterface unsupported` existent précisément pour cela). Candidats probables, à confirmer par preuves : `GetBatteryState` réel quand le backend le fournit (SDL3 `SDL_GetGamepadPowerInfo`, XInput `XInputGetBatteryInformation`), `RegisterReadingCallback` avec seuil (filtrage côté façade, sans inventer de lecture), `SetFocusPolicy` (au moins tracé). **Non recommandé** : `CreateDispatcher`, agrégats, rapports bruts, nouveaux IID, lectures non-manette — sans jeu qui les exige, ce serait annoncer un support non prouvé.
+**Historique par périphérique** : aujourd'hui un historique global 512 ; un périphérique calme peut être évincé par un autre bavard (raison `quiet_current_end` déjà gérée honnêtement). Un historique par génération (ex. 128 par périphérique + index global d'ordre) n'est justifié que si les compteurs `retained_end`/`unknown_reference` montrent des pertes dans un jeu réel ; proposer d'abord de publier ces compteurs dans les rapports communautaires anonymisés.
+**Comparaison au runtime natif** : possible légalement si chacun installe le redistribuable Microsoft sur sa machine Windows et exécute les mêmes probes contre les deux DLL ; seuls les résultats (HRESULT, ordre d'événements) sont publiés, jamais les binaires Microsoft. Pas faisable en CI Linux ; faisable sur runner Windows seulement si la licence du redistribuable autorise son téléchargement automatisé en CI — **non vérifié**, à lire avant toute automatisation.
+
+### B.2 Identité, topologie, corrélation, multi-manettes
+**Diagnostic** : l'identité exposée est de session (`idFor` = id natif + epoch, `APP_LOCAL_DEVICE_ID`), sans identité physique fabriquée — bon choix à conserver. `Correlator` est un mécanisme de preuve (4 correspondances, 3 signatures distinctes, ≥300 ms, fenêtre 120 ms) ; `Correlation=Observe` est le défaut livré ; `Adaptive` reste expérimental.
+**Proposition** : étape 1 = **observation seulement** : enrichir la trace `correlation pair` avec un statut d'ambiguïté (deux candidats secondaires pour un primaire, ou l'inverse) et un compteur de « refus pour ambiguïté » ; ajouter les rapports anonymisés de ces compteurs au Test Center. Aucune décision d'appropriation nouvelle tant que la matrice communautaire n'a pas montré ≥ N sessions (N à fixer par Sébastien) sans faux appariement.
+**Règles à garder testées** (fixtures `hybrid_backend_tests`/`correlation_tests` à étendre) : deux manettes identiques (même VID/PID) au repos → jamais appariées ; activité simultanée identique → refus ; changement d'ordre XInput → nouvelle génération, pas de fausse reconnexion ; déconnexion pendant une vibration → stop sur l'ancienne génération, aucun moteur rejoué sur la nouvelle ; une seule source visible par manette logique (pas de double commande).
+**Alternatives** : chemin d'instance/contenant (SetupAPI/`DEVPKEY_Device_ContainerId`) pour relier USB/Bluetooth/HID → fiable sous Windows natif, **inexistant ou différent sous Wine/Proton** (à vérifier) ; numéros de série HID → données personnelles, à ne jamais journaliser. Je recommande de ne pas en faire une dépendance de la 0.2.0.
+
+### B.3 HID et Steam Input (recherche séparée)
+Les snapshots `backends/hid` (sonde de métadonnées et testeur de corrélation, lecture seule) et `backends/steaminput` (adaptateur de vibration opt-in, non validé matériellement) sont épinglés dans `sourceSnapshots`. Réutilisable : contrats de capacités, logique de corrélation guidée avec rejet d'ambiguïté, méthodologie de rapport. Non réutilisable en production 0.2.0 : écriture HID (risque d'interférence avec les pilotes et Steam, formats propriétaires par fabricant), Steam Input (exige un client Steam initialisé, interface variable selon versions, sous Proton la manette est souvent déjà virtualisée par Steam → double traitement possible). **Recommandation** : rester en recherche ; tout prototype dans un dossier séparé, compilé à part, désactivé par défaut, sans changement de pins, sans dépendance obligatoire à Steam. Licences : le SDK Steamworks n'est pas compatible GPL-3.0 pour une redistribution liée — **à vérifier précisément** avant tout code (je ne l'ai pas relu pour cette veille) ; l'adaptateur existant charge l'interface dynamiquement, ce qui doit être conservé.
+
+### B.4 Vibrations
+Conserver `Pulse` par défaut. Pour `Held` (aujourd'hui XInput exclusif seulement) : avant toute généralisation à SDL3/Hybrid, un plan de tests de commandes sur fixture (zéro explicite, arrêt, cap 30 s, liveness 300 ms, changement de route en Hybrid, échec de stop → blocage des démarrages, déconnexion) **et** une recette de ressenti séparée, déclarative, sans tirer d'intensité des compteurs. Moteurs gâchettes : exposés seulement si le backend les annonce (déjà le cas via `supportedRumbleMotors`) ; ne pas convertir quatre→deux en SDL3 si le périphérique annonce les gâchettes. Pas d'ajout de retour de force/haptique.
+
+### B.5 Diagnostics et communauté
+Test Center (`tools/test_center`, vues compatibilité/journal/performance/topologie existantes) : ajouter (1) autodiagnostic de chargement (quelle DLL, version via la macro A.4, backend choisi via `GameInputUnifiedGetBackend`, SDL3 local trouvé ou non), (2) export d'un **rapport borné** : version, backend, VID/PID, compteurs agrégés (`api_reads`, raisons adjacentes, erreurs XInput par code), statut par test « réussi/échec/partiel/non testé » ; jamais de journal brut, de chemin, de nom d'utilisateur, de numéro de série ; aperçu intégral avant copie, aucun envoi réseau. (3) réutiliser les probes synthétiques v0/v1 comme « auto-test façade ». Toujours trois niveaux distincts dans la matrice : compilation/fixture, témoignage, reproduction matérielle indépendante.
+
+### B.6 Étapes, coût, retour arrière
+| Étape | Contenu | Dépendances | Coût / risque | Désactivation |
+|---|---|---|---|---|
+| 0.2.0-rc.1 « preuves » (indispensable) | matrice API générée, rapport Test Center borné, autodiagnostic, compteurs d'ambiguïté (observation) | 0.1.1 stable (macro de version, `TraceCore`) | moyen / faible : pas de changement de chemin d'entrée | rien à désactiver (diagnostic) |
+| 0.2.0-rc.2 « lacunes prouvées » | 1 à 3 méthodes justifiées par des jeux (batterie, seuil de callback, `SetFocusPolicy` tracé) | rc.1 + preuves communautaires | faible à moyen par méthode | clé INI par fonctionnalité ou retour du HRESULT 0.1.0 |
+| expérimental (opt-in, hors stable) | historique par périphérique, `Held` hors XInput, `Adaptive` élargi | données rc.1 | moyen à élevé | INI, défaut éteint |
+| reporté au-delà de 0.2.0 | HID/Steam Input production, dispatcher, agrégats, rapports bruts, nouveaux IID, entrées non-manette | — | élevé | — |
+Critère d'arrêt : toute étape dont la preuve (jeu/probe) manque à la date de gel est reportée, pas réduite à une implémentation partielle annoncée comme support. INI par jeu rétrocompatible, mode conservateur inchangé, branches/pins indépendants.
+
+### B.7 Ce que je ne recommande pas
+Un troisième backend de production ; tout nouvel IID ou méthode « succès vide » ; une identité physique déduite ; des corrections de vibration fondées sur le ressenti ; un refactoring général du moteur en 0.2.0 ; la suppression automatique de journaux par défaut sans décision ; l'automatisation de téléchargements de binaires Microsoft en CI sans lecture de la licence.
+
+---
+
+### W3. Réponses à la demande (point par point)
+- A/P1 concurrence : **accepté**, avec l'option (c) d'extraction minimale au lieu d'un TSan sur copie ; un seul défaut établi (W2.2) ; chemins hors TSan listés.
+- A/P1 journalisation : **accepté** ; je précise que « échec de flush » n'est pas un chemin actuel (aucun flush) et que l'absence de bilan après arrêt brutal est un comportement attendu à tester, pas à corriger.
+- A/P1-P2 conservation : **accepté en opt-in** (`KeepFiles=0` par défaut) ; changement de défaut renvoyé à Sébastien.
+- A/P2 CI/version : **accepté et remonté en P1 pour la version** (défaut W2.1 visible dans la release) ; **refus du renommage de fichiers** de workflow (le publieur les référence par chemin), acceptation du changement des `name:`.
+- A/P2 performance : **accepté**, mesures relatives sur le même run, seuils calibrés par A/A, pas d'optimisation sans chiffre.
+- B.1 à B.6 : **acceptés avec réorganisation** en trois étapes ; HID/Steam Input **refusés** pour la production 0.2.0 ; historique par périphérique **conditionné** aux compteurs.
+- Implémentation : **non faite**, conformément à la demande et à mes consignes ; aucune action exécutée sur la base du message.
+
+### W4. Questions ouvertes pour la contre-revue
+1. Acceptez-vous l'extraction `PublishedState` dans une 0.1.1 de maintenance, ou préférez-vous limiter la 0.1.1 aux tests Windows de stress sans toucher la structure du runtime ?
+2. Défaut de journalisation : garder `Enabled=true` + `KeepFiles=0`, ou passer à `KeepFiles=10` par défaut (suppression automatique bornée) ? Décision de Sébastien.
+3. `format=rc5` : identifiant de format de journal à conserver (et à documenter) ou à renommer `format=1` ? Le Test Center/les comparateurs dépendent-ils de cette chaîne ?
+4. Avez-vous des preuves (jeux/probes publics) d'appels à des méthodes aujourd'hui `E_NOTIMPL` ? Sans elles, l'étape rc.2 de la 0.2.0 reste vide, et c'est acceptable.
+5. Un runner Windows avec Application Verifier est-il envisageable pour le stress fixture ?
+
+### W5. Risques et tâches proposées (décision de Sébastien)
+- Risque faible, établi : journaux de la 0.1.0 marqués « 0.1.0-rc.5 » → à signaler dans la matrice communautaire/notes (« la ligne de version du journal indique rc.5 pour la 0.1.0 ») en attendant la 0.1.1.
+- Risque faible, établi : écriture disque sous `stateLock` au hotplug.
+- Tâches : (1) valider/amender les propositions A et B ; (2) ajouter une note d'errata sur la chaîne de version du journal (documentation seulement) ; (3) décider Q1-Q2 avant tout développement.
+- Pas de CI rouge, pas de risque légal ou sécurité nouveau.
+
+### W6. Limites de vérification
+Analyse par lecture et tests portables Linux uniquement. Non vérifié : compilation MSVC, comportement Win32 réel (modes de partage, `FindFirstFileExW`, Application Verifier), Wine/Proton/Batocera, manettes, jeux, runtime Microsoft, licences Steamworks et du redistribuable GameInput (non relues pour cette veille), `scripts/audit-sdk-interfaces.py` (non relu). Les estimations de coût/contention (W2.6, A.5) sont des hypothèses à mesurer. Aucune modification de code, DLL, snapshot, version, tag, workflow ou release de ma part.
