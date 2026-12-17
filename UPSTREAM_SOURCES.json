@@ -25,5 +25,5 @@
     "runtimeBase": "6d94bf96389f2abaf70e95a548af5b7c8b416ac1",
     "scope": "RENNSPORT with MultiPad=1 and Hotplug=0; stable publication gated on CI"
   },
-  "unifiedVersion": "0.1.0-rc.1"
+  "unifiedVersion": "0.1.0-rc.2"
 }
