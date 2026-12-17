@@ -1,0 +1,117 @@
+name: Guided probe (tools/) - build and optional pre-release
+# Builds tools/gameinput_guided_probe.exe (x86 + x64). It is a diagnostic tool:
+# it never modifies the DLLs, the stable releases or the unified candidate.
+# A release is created ONLY by a manual run with publish=true, and it is always
+# a pre-release that is never marked "Latest".
+on:
+  push:
+    branches: [Gameinput]
+    paths:
+      - 'tools/gameinput_guided_probe.cpp'
+      - 'tools/guided_probe_core.h'
+      - 'tools/compare_guided_logs.py'
+      - 'tools/tests/**'
+      - 'tools/GUIDED_PROBE_FR.md'
+      - '.github/workflows/guided-probe.yml'
+  pull_request:
+    branches: [Gameinput]
+    paths:
+      - 'tools/gameinput_guided_probe.cpp'
+      - 'tools/guided_probe_core.h'
+      - 'tools/compare_guided_logs.py'
+      - 'tools/tests/**'
+      - '.github/workflows/guided-probe.yml'
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Create a pre-release (never Latest) with the binaries'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Core unit tests (sanitizers, SHA-256 vectors, JSONL, parsing)
+        env:
+          UBSAN_OPTIONS: halt_on_error=1
+          ASAN_OPTIONS: halt_on_error=1:detect_leaks=1
+        run: |
+          set -euo pipefail
+          g++ -std=c++14 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-sanitize-recover=all tools/tests/guided_probe_core_tests.cpp -o core-tests
+          ./core-tests
+      - name: Comparison script tests
+        run: python3 -I tools/tests/test_compare_guided_logs.py
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86, x64]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++14 /MT /W4 tools\gameinput_guided_probe.cpp /Fe:gameinput_guided_probe_${{ matrix.arch }}.exe
+          if errorlevel 1 exit /b 1
+      - name: Smoke test (no controller, no DLL)
+        shell: cmd
+        run: |
+          gameinput_guided_probe_${{ matrix.arch }}.exe --help
+          if errorlevel 1 exit /b 1
+          gameinput_guided_probe_${{ matrix.arch }}.exe --selftest
+          if errorlevel 1 exit /b 1
+      - name: Stage package with SHA-256
+        shell: pwsh
+        run: |
+          $dir = "guided-probe-${{ matrix.arch }}"
+          New-Item -ItemType Directory $dir | Out-Null
+          Copy-Item "gameinput_guided_probe_${{ matrix.arch }}.exe" $dir
+          Copy-Item tools\GUIDED_PROBE_FR.md, tools\compare_guided_logs.py $dir
+          Get-ChildItem $dir -File | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
+          } | Set-Content "$dir\SHA256SUMS.txt" -Encoding ascii
+          Get-Content "$dir\SHA256SUMS.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guided-probe-${{ matrix.arch }}
+          path: guided-probe-${{ matrix.arch }}
+          if-no-files-found: error
+  release:
+    # Manual only. Pre-release, never Latest. Does not touch any other release.
+    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    needs: [portable, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: guided-probe-*
+          path: dist
+      - name: Create pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          tag="guided-probe-${SHA:0:12}"
+          (cd dist && for d in guided-probe-x86 guided-probe-x64; do zip -qr "../${d}.zip" "$d"; done)
+          sha256sum guided-probe-x86.zip guided-probe-x64.zip > SHA256SUMS.txt
+          gh release create "$tag" guided-probe-x86.zip guided-probe-x64.zip SHA256SUMS.txt \
+            --repo "$REPO" --target "$SHA" --prerelease --latest=false \
+            --title "Guided probe ${SHA:0:12} (diagnostic tool, pre-release)" \
+            --notes "Diagnostic tool only: not a GameInput DLL release. Unsigned binaries built by CI from commit ${SHA}. See tools/GUIDED_PROBE_FR.md. Verify SHA256SUMS.txt."
