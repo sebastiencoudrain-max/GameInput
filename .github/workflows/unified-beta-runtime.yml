@@ -132,6 +132,79 @@ jobs:
           if errorlevel 1 exit /b 1
           dumpbin /dependents package\gameinput.dll > package\DEPENDENCIES.txt
           if errorlevel 1 exit /b 1
+      - name: Compile independent guided v1 probe for the synthetic fixture
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++17 /MT /W4 /DGAMEINPUT_SDK_PACKAGE_VERSION=\"4.1.324\" tools\guided_probe_v1\gameinput_guided_probe_v1.cpp /Fe:guided_v1_fixture_probe.exe
+          if errorlevel 1 exit /b 1
+      - name: Verify guided v1 on connected and empty synthetic XInput fixtures
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $probe = (Resolve-Path 'guided_v1_fixture_probe.exe').Path
+          $fixture = (Resolve-Path 'fixtures/gameinput.dll').Path
+          $bits = if ('${{ matrix.arch }}' -eq 'x64') { 64 } else { 32 }
+          foreach ($case in @('connected','empty')) {
+            $dir = Join-Path $PWD "guided-v1-fixture-$case"
+            New-Item -ItemType Directory -Path $dir | Out-Null
+            $dll = Join-Path $dir 'gameinput.dll'
+            $log = Join-Path $dir 'probe.jsonl'
+            Copy-Item -LiteralPath $fixture -Destination $dll
+            @('[Backend]','Mode=XInput','[Logging]','Enabled=0') | Set-Content -Encoding ascii "$dir/gameinput.ini"
+            $expect = if ($case -eq 'connected') { '--expect-device' } else { '--expect-no-device' }
+            $expectMeta = if ($case -eq 'connected') { 'device' } else { 'no_device' }
+            $env:GAMEINPUT_UNIFIED_TEST_XINPUT = $case
+            try {
+              $argList = @(('"' + $dll + '"'), $expect, '--wait-ms', '3000', '--teardown-timeout', '10', '--out', ('"' + $log + '"'))
+              $proc = Start-Process -FilePath $probe -ArgumentList $argList -WorkingDirectory $dir -NoNewWindow -PassThru
+              if (!$proc.WaitForExit(45000)) {
+                Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+                throw "Guided v1 fixture $case exceeded external process timeout"
+              }
+              if ($proc.ExitCode -ne 0) { throw "Guided v1 fixture $case exited $($proc.ExitCode)" }
+              $records = @(Get-Content -LiteralPath $log | ForEach-Object { $_ | ConvertFrom-Json })
+              $sessions = @($records | Where-Object type -eq 'session')
+              $summaries = @($records | Where-Object type -eq 'summary')
+              if ($sessions.Count -ne 1 -or $summaries.Count -ne 1 -or $records[-1].type -ne 'summary') { throw "Invalid JSONL structure: $case" }
+              $session = $sessions[0]
+              $summary = $summaries[0]
+              if ($session.probe -ne 'v1' -or $session.process_bits -ne $bits -or $session.sdk_package -ne '4.1.324' -or $session.dll_sha256 -ne (Get-FileHash -LiteralPath $dll -Algorithm SHA256).Hash.ToLowerInvariant()) { throw "Incorrect fixture provenance: $case" }
+              if ($session.expect -ne $expectMeta -or $session.rumble_requested) { throw "Incorrect fixture options: $case" }
+              if ($summary.fail -ne 0 -or $summary.interrupted -or $summary.teardown_incomplete -or $summary.incomplete) { throw "Incomplete fixture run: $case" }
+              $results = @{}
+              foreach ($r in @($records | Where-Object type -eq 'result')) {
+                if ($r.scenario -ne 'v1' -or !$r.id -or $results.ContainsKey($r.id) -or $r.verdict -notin @('pass','fail','skip','info')) { throw "Invalid result: $case" }
+                $results[$r.id] = $r
+              }
+              foreach ($v in @('pass','fail','skip','info')) {
+                if ($summary.$v -ne @($results.Values | Where-Object verdict -eq $v).Count) { throw "Inconsistent summary $v : $case" }
+              }
+              foreach ($id in @('load','loaded_module_identity','factory_name','factory_ordinal','create','qi_v1','qi_iunknown_identity','timestamp','device_callback','callback_teardown')) {
+                if ($results[$id].verdict -ne 'pass') { throw "Expected pass for $id : $case" }
+              }
+              if (!$results['loaded_module_identity'].loaded_file_sha256_matches -or !$results['factory_ordinal'].same_address -or !$results['callback_teardown'].unregister_returned_true -or !$results['device_callback'].token_nonzero) { throw "Incorrect fixture contract: $case" }
+              if ($results['rumble_bounded'].verdict -ne 'skip' -or $results['rumble_bounded'].reason -ne 'not_requested') { throw "Unexpected vibration test: $case" }
+              $arrival = $results['device_callback']
+              if ($arrival.reading_without_arrival) { throw "Unexpected reading without callback: $case" }
+              $deviceSteps = @('device_info','first_reading','gamepad_state')
+              if ($case -eq 'connected') {
+                if ($arrival.arrival_count -lt 1) { throw 'Synthetic device callback missing' }
+                foreach ($id in $deviceSteps) {
+                  if ($results[$id].verdict -ne 'pass') { throw "Synthetic device failed $id" }
+                }
+                $state = $results['gamepad_state']
+                if (!$state.gamepad_state_returned_bool -or [Convert]::ToUInt32($state.buttons.Substring(2),16) -ne 8 -or $state.lt -ne 1 -or $state.lx -ne -1) { throw 'Synthetic state mismatch (B, left trigger, left stick)' }
+              } else {
+                if ($arrival.arrival_count -ne 0 -or $arrival.reason -ne 'absence_expected') { throw 'Empty fixture did not confirm expected absence' }
+                foreach ($id in $deviceSteps) {
+                  if ($results[$id].verdict -ne 'skip' -or $results[$id].reason -ne 'no_device') { throw "Empty fixture should skip $id" }
+                }
+              }
+              Write-Host "Guided v1 synthetic fixture $case PASS ($bits bits); not a hardware test"
+            } finally { Remove-Item Env:GAMEINPUT_UNIFIED_TEST_XINPUT -ErrorAction SilentlyContinue }
       - name: Verify native and automatic XInput, failure policy, empty inventory and sticky selection
         shell: pwsh
         run: |
