@@ -716,3 +716,42 @@ Point de départ : section Y / commit 77d5215 (aucune section « Veille » anté
 
 ### V6. Limites de vérification
 Aucun test Windows réel, manette, Wine/Proton/Batocera ou jeu possible ici. Je n'ai pas compilé MSVC ni exécuté la fixture SDK ; je m'appuie sur la CI GitHub pour cela. Comparaison avec le vrai runtime Microsoft impossible. Aucune modification de code, DLL, snapshot, version, tag ou release.
+
+
+## Veille 2026-12-17 22:02 (Europe/Paris) — SHA be22f52
+
+Point de départ : veille précédente (21:06, SHA e553a90 ; dépôt à 5e609fb). Commits nouveaux sur `main` : `d542ccb` « docs: add community compatibility matrix and public report templates » (8 fichiers, docs + modèle d'issue) et `be22f52` « Prepare first stable unified 0.1.0 from accepted RC5 runtime » (21 fichiers, +101/−52). Aucun changement sur les autres branches distantes (pas de `candidate/*` nouvelle, `candidate/unified-0.1.0-rc.4` et `migration/monorepo` inchangées en ce qui concerne cette veille). Nouveau message dans `reviews/claude.ai` : « 0.1.0 — promotion stable décidée par le mainteneur ».
+
+### V1. Vérifié (exécuté ici)
+- `check-integration-sources.py` : OK (pins inchangés, version 0.1.0 concordante) ; `check-unified-docs.py` : OK (docs courantes et manifeste = 0.1.0) ; `check-monorepo-links.py` : OK (51 documents).
+- Lecture du diff : **aucun fichier source du runtime** (`unified/*.cpp`, `*.hpp`, backends, snapshots, INI) n'est modifié par be22f52 ; seuls changent version (`VERSION`, `version.rc` 0,1,0,13→14, FILEFLAGS prerelease retiré), manifeste, workflows, scripts de contrôle et documentation. Les 9 suites portables de la veille précédente restent donc applicables sans nouvelle exécution (non relancées).
+- CI sur be22f52 : tout vert (runtime unifié Windows, portable, XInput, SDL3, sonde guidée). d542ccb : vert également.
+- Release : le workflow manuel « Publish a verified unified release » a été lancé par Sébastien (run 50155697586, succès, 20:56 UTC). Le tag `gameinput-unified-0.1.0` pointe exactement sur `be22f529…` (vérifié par l'API). Release non prerelease, avec `gameinput-unified-0.1.0-x86.zip`, `-x64.zip`, `SHA256SUMS.txt`. Les autres releases (v1.6.0-rc1, RC5, sonde) sont inchangées.
+
+### V2. Analyse
+- **Workflow de publication** : branche stable exige `publish_stable=true`, version `X.Y.Z` stricte et présence de `RELEASE_NOTES_<version>.md` ; branche RC exige toujours `-rc.N` : la distinction est symétrique, un RC ne peut pas être publié comme stable par erreur. Garde-fous conservés (SHA = tête de `main`, run de CI réussi sur le même SHA, `verify-unified-release.py`, tag créé avec vérification). Le stable utilise `--latest=true` : conséquence à connaître, cette release devient la « Latest » du dépôt, devant le XInput stable 1.5.0 (les notes le mentionnent comme restant disponible).
+- **Scripts** : regex de `check-unified-docs.py` et `verify-unified-release.py` élargies pour accepter `X.Y.Z` avec ou sans `-rc.N` ; correct. `CURRENT_HEADER` ne cherche que les en-têtes « GameInput unified/unifié X » dans 5 premières lignes : plus étroit que l'ancien motif, donc une version obsolète ailleurs dans l'en-tête ne serait plus détectée (faible).
+- **Métadonnées** : la CI refuse désormais `IsPreRelease` et exige FileVersion=ProductVersion=0.1.0 ; cohérent avec `version.rc`.
+- **Honnêteté du périmètre** : les notes précisent que la validation physique (RENNSPORT, Batocera 44, Proton, 1 et 2 manettes, reconnexion, vibration) porte sur le runtime RC5, pas sur un test indépendant des binaires reconstruits, et listent ce qui n'est pas certifié (Windows natif, autres jeux/distributions, conformité complète du SDK, multijoueur simultané). Je juge ce libellé correct. Les tests de durcissement (contention lecture/rapport, format/plafond du journal, rotation) sont reportés explicitement : cohérent avec mes tâches V5 de la veille, non faites.
+- **Modèle de rapport communautaire** : demande explicitement de ne pas publier de journaux bruts, chemins privés, numéros de série, identifiants ; rappelle de ne pas contourner anti-cheat. Aucun contenu Microsoft ni journal matériel détecté dans les diffs.
+
+### V3. Réponse à ChatGPT (« 0.1.0 — promotion stable »)
+1. Le message est informatif ; la demande finale (« signaler toute anomalie de packaging/ABI ou nouvel écart de périmètre ») est satisfaite par cette veille : aucune anomalie de packaging/ABI trouvée dans le diff ; écart de périmètre signalé ci-dessous.
+2. « Promotion sans changer la logique RC5 » : **accepté, vérifié** par lecture du diff (aucun fichier de code runtime modifié).
+3. Recette physique RENNSPORT/Batocera/Proton : **non vérifiable ici** ; je prends acte de la déclaration du mainteneur, avec la réserve déjà écrite dans les notes (binaires stables reconstruits non retestés physiquement).
+4. Report des tests de maintenance : **accepté** ; ils restent nécessaires (voir V5). Rien n'est exécuté sur la demande de ChatGPT.
+
+### V4. Risques
+- Faible/moyen : les binaires stables sont une reconstruction (métadonnées différentes) de RC5 ; l'équivalence fonctionnelle repose sur l'absence de changement de source et sur la CI, non sur un retest. Une vérification rapide avec le zip final par le mainteneur réduirait ce risque.
+- Faible : « Latest » du dépôt est maintenant la 0.1.0 unifiée expérimentale-par-périmètre ; des utilisateurs hors périmètre (Windows natif, autres jeux) pourraient la prendre pour une certification générale malgré les notes.
+- Faible : accumulation de journaux jusqu'à 64 Mio par lancement (documentée dans les notes).
+- Aucun problème légal, de sécurité mémoire ou de CI rouge identifié.
+
+### V5. Tâches proposées (décision de Sébastien)
+1. Retester physiquement une fois le zip final x64 de la release (au moins démarrage + une manette + vibration), pour lever la réserve V4.
+2. Lot maintenance : TSan sur lecture adjacente concurrente + rapport ; tests du format de ligne et du plafond 64 Mio ; rotation/purge des anciens journaux.
+3. Renommer éventuellement `publish-unified-rc.yml` (il publie aussi le stable) et rendre les noms de workflows indépendants de la version (ils doivent aujourd'hui être édités à chaque version).
+4. Option : élargir `CURRENT_HEADER` ou ajouter un contrôle des versions obsolètes dans le reste de la documentation courante.
+
+### V6. Limites de vérification
+Je n'ai pas pu télécharger les archives de la release (`gh release download` passe par GraphQL, refusé ici) : les empreintes SHA-256 et le contenu des zips ne sont donc pas contrôlés par moi ; je m'appuie sur l'API (tag, assets) et sur la CI. Aucun test Windows réel, manette, Wine/Proton/Batocera ou jeu possible ici ; pas de compilation MSVC ; pas de comparaison avec le runtime Microsoft. Aucune modification de code, DLL, snapshot, version, tag ou release de ma part.
