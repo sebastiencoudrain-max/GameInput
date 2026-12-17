@@ -388,13 +388,28 @@ struct Runtime {
         if(stopFailed)return;
         for(const auto& item:credits){
             const auto& c=item.second;
-            if(session->read(c.lease).access==Access::ok)heldPort.credit(c.lease.connection,c.returned);
+            const auto access=session->read(c.lease).access;
+            const bool extended=access==Access::ok&&heldPort.credit(c.lease.connection,c.returned);
+#ifdef GAMEINPUT_UNIFIED_TEST_TRANSPORT
+            static unsigned creditReports=0;
+            if(creditReports<24){++creditReports;trace("held test credit epoch=%llu returned=%llu access=%u extended=%u",
+                static_cast<unsigned long long>(c.lease.connection.epoch),static_cast<unsigned long long>(c.returned),
+                static_cast<unsigned>(access),static_cast<unsigned>(extended));}
+#else
+            (void)extended;
+#endif
         }
         for(const auto& item:starts){
             const auto& m=item.second;
             if(micros()-m.issued>100000u||session->read(m.lease).access!=Access::ok)continue;
             const auto reply=heldPort.heldOutput(m.lease.connection,m.value,m.duration,m.issued);
             if(reply.main==Output::error)trace("held start/update failed");
+#ifdef GAMEINPUT_UNIFIED_TEST_TRANSPORT
+            static unsigned startReports=0;
+            if(startReports<8){++startReports;trace("held test request epoch=%llu issued=%llu duration=%u main=%u",
+                static_cast<unsigned long long>(m.lease.connection.epoch),static_cast<unsigned long long>(m.issued),
+                m.duration,static_cast<unsigned>(reply.main));}
+#endif
         }
     }
     HRESULT refresh() {

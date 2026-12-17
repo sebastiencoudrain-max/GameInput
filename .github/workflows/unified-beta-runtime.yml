@@ -208,7 +208,9 @@ jobs:
           Push-Location $dir
           try {
             & .\held_facade_probe.exe 2>&1 | Tee-Object -FilePath $log -Append
-            if ($LASTEXITCODE -ne 0) { throw 'Held facade probe failed' }
+            $probeExit = $LASTEXITCODE
+            Get-ChildItem 'gameinput-unified-*.log' -File | ForEach-Object { Get-Content $_.FullName }
+            if ($probeExit -ne 0) { throw 'Held facade probe failed' }
             $trace = Get-ChildItem 'gameinput-unified-*.log' -File
             if (@($trace).Count -ne 1) { throw 'Held trace missing' }
             $content = Get-Content $trace.FullName
