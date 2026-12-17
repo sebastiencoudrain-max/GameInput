@@ -1,4 +1,4 @@
-name: Gameinput unified rc.4 - fault isolation and adaptive runtime
+name: Gameinput unified rc.5 - fault isolation and adaptive runtime
 on:
   push:
     branches: [main, migration/monorepo]
@@ -102,6 +102,12 @@ jobs:
           correlation_tests.exe
           if errorlevel 1 exit /b 1
           cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%GAMEINPUT_SDK_INCLUDE%" tests\unified\partial_facade_probe.cpp /Fe:partial_facade_probe.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT tests\unified\adjacent_history_tests.cpp /Fe:adjacent_history_tests.exe
+          if errorlevel 1 exit /b 1
+          adjacent_history_tests.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%GAMEINPUT_SDK_INCLUDE%" tests\unified\history_facade_probe.cpp tests\unified\history_facade_probe_v1.cpp /Fe:history_facade_probe.exe
           if errorlevel 1 exit /b 1
           cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT tests\unified\callback_registry_tests.cpp /Fe:callback_registry_tests.exe
           if errorlevel 1 exit /b 1
@@ -389,16 +395,38 @@ jobs:
               if ($LASTEXITCODE -ne 0) { throw "Partial inventory $mode failed: $LASTEXITCODE" }
             } finally { Pop-Location }
           }
+      - name: Verify quiet-current history and long-session diagnostic schema (synthetic SDK v0/v1)
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $log = Join-Path $PWD 'package/HISTORY_TESTS.txt'
+          $dir = Join-Path $PWD 'isolated-history'
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          Copy-Item fixtures/gameinput.dll,history_facade_probe.exe $dir
+          @('[Backend]','Mode=XInput','[Logging]','Enabled=true') | Set-Content -Encoding ascii "$dir/gameinput.ini"
+          Push-Location $dir
+          try {
+            & .\history_facade_probe.exe 2>&1 | Tee-Object -FilePath $log -Append
+            if ($LASTEXITCODE -ne 0) { throw 'Quiet current SDK fixture failed' }
+            $trace = Get-ChildItem 'gameinput-unified-*.log' -File
+            if (@($trace).Count -ne 1) { throw 'History trace missing' }
+            $content = Get-Content $trace.FullName
+            if (!($content | Select-String -Quiet -Pattern 'adjacent direction=next .*quiet_current_end=[1-9][0-9]*.*final=1')) { throw 'Quiet current diagnostic absent' }
+            if (!($content | Select-String -Quiet -Pattern 'api_reads .*v1_current=[1-9][0-9]* v1_next=[1-9][0-9]* v1_previous=[1-9][0-9]* final=1')) { throw 'ABI diagnostics absent' }
+            if (!($content | Select-String -Quiet -Pattern 'history_window .*capacity=512 .*final=1') -or !($content | Select-String -Quiet -Pattern 'history_device .*latest_in_ring=[01] readable=[01] final=1')) { throw 'History diagnostics absent' }
+            $content | Select-String 'adjacent direction=|api_reads |history_window |history_device ' | ForEach-Object { $_.Line } | Add-Content $log
+          } finally { Pop-Location }
       - name: Package verified unified runtime only
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $info = (Get-Item package/gameinput.dll).VersionInfo
-          if ($info.FileVersion -ne '0.1.0-rc.4' -or !$info.IsPreRelease) { throw 'Wrong RC metadata' }
+          if ($info.FileVersion -ne '0.1.0-rc.5' -or !$info.IsPreRelease) { throw 'Wrong RC metadata' }
           Copy-Item unified/gameinput.ini,unified/README.md,unified/TEST_FR.md,unified/VERSION,LICENSE,THIRD_PARTY_NOTICES.md,UPSTREAM_SOURCES.json,CHANGELOG.md package
           Copy-Item -LiteralPath $env:SDL_DLL -Destination package/SDL3.dll
           Copy-Item -LiteralPath $env:SDL_LICENSE -Destination package/SDL3-LICENSE.txt
-          @("Source: $env:GITHUB_SHA","Version: 0.1.0-rc.4","Architecture: ${{ matrix.arch }}","Provided INI: Hybrid, XInput primary, correlation observation only; missing INI defaults to XInput") | Set-Content -Encoding ascii package/BUILD_INFO.txt
+          @("Source: $env:GITHUB_SHA","Version: 0.1.0-rc.5","Architecture: ${{ matrix.arch }}","Provided INI: Hybrid, XInput primary, correlation observation only; missing INI defaults to XInput") | Set-Content -Encoding ascii package/BUILD_INFO.txt
           Push-Location package
           try {
             Get-ChildItem -File | Sort-Object Name | ForEach-Object {
@@ -407,6 +435,6 @@ jobs:
           } finally { Pop-Location }
       - uses: actions/upload-artifact@v4
         with:
-          name: gameinput-unified-0.1.0-rc.4-${{ matrix.arch }}
+          name: gameinput-unified-0.1.0-rc.5-${{ matrix.arch }}
           path: package/
           if-no-files-found: error

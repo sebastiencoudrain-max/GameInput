@@ -1,6 +1,6 @@
 # Gameinput — integration branch / branche d'intégration
 
-**GameInput unified 0.1.0-rc.4 — candidate for physical testing, conservative hybrid plus correlation and opt-in controlled handoff.** Specialized engines still build separately. Do not mix or overwrite their standalone DLLs. No production release is created from this branch.
+**GameInput unified 0.1.0-rc.5 — candidate for physical testing, conservative hybrid plus correlation and opt-in controlled handoff.** Specialized engines still build separately. Do not mix or overwrite their standalone DLLs. No production release is created from this branch.
 
 This branch is the shared development laboratory for the future multi-backend GameInput runtime. The specialized branches remain independently maintained:
 
@@ -75,3 +75,7 @@ The candidate protects temporal reads per observed generation, retries failed mo
 ## 0.1.0-rc.4 — SDL guard and isolated Held experiment
 
 Review of InputFusion and pinned SDL 3.4.22 supports explicit override-priority hints before owned SDL initialization. Shared initialized SDL is not reconfigured. Add whitelisted backend/logging environment overrides. Held experimental mode is admitted only by exclusive XInput; stop and expiry latch per generation, and successful game-current reads extend software deadlines without motor writes. Preserve zero edges before starts. SDL3 and Hybrid retain Pulse, not speculative renewal. Default remains Pulse=250. No change to upstream trees or stable branches. See the living recipe and Held research specification.
+
+## 0.1.0-rc.5 — quiet current reference and long-session diagnostics
+
+Retain existing snapshots and global ring limits. Only an exact current identity for the same freshly observed generation with forward filtering can return normal no-reading after eviction. Other directions/filters may cross a gap and retain TOO_OLD. Portable and isolated SDK v0/v1 tests characterize >512 changes, wake and reconnect; no Microsoft runtime behavior measured. The long-session trace reports adjacency classifications, API entry counts and each current generation's retention/readability/change age. Logging remains optional; 64 MiB cap per file with explicit saturation marker.

@@ -1,4 +1,4 @@
-# Recette physique courante — GameInput unifié 0.1.0-rc.4 (FR)
+# Recette physique courante — GameInput unifié 0.1.0-rc.5 (FR)
 
 Document de recette vivant. Les recettes RC1–RC3 d’origine restent dans le dépôt pour traçabilité ; suivre ce fichier pour la candidate courante.
 
@@ -24,7 +24,7 @@ Sur **une seule** manette à la fois, appuyer distinctement sur A, B, X, Y, rel�
 
 Sauvegarder le journal et redémarrer, Mode=Hybrid, Correlation=Adaptive, PairedOwner=Secondary, ManualOwnership=false. Refaire les actions distinctives sur **une** manette puis relâcher complètement. Après confirmation provisoire et temporisation neutre, vérifier adaptive=1, départ de l'ancien périphérique et arrivée d'une nouvelle génération, nombre visible inchangé. Tester commandes/vibrations de la manette transférée puis d'une non transférée. Déconnecter la manette transférée ou modifier la topologie : retour conservateur, aucune ancienne génération réutilisée. Si des boutons ou vibrations ne fonctionnent plus, fermer le jeu et restaurer Correlation=Observe / PairedOwner=Primary (ou beta.4). Ne pas activer Adaptive en usage courant avant recette complète. Capabilities (alternative) ne transfère que si des canaux moteurs supplémentaires sont disponibles.
 
-**Attendues :** erreurs distinctes de no_reading à zéro sur essai normal, pas de manettes dupliquées, pas de vibration diffusée, aucun changement de propriétaire en mode Observe. Tester explicitement les deux priorités et les périphériques USB/BT. En cas d'échec, fournir le fichier gameinput-unified-PID.log et la configuration exacte, transport/état du service, action effectuée. RENNSPORT valide un périmètre monojoueur, pas le multijoueur simultané.
+**Attendues :** erreurs distinctes de no_reading à zéro sur essai normal, pas de manettes dupliquées, pas de vibration diffusée, aucun changement de propriétaire en mode Observe. Tester explicitement les deux priorités et les périphériques USB/BT. En cas d'échec, fournir le fichier gameinput-unified-PID-STARTTICK.log et la configuration exacte, transport/état du service, action effectuée. RENNSPORT valide un périmètre monojoueur, pas le multijoueur simultané.
 
 **Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :
 
@@ -53,7 +53,7 @@ En configuration habituelle, lancer puis fermer le jeu plusieurs fois, tester la
 
 ## G — diagnostic XInput et Release (complément de revue RC3)
 
-- Sous XInput puis Hybrid, garder le journal activé ; reproduire une anomalie USB/BT et consulter `xinput result` (code numérique natif, slot logique, nombre de sondes, plage monotone et longest_run/longest_span_ms). Conserver le journal dès la reproduction : le plafond de 256 Kio peut masquer les derniers rapports. Les codes 0 et 1167 sont distincts, les autres restent des erreurs incertaines. Aucun seuil ne transforme une erreur en déconnexion. Les sondes intermittentes ne prouvent pas une panne continue.
+- Sous XInput puis Hybrid, garder le journal activé ; reproduire une anomalie USB/BT et consulter `xinput result` (code numérique natif, slot logique, nombre de sondes, plage monotone et longest_run/longest_span_ms). Conserver le journal dès la reproduction : le plafond de 64 Mio peut masquer les derniers rapports. Les codes 0 et 1167 sont distincts, les autres restent des erreurs incertaines. Aucun seuil ne transforme une erreur en déconnexion. Les sondes intermittentes ne prouvent pas une panne continue.
 - Si `hybrid stop barrier pending` apparaît après 2 s observées, vérifier que les nouveaux démarrages de moteur restent refusés jusqu'à récupération ; noter `hybrid stop barrier recovered` et les conditions réelles. Ne pas forcer de vibration en défaut.
 - La sonde Windows synthétique enregistre une énumération asynchrone, bloque volontairement son premier callback, libère la dernière référence COM d'un scope indépendant depuis un autre thread, attend un retour non bloquant, puis libère le callback avec contexte encore valide. Le test exige une seule invocation et la trace de Release en vol. Comparaison avec la DLL Microsoft native : non réalisée.
 - Held n’était pas exposé dans la RC3 ; voir la recette expérimentale H pour RC4.
@@ -91,3 +91,10 @@ Piste prioritaire distincte de RENNSPORT : [Proton #10366, DreamWorks Shrek 2 Re
 | RC4 | Hints SDL, environnement, Held XInput opt-in | A–H ; I pour un jeu exigeant v1 |
 
 Pour la RC4, suivre toutes les sections applicables. Un succès des simulations CI n’est pas une recette physique. Ne pas promouvoir sans décision explicite.
+
+## RC5 — session longue et historique multi-manettes
+
+- Conserver `[Logging] Enabled=true` ; noter la priorité, la durée de session et les phases. Les journaux incluent PID et tick de création, avec plafond de 64 Mio et marqueur explicite de saturation. Aucun envoi automatique.
+- Commencer avec deux manettes, laisser A au repos, jouer avec B assez longtemps pour saturer le journal, réutiliser A sans déconnexion si possible puis répéter après retrait/réveil ; vérifier commandes et vibrations du matériel motorisé. Faire une session longue en configuration habituelle, sans activer Adaptive ou Held par inadvertance.
+- Examiner `history_device` (sequence, latest_in_ring, readable, age_ms), `adjacent direction=next` (quiet_current_end), previous/global/other et vraies erreurs, `api_reads` (v0 core incluant v1, v1 entry séparé), et heartbeat. Les compteurs cumulatifs ne sont pas un taux de perte de commandes.
+- Noter les anomalies ressenties et la fermeture ; l'absence de rapport final peut correspondre à un arrêt sans appel explicite de shutdown. Ne pas modifier le service Bluetooth Priority pour cet essai.
