@@ -1,0 +1,128 @@
+name: Compatibility report / Rapport de compatibilité
+description: Share a successful, partial or failed real-hardware GameInput test.
+title: "[Compatibility]: "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you! / Merci ! Report the exact setup and what actually happened.
+        Read the [community compatibility guide](https://github.com/sebastiencoudrain-max/GameInput/blob/main/docs/compatibility/COMMUNITY_COMPATIBILITY.md).
+        This issue is **public**. Do not attach raw gameplay logs, personal data, private paths, device serials, credentials or game files.
+        Test only where game-local DLL replacement is permitted; do not bypass anti-cheat or integrity protections.
+  - type: input
+    id: release
+    attributes:
+      label: DLL variant and exact release / Variante et version exacte
+      placeholder: "Unified 0.1.0-rc.5 / XInput 1.5.0 / other tag"
+    validations:
+      required: true
+  - type: input
+    id: game
+    attributes:
+      label: Game and version / Jeu et version
+      placeholder: "Title, build/version (or unknown)"
+    validations:
+      required: true
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating system / Système
+      options:
+        - Windows 11
+        - Batocera
+        - Linux Mint
+        - Ubuntu
+        - SteamOS / Steam Deck
+        - Bazzite
+        - CachyOS
+        - Nobara
+        - ChimeraOS
+        - Other / Autre
+    validations:
+      required: true
+  - type: input
+    id: osrunner
+    attributes:
+      label: OS build and exact runner / Version du système et du runner
+      placeholder: "Batocera 44 + exact Proton or UMU version; Windows native = N/A runner"
+    validations:
+      required: true
+  - type: dropdown
+    id: architecture
+    attributes:
+      label: Actual game EXE architecture / Architecture de l'exécutable
+      options:
+        - x64
+        - x86
+        - Unknown / Inconnue
+    validations:
+      required: true
+  - type: textarea
+    id: controllers
+    attributes:
+      label: Controller(s) and connection / Manettes et connexion
+      description: Model(s), USB/Bluetooth/other, number connected and usable, motor availability if known.
+      placeholder: "Model, USB/BT, count, motor, controller order service if used"
+    validations:
+      required: true
+  - type: textarea
+    id: configuration
+    attributes:
+      label: Configuration and provenance / Configuration et provenance
+      description: Backend and priority, Steam Input, Pulse/Held, relevant INI/overrides, exact artifact/SHA-256 if known, and whether DLL loading was confirmed. No private paths.
+      placeholder: "Backend=Hybrid, priority=XInput, SDL3; Steam Input=unknown; artifact=..."
+    validations:
+      required: true
+  - type: dropdown
+    id: baseline
+    attributes:
+      label: Behavior without the adapter / Comportement sans notre DLL
+      options:
+        - Works / Fonctionne
+        - Partly works / Partiel
+        - Fails / Échec
+        - Not tested / Non testé
+    validations:
+      required: true
+  - type: dropdown
+    id: verdict
+    attributes:
+      label: Overall result / Résultat global
+      options:
+        - Works / Fonctionne
+        - Partly works / Partiel
+        - Fails / Échec
+        - Inconclusive / Non concluant
+    validations:
+      required: true
+  - type: textarea
+    id: feature_results
+    attributes:
+      label: Feature results / Résultats détaillés
+      description: "For each feature: Pass / Partial / Fail / Not tested / N/A. N/A rumble for a motorless controller. Only report tests actually performed."
+      value: |
+        - Game launch:
+        - Controller detection:
+        - Buttons/sticks/triggers in gameplay:
+        - Main rumble and stop:
+        - Independent trigger rumble:
+        - Disconnect/reconnect:
+        - Multiple controllers/no duplicates:
+        - Simultaneous input (if supported by the game):
+        - Exit/relaunch:
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps and observations / Étapes et observations
+      description: Describe the steps, approximate session duration, expected vs actual. Mention baseline comparison if possible. No raw logs; ask for an authorized private route if needed.
+    validations:
+      required: true
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Public report / Rapport public
+      options:
+        - label: I have removed private information and raw gameplay logs. / J'ai retiré les informations privées et journaux bruts.
+          required: true

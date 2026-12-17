@@ -6,6 +6,7 @@
 |---|---|
 | Installation du runtime unifié | [Unified guide](../unified/README.md) · [Recette FR — document de test courant](../unified/TEST_FR.md) |
 | Installation XInput indépendante (FR/EN) | [Guide FR](installation/GUIDE_UTILISATEUR.md) · [User guide EN](installation/USER_GUIDE.md) · [Linux FR](installation/INSTALLATION_LINUX_FR.md) · [Linux EN](installation/LINUX_INSTALLATION.md) |
+| Compatibilité communautaire du runtime unifié | [Community compatibility / Compatibilité](compatibility/COMMUNITY_COMPATIBILITY.md) · [Report template / Modèle](compatibility/COMMUNITY_REPORT_TEMPLATE.md) |
 | Diagnostic et compatibilité XInput | [CLI](compatibility/GAMEINPUT_TEST.md) · [Test Center](compatibility/GAMEINPUT_TEST_CENTER.md) · [Compatibility register](compatibility/COMPATIBILITY.md) |
 | Développement | [Integration](../INTEGRATION.md) · [Development](development/DEVELOPMENT.md) · [API v1](development/GAMEINPUT_V1.md) · [Multidevice](development/MULTIDEVICE_ARCHITECTURE.md) · [Hotplug roadmap](development/HOTPLUG_ROADMAP.md) · [Hotplug performance](development/HOTPLUG_PERFORMANCE.md) · [Input latency](development/INPUT_LATENCY.md) · [Configuration](configuration/CONFIGURATION_ROADMAP.md) |
 | Relectures | [Questions RC2](../reviews/claude.ai) · [Réponses RC2/RC3](../reviews/claude-response.md) · [Revue documentaire](../reviews/claude-revu.md) · [Pre-RC review](research/PRE_RC_REVIEW.md) · [Audit 1.2](research/AUDIT_1.2.0.md) · [Audit 1.3](research/AUDIT_1.3.0.md) |

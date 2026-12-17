@@ -13,7 +13,7 @@ The unified game-local DLL implements a partial GameInput v0/v1 compatibility la
 | GameInput2XInput stable (1.5.0 on 2026-12-17) | Stable, dedicated XInput branch; scoped RENNSPORT acceptance | [Latest stable](https://github.com/sebastiencoudrain-max/GameInput/releases/latest) |
 | GameInput2XInput 1.6.0 RC1 | Independent XInput candidate | [Pre-release](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/v1.6.0-rc1) |
 | GameInput2SDL3 POC 0.7.0 | Independent SDL3 experiment | [Pre-release](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/sdl3-poc-0.7.0) |
-| GameInput unified | RC5 in development; latest published candidate | [Unified RC4](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/gameinput-unified-0.1.0-rc.4) — choose actual EXE architecture |
+| GameInput unified | Published RC5 pre-release; community testing | [Unified RC5](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/gameinput-unified-0.1.0-rc.5) — choose actual EXE architecture |
 
 Do not mix DLLs and INIs from different engines or install in a system directory. For stable XInput installation, use the [stable branch README](https://github.com/sebastiencoudrain-max/GameInput/tree/master). For this unified candidate, follow the instructions below.
 
@@ -23,6 +23,7 @@ Do not mix DLLs and INIs from different engines or install in a system directory
 |---|---|
 | Install and configure the unified candidate | [Unified runtime guide](unified/README.md) |
 | Test on Batocera/Wine/Proton and report results | [Recette physique FR (document courant)](unified/TEST_FR.md) |
+| Submit a community compatibility report / Déposer un retour | [Community compatibility](docs/compatibility/COMMUNITY_COMPATIBILITY.md) |
 | Check compatibility and diagnostic tools | [Documentation index](docs/README.md) |
 | Understand architecture, integration and source pins | [Integration plan](INTEGRATION.md) · [Branch policy](docs/BRANCHING.md) · [Source manifest](UPSTREAM_SOURCES.json) |
 | Read changes and reviews | [Changelog](CHANGELOG.md) · [Technical review](reviews/claude-response.md) · [Documentation review](reviews/claude-revu.md) |

@@ -1,5 +1,7 @@
 # Compatibility / Compatibilité
 
+> **Unified runtime / Runtime unifié :** for the current community testing matrix and report form, see [Community compatibility / Compatibilité communautaire](COMMUNITY_COMPATIBILITY.md). This historical register covers the standalone XInput line and research branches.
+
 ## Evidence / Éléments vérifiés
 
 | Variant | Verified evidence | Not verified |
@@ -95,7 +97,7 @@ Cross-game research: [Proton #9654](https://github.com/ValveSoftware/Proton/issu
 1. Reproduce the issue without the adapter, using a recorded game build, Proton version, controller and transport. Check whether a supported runner or official fix already resolves it.
 2. Confirm that the game actually uses GameInput and that the required interface/ABI is supported before testing the adapter. Start with one controller and the stable [1.3.0 release](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.3.0) where appropriate. For non-GameInput cases use standalone diagnostics and baseline comparisons instead.
 3. Only test where DLL replacement is permitted; do not bypass anti-cheat or integrity controls. Back up the original DLL and restore it if the test fails. For protected online titles, limit testing to permitted diagnostics.
-4. Report positive, negative and partial results using the template below in [GitHub Issues](https://github.com/sebastiencoudrain-max/gameinput2xinput/issues/new). Include exact versions, connection/reconnection behavior, and sanitized logs; note whether a controller-reassignment service is running.
+4. Report positive, negative and partial results using the template below in [GitHub Issues](https://github.com/sebastiencoudrain-max/gameinput2xinput/issues/new). Include exact versions, connection/reconnection behavior and a description of the observed result; do not post raw gameplay logs. Note whether a controller-reassignment service is running. Use the [community report page](COMMUNITY_COMPATIBILITY.md) if Issues are unavailable.
 
 **FR :** ces jeux sont proposés aux volontaires pour enrichir la matrice de compatibilité, et non déclarés compatibles. Les signalements externes ne prouvent ni un défaut encore présent dans tous les Proton récents, ni son origine GameInput. Les jeux sans dépendance GameInput confirmée relèvent d'abord du diagnostic. Tous les résultats sont utiles, y compris les échecs. Aucun changement de statut ne sera effectué sans résultat documenté.
 
@@ -128,7 +130,7 @@ Classic low/high rumble and stop:
 Independent trigger rumble:
 Disconnect/reconnect:
 Game exit and repeated launch:
-Relevant sanitized logs:
+Relevant observations (no raw logs; arrange private submission if needed):
 Rollback result:
 ```
 
