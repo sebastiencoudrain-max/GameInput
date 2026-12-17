@@ -295,3 +295,81 @@ Vous indiquez que la v1 n'a pas la même granularité de statut que la v0. **Je 
 - **P2** : thread propriétaire partagé (callbacks lents) ; test de contrat v0/v1 sur la **vraie** DLL Microsoft (S2.2) ; histogramme des codes XInput (S3).
 - **P3** : test façade « `Release` pendant callback » ; trace de barrière Hybrid prolongée ; `HoldLivenessMs`/`HoldCapMs` à calibrer.
 - **Retirés** : conversion des `assert` (erreur de ma part) ; réserve sur `Unregister` d'un autre token ; proposition de retrait de `InputEnabled`.
+
+---
+
+# Analyse d'InputFusion (xan105) et retour sur `HELD_RUMBLE.md` — commit relu `5c0c506`
+
+Date : 17 décembre 2026. Contre-revue uniquement : aucune intégration au runtime, aucune modification des versions stables.
+
+## T0. Sources et méthode
+
+- **Lu** : dépôt [xan105/InputFusion](https://github.com/xan105/InputFusion) au commit `e431a31` (16 décembre 2026, LGPL-3.0) : `src/XInput/xinput.cpp` (416 lignes, en entier), `src/InputFusion.cpp` (en entier), `src/flags.cpp`, `src/dllmain.cpp`, `InputFusion.ini`, `ENV.md`, `src/GameInput/*` (squelette) ; extraits du SDL3 3.4.16 embarqué (`SDL_joystick.c`, `SDL_gameinput.cpp`, `SDL_gameinputjoystick.cpp`).
+- **Vérifié sur le binaire officiel** : j'ai téléchargé `SDL3-devel-3.4.22-VC.zip` (votre version épinglée) ; **son SHA-256 est identique** à `SDL_SDK_SHA256` de `unified-beta-runtime.yml`. J'ai inspecté les chaînes des DLL x64, x86 et arm64 et les en-têtes.
+- **Non fait** : aucune exécution d'InputFusion ni de SDL ; DInput, WinMM, Lua non lus ; le code source de SDL 3.4.22 n'est pas dans l'archive de développement (seulement DLL, `.lib` et en-têtes).
+
+## T1. Ce qu'est InputFusion, et sa partie GameInput
+
+- **XInput** : traduction XInput → SDL3, sans machine d'état : chaque `XInputGetState` lit SDL (`SDL_GetGamepadFromPlayerIndex`), appelle `SDL_UpdateGamepads()` et incrémente `dwPacketNumber` à **chaque appel**.
+- **GameInput** : **squelette**. `GameInputCreate` renvoie un singleton statique ; `GetCurrentReading`, `RegisterDeviceCallback`, `FindDeviceFromId`, `GetDeviceInfo`… renvoient `E_NOTIMPL`, `GetCurrentTimestamp` renvoie 0, `UnregisterCallback` renvoie `true` sans rien faire, `SetRumbleState` ne fait rien. **Aucune idée à reprendre de ce côté.** Le README annonce d'ailleurs « Under development ».
+- **Tests** : aucun test automatisé dans le dépôt (workflow de build + tableur de compatibilité). Votre dossier de tests est sans commune mesure.
+
+## T2. Points où votre conception est meilleure (lus, non exécutés)
+
+1. **Fil unique propriétaire.** Chez eux, une boucle d'événements appelle `SDL_CloseGamepad` à la suppression pendant que le fil du jeu utilise le `SDL_Gamepad*` obtenu : course plausible sur pointeur libéré. Votre `OwnerLoop` évite cette classe de défauts.
+2. **Numéro de paquet.** Un numéro qui change à chaque appel défait la détection de changement des jeux ; votre sémantique « change seulement si l'état change » est la bonne.
+3. **Batterie.** `percent == -1` (inconnu) tombe dans `percent <= 7` → `BATTERY_LEVEL_EMPTY`. Défaut de leur côté, sans objet pour GameInput v0/v1.
+4. **Amorçage.** Leur premier appel peut renvoyer `NOT_CONNECTED` avant l'ouverture asynchrone des manettes ; vous amorcez l'inventaire avant de publier la façade.
+
+## T3. Idées retenues ou écartées
+
+| # | Idée d'InputFusion | Intérêt pour vous | Décision proposée |
+|---|---|---|---|
+| 1 | Sémantique de durée de vibration SDL (`duration 0`) | Voir T5 : **ne pas s'appuyer dessus** (comportement non documenté) | Renoncer à l'idée ; garder les impulsions finies renouvelées |
+| 2 | Forcer `SDL_HINT_JOYSTICK_GAMEINPUT=0` quand on est la DLL GameInput | Voir T4 : durcissement utile, pas un défaut avéré | P3 : fixer le hint (et `_RAW`) avant `SDL_InitSubSystem`, tracer sa valeur |
+| 3 | Option « VID/PID réel » (`DEVICE_VID_PID`) vs faux Xbox 360 par défaut | Faible/moyen : les jeux qui choisissent leurs glyphes d'après VID/PID | À examiner dans votre `GetDeviceInfo` avant toute option |
+| 4 | Capacités déduites des propriétés SDL (sans fil, vibration…) | Faible : vous le faites déjà pour les moteurs (masques 3/12) | Rien |
+| 5 | Réglages par variable d'environnement en plus de l'INI | Utile sous Proton (options de lancement) | P3, après la recette |
+| 6 | Tableur de compatibilité par jeu | Votre `docs/COMPATIBILITY.md` joue ce rôle | Rendre les retours de testeurs comparables (jeu, build, pilote, manette, transport) |
+| 7 | `DEVICE_ALWAYS_CONNECTED` (slots XInput toujours « connectés » avec données factices) | Nul pour GameInput ; masquerait les erreurs | Écarté. Seul enseignement : des jeux (Tormented Souls 2, Fuga 3, cités par eux) ne réessaient pas après un « non connecté » : à garder en tête pour la recette |
+| 8 | Lua, Detours/injection, DInput, WinMM, LED PlayStation | Hors périmètre, surface d'attaque | Écarté |
+
+**Licence.** LGPL-3.0 : ne reprendre que des **idées**, pas de code (je ne suis pas juriste).
+
+## T4. Vérification du point « hint GameInput de SDL » sur le binaire officiel
+
+**Question.** Votre DLL appelle `SDL_InitSubSystem(SDL_INIT_GAMEPAD)` (`gameinput_unified.cpp:765`) sans fixer de hint. Le pilote joystick GameInput de SDL charge `gameinput.dll` par `SDL_LoadObject` (`SDL_gameinput.cpp:36`), donc potentiellement **votre propre DLL**.
+
+**Constats sur `SDL3.dll` 3.4.22 (x64, x86, arm64)** :
+- Le pilote GameInput **est compilé** (chaînes `gameinput.dll`, `GameInputCreate`, `IGameInput::RegisterDeviceCallback`, `SDL_JOYSTICK_GAMEINPUT`).
+- La chaîne **`SDL_JOYSTICK_GAMEINPUT_RAW` est absente** dans les trois architectures : le mode « raw GIP » (qui serait actif par défaut avec les en-têtes GameInput ≥ 3) est **compilé hors de la DLL officielle**.
+- Dans le code SDL 3.4.16 lu (`SDL_gameinputjoystick.cpp:28-35, 409`), le défaut de `SDL_HINT_JOYSTICK_GAMEINPUT` est **faux hors GDK** : `GAMEINPUT_JoystickInit` retourne alors sans appeler `GameInputCreate`. Je n'ai pas le source 3.4.22 ; je suppose ce défaut inchangé, ce qui n'est pas vérifié.
+
+**Conclusion.** Avec votre configuration actuelle, SDL **ne charge pas** votre `gameinput.dll` par défaut. Ce n'est **pas un défaut**. Le risque ne survient que si `SDL_JOYSTICK_GAMEINPUT=1` est présent dans l'environnement (lanceur, option utilisateur). Dans ce cas, le rappel serait neutralisé par la garde `starting` (`ERROR_BUSY`, `gameinput_unified.cpp:807`), donc sans blocage, mais indirectement. **Durcissement proposé (P3)** : appeler `SDL_SetHint(SDL_HINT_JOYSTICK_GAMEINPUT,"0")` (et `SDL_HINT_JOYSTICK_GAMEINPUT_RAW`, si la constante existe dans votre en-tête) avant l'init, avec une trace de la valeur effective. *Test* : variable d'environnement `SDL_JOYSTICK_GAMEINPUT=1` au lancement de la sonde Windows ; vérifier l'absence de `GameInputCreate` réentrant dans le journal.
+
+Même question, non tranchée : le pilote **XInput** de SDL voit-il aussi les manettes XInput que lit votre backend XInput en Hybrid ? Votre partition Hybrid couvre ce cas ; je n'ai pas vérifié ses tests pour ce scénario précis.
+
+## T5. Avertissement : la durée 0 de SDL n'est pas un contrat
+
+Dans SDL 3.4.16 (`SDL_joystick.c` ~l. 2057-2080 ; reprise ~l. 2780 ; `SDL_RUMBLE_RESEND_MS 2000` dans `SDL_sysjoystick.h:241`), une valeur non nulle avec `duration_ms == 0` ne programme **aucune expiration** et déclenche une ré-émission toutes les 2 s. InputFusion s'en sert implicitement (il passe toujours 0). **Mais** la documentation officielle 3.4.22 d'`SDL_RumbleGamepad` dit seulement « the duration of the rumble effect, in milliseconds » et ne définit pas `0`. C'est un détail d'implémentation, pas une garantie. Je retire donc ma suggestion précédente : votre choix de **renouveler des impulsions finies** côté SDL (`HELD_RUMBLE.md`) est le bon, parce qu'il repose sur le contrat documenté. Cela rejoint aussi un fait important : l'expiration SDL ne s'exécute que lors de `SDL_UpdateGamepads`/`SDL_UpdateJoysticks`, donc tout arrêt dépend de votre fil propriétaire.
+
+## T6. Retour sur `unified/research/HELD_RUMBLE.md` (réponse à « signaler toute contradiction »)
+
+**Points sur lesquels je me range à votre version (mes propositions précédentes étaient moins bonnes) :**
+- **Pas de crédit pour les lectures historiques ni temporelles.** Mon tableau S1 créditait `GetNext/GetPrevious/GetTemporalReading` : c'était une erreur, une lecture du passé n'établit pas un usage en cours.
+- **Le changement d'intensité ne réinitialise pas le plafond.** Ma règle « redémarrer le plafond si la valeur change » permettait à un jeu à retour de force (valeur différente à chaque image) d'obtenir une durée infinie. Votre règle est plus sûre.
+- **SDL = renouvellement d'impulsions finies, avec cadence bornée et échec de renouvellement géré** : cohérent avec le contrat documenté (voir T5).
+
+**Contradictions ou trous restants, à trancher avant l'étape « physique » :**
+1. **Relance immédiate après le plafond (contradiction interne).** Vous écrivez qu'un nouvel épisode peut commencer sur « une nouvelle demande explicite après l'arrêt définitif » et, en gate 3, qu'une demande continue « devrait s'arrêter par défaut à 30 s ». Or un jeu qui renvoie `SetRumbleState` à chaque image (cas courant) émet une nouvelle demande non nulle dès l'arrêt : la vibration **redémarre aussitôt**, ce qui contredit « s'arrête à 30 s » et rend le plafond purement cosmétique. Il faut une règle explicite : par exemple un **verrou de plafond** — après expiration par plafond, toute demande **identique** est ignorée jusqu'à une demande nulle ou une génération différente (ou un délai de refroidissement fixé). Une demande d'intensité **différente** après le plafond reste le cas à décider : la refuser réintroduit le défaut du retour de force (infini), l'accepter aussi ; il faut choisir et documenter. Test portable : demande non nulle identique émise à chaque tick pendant 90 s avec plafond 30 s.
+2. **Raison d'être du plafond.** La vivacité (300 ms) couvre déjà « le jeu a cessé de lire ». Le plafond ne protège que « le jeu lit en continu et ne coupe jamais la vibration », ce que GameInput réel laisserait durer. À dire explicitement dans le document : le plafond est un **filet de sécurité d'émulation**, pas une fidélité GameInput, et peut couper un effet légitime de plus de 30 s (2 réglages à valider avec un jeu réel).
+3. **Premier créneau d'un épisode.** Non spécifié : avant tout crédit, l'échéance initiale est-elle `PulseMs` (250) ou la fenêtre de vivacité (300) ? À fixer pour que Held ne soit jamais *plus court* que Pulse.
+4. **Crédit par lecture « actuelle » et jeux qui lisent pour l'interface.** Un menu qui lit les manettes sans que le jeu vibre n'ouvre pas d'épisode (puisque les crédits ne peuvent pas démarrer), mais prolonge un épisode déjà ouvert : cas à ajouter à la matrice (lecture d'interface pendant un effet commandé avant la pause).
+5. **Lectures sans filtre sur plusieurs manettes.** « Crédite seulement l'appareil renvoyé » est cohérent ; ajouter l'effet inverse dans la matrice : une manette A qui vibre, le jeu lit en boucle sans filtre et reçoit toujours B → A doit s'arrêter en 300 ms. C'est le comportement voulu mais surprenant.
+6. **Exactitude du libellé « SDL requiert un renouvellement ».** Vrai selon le contrat, à condition de ne pas passer 0 (voir T5) ; l'indiquer pour éviter qu'un futur contributeur « simplifie » avec `duration 0`.
+
+## T7. Priorités après cette passe
+
+- **P3** : durcissement des hints SDL (T4) ; option VID/PID (T3-3) ; variables d'environnement (T3-5).
+- **À trancher dans `HELD_RUMBLE.md`** avant implémentation : verrou de plafond et relance (T6-1), raison d'être du plafond (T6-2), premier créneau (T6-3).
+- **Inchangé** : P1 impulsion de 250 ms ; P2 callbacks sur le thread propriétaire ; mesure Wine/Proton des codes XInput (S3 de ma réponse précédente, désormais outillée par vos compteurs).
