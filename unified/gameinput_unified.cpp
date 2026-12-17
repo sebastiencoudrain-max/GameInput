@@ -375,12 +375,12 @@ struct Runtime {
         std::map<uint64_t,Credit> credits;
         {std::lock_guard<std::mutex> lock(stateLock);
         starts.swap(pendingMotors);stops.swap(pendingHeldStops);credits.swap(pendingCredits);}
-        auto& backend=heldBackend();
+        auto& heldPort=heldBackend();
         bool stopFailed=false;
         for(const auto& item:stops){
             const auto& m=item.second;
             if(!session->read(m.lease).snapshot)continue;
-            const auto reply=backend.heldOutput(m.lease.connection,{},0,m.issued);
+            const auto reply=heldPort.heldOutput(m.lease.connection,{},0,m.issued);
             if(reply.main==Output::error){stopFailed=true;trace("held explicit stop failed");}
         }
         // No credit can reopen a latched episode, and no new starts after a
@@ -388,12 +388,12 @@ struct Runtime {
         if(stopFailed)return;
         for(const auto& item:credits){
             const auto& c=item.second;
-            if(session->read(c.lease).access==Access::ok)backend.credit(c.lease.connection,c.returned);
+            if(session->read(c.lease).access==Access::ok)heldPort.credit(c.lease.connection,c.returned);
         }
         for(const auto& item:starts){
             const auto& m=item.second;
             if(micros()-m.issued>100000u||session->read(m.lease).access!=Access::ok)continue;
-            const auto reply=backend.heldOutput(m.lease.connection,m.value,m.duration,m.issued);
+            const auto reply=heldPort.heldOutput(m.lease.connection,m.value,m.duration,m.issued);
             if(reply.main==Output::error)trace("held start/update failed");
         }
     }
