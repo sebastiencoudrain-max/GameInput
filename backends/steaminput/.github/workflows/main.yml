@@ -1,0 +1,173 @@
+name: Experimental Steam Input build
+
+on:
+  push:
+    branches: [gameinput2steaminput]
+  pull_request:
+    branches: [gameinput2steaminput]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            platform: x64
+          - arch: x86
+            platform: Win32
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+        with:
+          vs-version: '[17.0,18.0)'
+
+      - name: Build DLL
+        shell: pwsh
+        run: |
+          msbuild gameinput2xinput.vcxproj /m /p:Configuration=Release /p:Platform=${{ matrix.platform }} "/p:OutDir=$env:GITHUB_WORKSPACE/artifacts/"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Compile and run input math tests
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++14 /W4 tests\input_math_tests.cpp /Fe:input_math_tests.exe
+          if errorlevel 1 exit /b 1
+          input_math_tests.exe
+          if errorlevel 1 exit /b 1
+
+      - name: Test all gamepad button masks and triggers
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++14 tests\gamepad_conversion_tests.cpp /Fe:gamepad_conversion_tests.exe
+          if errorlevel 1 exit /b 1
+          gamepad_conversion_tests.exe
+          if errorlevel 1 exit /b 1
+
+      - name: Test experimental Steam rumble routing
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++14 tests\steam_rumble_tests.cpp /Fe:steam_rumble_tests.exe
+          if errorlevel 1 exit /b 1
+          steam_rumble_tests.exe
+          if errorlevel 1 exit /b 1
+
+      - name: Load DLL and exercise GameInput ABI
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++14 tests\dll_smoke_tests.cpp /Fe:dll_smoke_tests.exe
+          if errorlevel 1 exit /b 1
+          set GAMEINPUT2XINPUT_STEAM_RUMBLE=1
+          if exist gameinput.log del gameinput.log
+          dll_smoke_tests.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll"
+          if errorlevel 1 exit /b 1
+          if exist gameinput.log exit /b 1
+          dll_smoke_tests.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --logging
+          if errorlevel 1 exit /b 1
+
+      - name: Audit direct and delay-loaded DLL imports
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          pwsh -NoProfile -File scripts\audit-dependencies.ps1 -DllPath artifacts\gameinput2xinput.dll -ReportDirectory dependency-audit
+          if errorlevel 1 exit /b 1
+
+      - name: Upload import audit diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit-${{ matrix.arch }}
+          path: dependency-audit/
+          if-no-files-found: ignore
+
+      - name: Check DLL and prepare artifact
+        shell: pwsh
+        run: |
+          $dll = Get-Item artifacts/gameinput2xinput.dll -ErrorAction Stop
+          Write-Host "File version: $($dll.VersionInfo.FileVersion)"
+          if ($dll.VersionInfo.FileMajorPart -ne 1 -or $dll.VersionInfo.FileMinorPart -ne 1 -or $dll.VersionInfo.FileBuildPart -ne 0 -or $dll.VersionInfo.FilePrivatePart -ne 0) { throw "Expected file version 1.1.0.0" }
+          New-Item -ItemType Directory -Path package -Force | Out-Null
+          Copy-Item $dll.FullName package/gameinput.dll
+          Copy-Item LICENSE,README.md,CHANGELOG.md,THIRD_PARTY_NOTICES.md,VALIDATION.md package/
+          Copy-Item docs -Recurse -Destination package/docs
+          Copy-Item dependency-audit/DEPENDENCIES.txt,dependency-audit/IMPORTS.txt package/
+          @("Source commit: $env:GITHUB_SHA", "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/tree/$env:GITHUB_SHA", "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/archive/$env:GITHUB_SHA.zip") | Set-Content -Encoding ascii package/SOURCE.txt
+          $hash = (Get-FileHash package/gameinput.dll -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  gameinput.dll" | Set-Content -Encoding ascii package/SHA256.txt
+
+      - name: Upload DLL
+        uses: actions/upload-artifact@v4
+        with:
+          name: experimental-steaminput-${{ matrix.arch }}
+          path: package/
+          if-no-files-found: error
+
+  publish-prerelease:
+    name: Publish tested steam binaries
+    needs: build
+    if: github.ref == 'refs/heads/gameinput2steaminput' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: prerelease-gameinput2steaminput-${{ github.sha }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-steaminput-x64
+          path: release-x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: experimental-steaminput-x86
+          path: release-x86
+      - name: Verify, package and publish exact tested revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="steaminput-exp-${GITHUB_SHA:0:12}"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag already exists; not overwriting it."
+            exit 0
+          fi
+          if git ls-remote --exit-code origin "refs/tags/$tag" >/dev/null 2>&1; then
+            echo "Tag $tag already exists without a release; manual review required."
+            exit 1
+          fi
+          assets=()
+          for arch in x64 x86; do
+            dir="release-$arch"
+            (cd "$dir" && sha256sum -c SHA256.txt)
+            (cd "$dir" && zip -qr "../$tag-$arch.zip" .)
+            assets+=("$tag-$arch.zip")
+          done
+          git archive --format=zip --prefix="gameinput2xinput-$tag/" -o "$tag-source.zip" "$GITHUB_SHA"
+          assets+=("$tag-source.zip")
+          sha256sum "${assets[@]}" > "$tag-SHA256.txt"
+          assets+=("$tag-SHA256.txt")
+          printf '%s\n\nSource commit: %s\n\nCI run: %s/%s/actions/runs/%s\n\nBoth x86 and x64 jobs passed. Check the packaged documentation and SHA-256 checksums. This is a pre-release, not the stable Latest release.\n' "Experimental Steam Input rumble DLL. Enable only with GAMEINPUT2XINPUT_STEAM_RUMBLE=1. Physical trigger effects remain unverified." "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > release-notes.txt
+          gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Experimental Steam Input rumble (${GITHUB_SHA:0:12})" --notes-file release-notes.txt --prerelease --latest=false

@@ -1,0 +1,183 @@
+name: HID and XInput correlation research
+
+on:
+  push:
+    branches: [gameinput2hid]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86, x64]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Build and run metadata-only HID probe
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++14 /MT /W4 tools\hid_probe.cpp /Fe:hid_probe.exe /link setupapi.lib hid.lib
+          if errorlevel 1 exit /b 1
+          hid_probe.exe > hid-probe.txt 2>&1
+          if errorlevel 1 exit /b 1
+          type hid-probe.txt
+      - name: Build and test correlation evidence model
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++14 /MT /W4 tests\hid_correlation_tests.cpp /Fe:hid_correlation_tests.exe
+          if errorlevel 1 exit /b 1
+          hid_correlation_tests.exe
+          if errorlevel 1 exit /b 1
+      - name: Build and smoke-test graphical correlation tester
+        timeout-minutes: 5
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++14 /MT /W4 /O2 /DUNICODE /D_UNICODE tools\hid_correlation_tester.cpp /Fe:hid_correlation_tester.exe /link /SUBSYSTEM:WINDOWS user32.lib gdi32.lib setupapi.lib hid.lib xinput.lib ole32.lib dinput8.lib dxguid.lib comdlg32.lib shell32.lib
+          if errorlevel 1 exit /b 1
+          start "" /wait hid_correlation_tester.exe --smoke
+          if errorlevel 1 exit /b 1
+      - name: Build and verify offline simulator and replay
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++14 /MT /W4 tests\hid_replay_tests.cpp /Fe:hid_replay_tests.exe
+          if errorlevel 1 exit /b 1
+          hid_replay_tests.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++14 /MT /W4 tools\hid_replay.cpp /Fe:hid_replay.exe
+          if errorlevel 1 exit /b 1
+          hid_replay.exe --simulate normal
+          if errorlevel 1 exit /b 1
+          start "" /wait hid_correlation_tester.exe --offline-smoke
+          if errorlevel 1 exit /b 1
+          hid_replay.exe --autotest > autonomous-cli.txt
+          if errorlevel 1 exit /b 1
+          start "" /wait hid_correlation_tester.exe --autotest
+          if errorlevel 1 exit /b 1
+          start "" /wait hid_correlation_tester.exe --autotest-gui-smoke
+          if errorlevel 1 exit /b 1
+      - name: Verify autonomous report
+        shell: pwsh
+        run: |
+          $reports = @(Get-ChildItem -File hid-autotest-*.log)
+          if ($reports.Count -ne 2) { throw "Expected silent and dashboard autonomous reports" }
+          foreach ($report in $reports) {
+            $text = Get-Content -Raw -Encoding utf8 $report.FullName
+            if ($text -notmatch "SUMMARY: passed=19084 failed=0" -or $text -notmatch "Observed runtime" -or $text -notmatch "2300 SDL mapping rows, 15 specialist" -or $text -notmatch "CHRONOLOGICAL TOPOLOGY SIMULATION: 100 runs x 16 checks" -or $text -notmatch "CONFIDENCE POLICY: 100 runs x 10 checks" -or $text -notmatch "ORACLE SUMMARY: cases=2000 conform=1600 findings=400 unexpected baseline changes=0") { throw "Unexpected autonomous result" }
+            Write-Host ($text -split "\n" | Select-String "SUMMARY:")
+          }
+          if ((Get-Content -Raw autonomous-cli.txt) -notmatch "SUMMARY: passed=19084 failed=0") { throw "Unexpected CLI result" }
+          Move-Item $reports[0].FullName autonomous-report-1.txt
+          Move-Item $reports[1].FullName autonomous-report-2.txt
+          $startup = @(Get-ChildItem -File hid-dashboard-startup-*.log)
+          if ($startup.Count -ne 1) { throw "Expected one dashboard startup trace" }
+          $trace = Get-Content -Raw -Encoding utf8 $startup[0].FullName
+          foreach ($marker in @("DASHBOARD ENTRY","CONTROLS READY","TIMER READY","WINDOW CREATED","visible=1","FIRST PAINT","FIRST TIMER","TEST COMPLETE","MESSAGE LOOP EXIT")) {
+            if (-not $trace.Contains($marker)) { throw "Missing dashboard startup marker: $marker" }
+          }
+          Move-Item $startup[0].FullName dashboard-startup-ci.txt
+      - name: Verify automatic UTF-8 session log
+        shell: pwsh
+        run: |
+          $log = @(Get-ChildItem -File hid-correlation-smoke-*.log)
+          if ($log.Count -ne 1) { throw "Expected one unique smoke session log" }
+          $text = Get-Content -Raw -Encoding utf8 $log[0].FullName
+          foreach ($marker in @("INITIAL INVENTORY","SMOKE TEST","SESSION CLOSED","Ordinal 108","XInput 0:","RAW INPUT HID COLLECTIONS","Research 0.4.5","all XInput slots","SETTLED INVENTORY","SESSION HISTORY","INVENTORY COUNTS","ANALOG DIAGNOSTICS","BACKEND INVENTORY","HID DESCRIPTOR AND RAW REPORT DIAGNOSTICS","DirectInput enumeration status")) {
+            if (-not $text.Contains($marker)) { throw "Missing log marker: $marker" }
+          }
+          Remove-Item -LiteralPath $log[0].FullName
+      - uses: actions/upload-artifact@v4
+        with:
+          name: research-hid-probe-${{ matrix.arch }}
+          path: |
+            hid_probe.exe
+            hid_correlation_tester.exe
+            hid_replay.exe
+            hid-probe.txt
+            autonomous-cli.txt
+            autonomous-report-1.txt
+            autonomous-report-2.txt
+            dashboard-startup-ci.txt
+            controller_catalog/
+            tools/batocera_hid_inventory.sh
+            HID_RESEARCH.md
+            README.md
+            docs/
+            LICENSE
+          if-no-files-found: error
+
+  publish-prerelease:
+    name: Publish tested hid binaries
+    needs: probe
+    if: github.ref == 'refs/heads/gameinput2hid' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: prerelease-gameinput2hid-${{ github.sha }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: research-hid-probe-x64
+          path: release-x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: research-hid-probe-x86
+          path: release-x86
+      - name: Verify, package and publish exact tested revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="hid-research-${GITHUB_SHA:0:12}"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Release $tag already exists; not overwriting it."
+            exit 0
+          fi
+          if git ls-remote --exit-code origin "refs/tags/$tag" >/dev/null 2>&1; then
+            echo "Tag $tag already exists without a release; manual review required."
+            exit 1
+          fi
+          bash -n tools/batocera_hid_inventory.sh
+          assets=()
+          for arch in x64 x86; do
+            dir="release-$arch"
+            (cd "$dir" && sha256sum hid_probe.exe hid_correlation_tester.exe hid_replay.exe tools/batocera_hid_inventory.sh controller_catalog/gamecontrollerdb.txt controller_catalog/LICENSE controller_catalog/README.md > SHA256.txt)
+            printf 'Source commit: %s\n%s/%s/tree/%s\n' "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_SHA" > "$dir/SOURCE.txt"
+            (cd "$dir" && zip -qr "../$tag-$arch.zip" .)
+            assets+=("$tag-$arch.zip")
+          done
+          git archive --format=zip --prefix="gameinput2xinput-$tag/" -o "$tag-source.zip" "$GITHUB_SHA"
+          assets+=("$tag-source.zip")
+          sha256sum "${assets[@]}" > "$tag-SHA256.txt"
+          assets+=("$tag-SHA256.txt")
+          printf '%s\n\nSource commit: %s\n\nCI run: %s/%s/actions/runs/%s\n\nBoth x86 and x64 jobs passed. Check the packaged documentation and SHA-256 checksums. This is a pre-release, not the stable Latest release.\n' "Research-only metadata probe and graphical guided XInput-HID correlation tester with automatic button correlation, HID descriptor and raw report diagnostics, independent SetupAPI/DirectInput inventories and experimental axis matching and local UTF-8 session logging. Includes offline scenario simulator, bounded button-event log replay and autonomous dashboard (19,084 checks, 2,300 SDL mappings + 15 specialist profiles + 100 hotplug timelines + full standard digital SDL audit + 2,000 adversarial baseline checks + 1,000 confidence guards). Three numeric safety cases addressed; four adversarial limitations remain. Oracle findings are reported separately from CI regressions. No HID output, no vibration and no GameInput DLL included. Association is provisional; real hardware and Wine testing pending." "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > release-notes.txt
+          gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "XInput-HID correlation research 0.4.5 (${GITHUB_SHA:0:12})" --notes-file release-notes.txt --prerelease --latest=false
+
+      - name: Retain verified packages if publication fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-hid-research-packages
+          path: |
+            hid-research-*.zip
+            hid-research-*-SHA256.txt
+          if-no-files-found: warn

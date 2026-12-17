@@ -1,0 +1,42 @@
+name: Release retention
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/release-retention.yml'
+      - 'scripts/prune_prereleases.py'
+      - 'scripts/test_prune_prereleases.py'
+  workflow_dispatch:
+  workflow_run:
+    workflows: ['Build and test DLL', 'Experimental Steam Input build', 'Direct HID research probe', 'HID and XInput correlation research']
+    types: [completed]
+    branches: [master, dev, 'release/**', gameinput2steaminput, gameinput2hid, gameinput2sdl3]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-retention
+  cancel-in-progress: false
+
+jobs:
+  prune:
+    if: github.ref == 'refs/heads/master' && (github.event_name != 'workflow_run' || (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_repository.full_name == github.repository && (github.event.workflow_run.event == 'push' || github.event.workflow_run.event == 'workflow_dispatch')))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      # Always execute the trusted master workflow/script, not upstream build artifacts.
+      - uses: actions/checkout@v4
+        with:
+          ref: master
+          persist-credentials: false
+      - name: Test release retention policy
+        run: python3 -m unittest discover -s scripts -p test_prune_prereleases.py -v
+      - name: Plan and apply release retention
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 scripts/prune_prereleases.py
+          python3 scripts/prune_prereleases.py --apply

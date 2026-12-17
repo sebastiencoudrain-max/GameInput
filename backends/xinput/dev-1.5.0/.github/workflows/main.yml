@@ -1,0 +1,592 @@
+name: Build and test DLL
+
+on:
+  push:
+    branches: [dev-1.5.0]
+  pull_request:
+    branches: [dev-1.5.0]
+  workflow_dispatch:
+
+env:
+  DEV_VERSION: '1.5.0-dev'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-2022
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            platform: x64
+          - arch: x86
+            platform: Win32
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Setup MSBuild
+        uses: microsoft/setup-msbuild@v2
+        with:
+          vs-version: '[17.0,18.0)'
+
+      - name: Prepare pinned GameInput v1 SDK headers
+        shell: pwsh
+        run: |
+          $include = & ./scripts/prepare-gameinput-sdk.ps1 -Destination "$env:RUNNER_TEMP/gameinput-sdk-4.1.324-${{ matrix.arch }}"
+          "GAMEINPUT_SDK_INCLUDE=$include" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - name: Build DLL
+        shell: pwsh
+        run: |
+          msbuild gameinput2xinput.vcxproj /m /p:Configuration=Release /p:Platform=${{ matrix.platform }} "/p:OutDir=$env:GITHUB_WORKSPACE/artifacts/"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Test INI configuration defaults and environment precedence
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tests\configuration_tests.cpp /Fe:configuration_tests.exe
+          if errorlevel 1 exit /b 1
+          configuration_tests.exe
+          if errorlevel 1 exit /b 1
+
+      - name: Test bounded rotating log sink
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 /WX tests\rotating_log_tests.cpp /Fe:rotating_log_tests.exe
+          if errorlevel 1 exit /b 1
+          rotating_log_tests.exe
+          if errorlevel 1 exit /b 1
+
+      - name: Test graphical configuration editor persistence
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tests\config_editor_tests.cpp /Fe:config_editor_tests.exe
+          if errorlevel 1 exit /b 1
+          config_editor_tests.exe
+          if errorlevel 1 exit /b 1
+
+      - name: Test performance dashboard statistics
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tests\performance_view_tests.cpp /Fe:performance_view_tests.exe
+          if errorlevel 1 exit /b 1
+          performance_view_tests.exe
+          if errorlevel 1 exit /b 1
+
+      - name: Test read-only log viewer
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tests\log_view_tests.cpp /Fe:log_view_tests.exe
+          if errorlevel 1 exit /b 1
+          log_view_tests.exe
+          if errorlevel 1 exit /b 1
+
+      - name: Test static PE compatibility diagnostics
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tests\compatibility_view_tests.cpp /Fe:compatibility_view_tests.exe
+          if errorlevel 1 exit /b 1
+          compatibility_view_tests.exe
+          if errorlevel 1 exit /b 1
+
+      - name: Test viewport and GDI palette resource ownership
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tests\center_layout_tests.cpp /Fe:center_layout_tests.exe /link user32.lib gdi32.lib
+          if errorlevel 1 exit /b 1
+          center_layout_tests.exe
+          if errorlevel 1 exit /b 1
+
+      - name: Compile and run input math tests
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /W4 tests\input_math_tests.cpp /Fe:input_math_tests.exe
+          if errorlevel 1 exit /b 1
+          input_math_tests.exe
+          if errorlevel 1 exit /b 1
+
+      - name: Test all gamepad button masks and triggers
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 tests\gamepad_conversion_tests.cpp /Fe:gamepad_conversion_tests.exe
+          if errorlevel 1 exit /b 1
+          gamepad_conversion_tests.exe
+          if errorlevel 1 exit /b 1
+
+      - name: Test independent XInput slot states and output routing
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tests\xinput_slots_tests.cpp /Fe:xinput_slots_tests.exe
+          if errorlevel 1 exit /b 1
+          xinput_slots_tests.exe
+          if errorlevel 1 exit /b 1
+
+      - name: Test confirmed connection transitions with fake clock
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tests\connection_tracker_tests.cpp /Fe:connection_tracker_tests.exe
+          if errorlevel 1 exit /b 1
+          connection_tracker_tests.exe
+          if errorlevel 1 exit /b 1
+
+      - name: Test four-device GameInput API with simulated XInput
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT tests\multidevice_api_tests.cpp /Fe:multidevice_api_tests.exe /link xinput.lib
+          if errorlevel 1 exit /b 1
+          multidevice_api_tests.exe
+          if errorlevel 1 exit /b 1
+
+      - name: Test device callback lifecycle and concurrent cancellation
+        timeout-minutes: 5
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\device_callback_tests.cpp /Fe:device_callback_tests.exe /link xinput.lib
+          if errorlevel 1 exit /b 1
+          device_callback_tests.exe
+          if errorlevel 1 exit /b 1
+
+      - name: Test observed hotplug delivery and concurrent event ordering
+        timeout-minutes: 5
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\hotplug_delivery_tests.cpp /Fe:hotplug_delivery_tests.exe /link xinput.lib
+          if errorlevel 1 exit /b 1
+          hotplug_delivery_tests.exe
+          if errorlevel 1 exit /b 1
+
+      - name: Test autonomous hotplug, idle parking and module lifetime
+        timeout-minutes: 5
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\idle_monitor_tests.cpp /Fe:idle_monitor_tests.exe /link xinput.lib
+          if errorlevel 1 exit /b 1
+          idle_monitor_tests.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT tests\hotplug_module_tests.cpp /Fe:hotplug_module_tests.exe
+          if errorlevel 1 exit /b 1
+          hotplug_module_tests.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --unloadable
+          if errorlevel 1 exit /b 1
+          hotplug_module_tests.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --pinned
+          if errorlevel 1 exit /b 1
+
+      - name: Stress immutable snapshot lifetime and concurrency
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\snapshot_stress_tests.cpp /Fe:snapshot_stress_tests.exe /link xinput.lib
+          if errorlevel 1 exit /b 1
+          snapshot_stress_tests.exe
+          if errorlevel 1 exit /b 1
+
+      - name: Stress concurrent reads, rumble and status
+        timeout-minutes: 5
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\mixed_contention_tests.cpp /Fe:mixed_contention_tests.exe /link xinput.lib
+          if errorlevel 1 exit /b 1
+          mixed_contention_tests.exe
+          if errorlevel 1 exit /b 1
+
+      - name: Benchmark synthetic input API latency (optimized)
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\input_latency_benchmark.cpp /Fe:input_latency_benchmark.exe /link xinput.lib
+          if errorlevel 1 exit /b 1
+          input_latency_benchmark.exe > input-latency.txt 2>&1
+          if errorlevel 1 (
+            type input-latency.txt
+            exit /b 1
+          )
+          type input-latency.txt
+
+      - name: Benchmark CPU, polling and latency across hotplug modes
+        timeout-minutes: 5
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\hotplug_benchmark.cpp /Fe:hotplug_benchmark.exe /link xinput.lib
+          if errorlevel 1 exit /b 1
+          hotplug_benchmark.exe --seconds 2 > hotplug-performance.txt 2>&1
+          if errorlevel 1 (
+            type hotplug-performance.txt
+            exit /b 1
+          )
+          type hotplug-performance.txt
+
+      - name: Upload hotplug performance report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: hotplug-performance-${{ matrix.arch }}
+          path: hotplug-performance.txt
+          if-no-files-found: ignore
+
+      - name: Upload input latency benchmark
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: input-latency-${{ matrix.arch }}
+          path: input-latency.txt
+          if-no-files-found: ignore
+
+      - name: Load DLL and exercise GameInput ABI
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 tests\dll_smoke_tests.cpp /Fe:dll_smoke_tests.exe
+          if errorlevel 1 exit /b 1
+          set GAMEINPUT2XINPUT_MULTIPAD=0
+          if exist artifacts\gameinput.log del artifacts\gameinput.log
+          dll_smoke_tests.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll"
+          if errorlevel 1 exit /b 1
+          if exist artifacts\gameinput.log exit /b 1
+          dll_smoke_tests.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --logging
+          if errorlevel 1 exit /b 1
+
+      - name: Test v0 COM identity and ownership with simulated controllers
+        timeout-minutes: 5
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\com_lifetime_tests.cpp /Fe:com_lifetime_tests.exe /link xinput.lib
+          if errorlevel 1 exit /b 1
+          com_lifetime_tests.exe
+          if errorlevel 1 exit /b 1
+
+      - name: Exercise real DLL COM factory and repeated module unload
+        timeout-minutes: 5
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\dll_com_lifetime_tests.cpp /Fe:dll_com_lifetime_tests.exe
+          if errorlevel 1 exit /b 1
+          dll_com_lifetime_tests.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll"
+          if errorlevel 1 exit /b 1
+
+      - name: Exercise v1 adapter with simulated XInput
+        timeout-minutes: 5
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\v1_adapter_tests.cpp /Fe:v1_adapter_tests.exe /link xinput.lib
+          if errorlevel 1 exit /b 1
+          v1_adapter_tests.exe
+          if errorlevel 1 exit /b 1
+
+      - name: Exercise actual DLL with independent official v1 SDK client
+        timeout-minutes: 5
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++17 /MT /O2 tests\sdk_v1_dll_tests.cpp tests\sdk_v1_legacy_reading_probe.cpp /Fe:sdk_v1_dll_tests.exe
+          if errorlevel 1 exit /b 1
+          sdk_v1_dll_tests.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll"
+          if errorlevel 1 exit /b 1
+
+      - name: Stress v0/v1 journal, typed reading callbacks and concurrent cancellation
+        timeout-minutes: 5
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\journal_callback_tests.cpp /Fe:journal_callback_tests.exe /link xinput.lib
+          if errorlevel 1 exit /b 1
+          journal_callback_tests.exe
+          if errorlevel 1 exit /b 1
+
+      - name: Stress concurrent log records and transient threads
+        timeout-minutes: 5
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\game_logger_tests.cpp /Fe:game_logger_tests.exe
+          if errorlevel 1 exit /b 1
+          game_logger_tests.exe
+          if errorlevel 1 exit /b 1
+
+      - name: Test per-game DLL configuration and repeated load unload
+        timeout-minutes: 5
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\dll_configuration_integration_tests.cpp /Fe:dll_configuration_integration_tests.exe
+          if errorlevel 1 exit /b 1
+          dll_configuration_integration_tests.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll"
+          if errorlevel 1 exit /b 1
+
+      - name: Test diagnostic stream with simulated controllers
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT tests\diagnostic_stream_tests.cpp /Fe:diagnostic_stream_tests.exe /link xinput.lib
+          if errorlevel 1 exit /b 1
+          diagnostic_stream_tests.exe
+          if errorlevel 1 exit /b 1
+
+      - name: Build and exercise standalone controller diagnostic
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tools\gameinput_test.cpp /Fe:gameinput_test.exe /link xinput.lib
+          if errorlevel 1 exit /b 1
+          gameinput_test.exe --help
+          if errorlevel 1 exit /b 1
+          set GAMEINPUT2XINPUT_LOG=0
+          gameinput_test.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --list
+          if errorlevel 1 exit /b 1
+          gameinput_test.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --watch 1
+          if errorlevel 1 exit /b 1
+          gameinput_test.exe --xinput-latency 0 100
+          if errorlevel 1 exit /b 1
+          gameinput_test.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --latency 1 100
+          if errorlevel 1 exit /b 1
+          set GAMEINPUT2XINPUT_MULTIPAD=1
+          gameinput_test.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --latency 0 100
+          if errorlevel 1 exit /b 1
+          gameinput_test.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --list
+          if errorlevel 1 exit /b 1
+          gameinput_test.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --watch 1
+          if errorlevel 1 exit /b 1
+          gameinput_test.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --stream 1 20 --csv diagnostic-stream.csv
+          if errorlevel 1 exit /b 1
+          findstr /b /c:"elapsed_ms,device_index,sequence,timestamp_us,buttons_decimal,lx,ly,rx,ry,lt,rt" diagnostic-stream.csv
+          if errorlevel 1 exit /b 1
+          gameinput_test.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --stream 1 20 --csv diagnostic-stream.csv
+          if not errorlevel 1 exit /b 1
+          if errorlevel 2 exit /b 1
+          gameinput_test.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --rumble 1 low 0.5 9999
+          if not errorlevel 2 exit /b 1
+          if errorlevel 3 exit /b 1
+          exit /b 0
+
+      - name: Test graphical topology journal and reconnect counters
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tests\topology_view_tests.cpp /Fe:topology_view_tests.exe
+          if errorlevel 1 exit /b 1
+          topology_view_tests.exe
+          if errorlevel 1 exit /b 1
+
+      - name: Build native Win32 graphical test center
+        timeout-minutes: 3
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 /DUNICODE /D_UNICODE tools\gameinput_test_center.cpp /Fe:gameinput_test_center.exe /link /SUBSYSTEM:WINDOWS xinput.lib user32.lib gdi32.lib comdlg32.lib shell32.lib gdiplus.lib
+          if errorlevel 1 exit /b 1
+          start "" /wait gameinput_test_center.exe --render-preview
+          if errorlevel 1 exit /b 1
+          if not exist controller-preview.png exit /b 1
+          start "" /wait gameinput_test_center.exe --smoke
+          if errorlevel 1 exit /b 1
+          start "" /wait gameinput_test_center.exe --live-smoke
+          if errorlevel 1 exit /b 1
+
+      - name: Upload standalone diagnostic
+        uses: actions/upload-artifact@v4
+        with:
+          name: gameinput-test-${{ matrix.arch }}
+          path: |
+            gameinput_test.exe
+            gameinput_test_center.exe
+            controller-preview.png
+            docs/GAMEINPUT_TEST_CENTER.md
+            docs/GAMEINPUT_TEST.md
+            docs/INPUT_LATENCY.md
+            LICENSE
+          if-no-files-found: error
+
+      - name: Audit direct and delay-loaded DLL imports
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          pwsh -NoProfile -File scripts\audit-dependencies.ps1 -DllPath artifacts\gameinput2xinput.dll -ReportDirectory dependency-audit
+          if errorlevel 1 exit /b 1
+          pwsh -NoProfile -File scripts\audit-abi.ps1 -DllPath artifacts\gameinput2xinput.dll -Architecture ${{ matrix.arch }} -ReportDirectory dependency-audit
+          if errorlevel 1 exit /b 1
+
+      - name: Upload import audit diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dependency-audit-${{ matrix.arch }}
+          path: dependency-audit/
+          if-no-files-found: ignore
+
+      - name: Audit official GameInput v0 and v1 SDK contracts
+        timeout-minutes: 10
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          pwsh -NoProfile -File scripts\audit-sdk-contract.ps1 -Architecture ${{ matrix.arch }} -ReportDirectory sdk-audit
+          if errorlevel 1 exit /b 1
+
+      - name: Upload SDK ABI inventory
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: sdk-audit-${{ matrix.arch }}
+          path: sdk-audit/
+          if-no-files-found: warn
+
+      - name: Check DLL and prepare artifact
+        shell: pwsh
+        run: |
+          $dll = Get-Item artifacts/gameinput2xinput.dll -ErrorAction Stop
+          Write-Host "File version: $($dll.VersionInfo.FileVersion)"
+          if ($dll.VersionInfo.FileVersion -ne $env:DEV_VERSION -or $dll.VersionInfo.ProductVersion -ne $env:DEV_VERSION -or -not $dll.VersionInfo.IsPreRelease) { throw "Expected development prerelease metadata" }
+          if ($dll.VersionInfo.FileMajorPart -ne 1 -or $dll.VersionInfo.FileMinorPart -ne 5 -or $dll.VersionInfo.FileBuildPart -ne 0 -or $dll.VersionInfo.FilePrivatePart -ne 0) { throw "Expected file version 1.5.0.0" }
+          New-Item -ItemType Directory -Path package -Force | Out-Null
+          Copy-Item $dll.FullName package/gameinput.dll
+          Copy-Item LICENSE,README.md,CHANGELOG.md,THIRD_PARTY_NOTICES.md,VALIDATION.md,RELEASE_NOTES.md,RELEASE_NOTES_RC1.md package/
+          Copy-Item docs -Recurse -Destination package/docs
+          New-Item -ItemType Directory -Path package/tools -Force | Out-Null
+          Copy-Item gameinput_test.exe,input_latency_benchmark.exe,gameinput_test_center.exe,hotplug_benchmark.exe package/tools/
+          Copy-Item input-latency.txt,hotplug-performance.txt package/
+          Copy-Item dependency-audit/DEPENDENCIES.txt,dependency-audit/IMPORTS.txt,dependency-audit/ABI.txt,dependency-audit/EXPORTS.txt package/
+          Copy-Item sdk-audit -Recurse -Destination package/sdk-audit
+          Copy-Item controller-preview.png package/docs/
+          @("Source commit: $env:GITHUB_SHA", "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/tree/$env:GITHUB_SHA", "$env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/archive/$env:GITHUB_SHA.zip") | Set-Content -Encoding ascii package/SOURCE.txt
+          $hash = (Get-FileHash package/gameinput.dll -Algorithm SHA256).Hash.ToLowerInvariant()
+          "$hash  gameinput.dll" | Set-Content -Encoding ascii package/SHA256.txt
+          foreach ($name in @("gameinput_test.exe","input_latency_benchmark.exe","gameinput_test_center.exe","hotplug_benchmark.exe")) {
+            $toolHash = (Get-FileHash "package/tools/$name" -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$toolHash  tools/$name" | Add-Content -Encoding ascii package/SHA256.txt
+          }
+
+      - name: Upload DLL
+        uses: actions/upload-artifact@v4
+        with:
+          name: gameinput-${{ env.DEV_VERSION }}-${{ matrix.arch }}
+          path: package/
+          if-no-files-found: error
+
+
+  publish-prerelease:
+    name: Publish tested 1.5.0 development binaries
+    needs: build
+    if: github.ref == 'refs/heads/dev-1.5.0' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency:
+      group: prerelease-dev-${{ github.sha }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: gameinput-1.5.0-dev-x64
+          path: release-x64
+      - uses: actions/download-artifact@v4
+        with:
+          name: gameinput-1.5.0-dev-x86
+          path: release-x86
+      - name: Verify, package and publish exact tested revision
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v1.5.0-dev-${GITHUB_SHA:0:12}"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            existing=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json targetCommitish --jq .targetCommitish)
+            if [[ "$existing" == "$GITHUB_SHA" ]]; then
+              echo "Release $tag already exists for this commit; not overwriting it."
+              exit 0
+            fi
+            echo "Pre-release tag already exists for a different commit; manual review required."
+            exit 1
+          fi
+          if git ls-remote --exit-code origin "refs/tags/$tag" >/dev/null 2>&1; then
+            echo "Tag $tag already exists without a release; manual review required."
+            exit 1
+          fi
+          assets=()
+          for arch in x64 x86; do
+            dir="release-$arch"
+            tr -d '\r' < "$dir/SOURCE.txt" | grep -Fx "Source commit: $GITHUB_SHA" >/dev/null
+            (cd "$dir" && sha256sum -c SHA256.txt)
+            (cd "$dir" && zip -qr "../$tag-$arch.zip" .)
+            assets+=("$tag-$arch.zip")
+            mkdir -p "tools-$arch/docs"
+            cp "$dir/tools/"*.exe "tools-$arch/"
+            cp "$dir/docs/GAMEINPUT_TEST.md" "$dir/docs/INPUT_LATENCY.md" "$dir/docs/GAMEINPUT_TEST_CENTER.md" "$dir/docs/controller-preview.png" "tools-$arch/docs/"
+            cp "$dir/LICENSE" "$dir/THIRD_PARTY_NOTICES.md" "$dir/SOURCE.txt" "$dir/input-latency.txt" "$dir/hotplug-performance.txt" "tools-$arch/"
+            (cd "tools-$arch" && sha256sum ./*.exe > SHA256.txt && zip -qr "../$tag-tools-$arch.zip" .)
+            assets+=("$tag-tools-$arch.zip")
+          done
+          git archive --format=zip --prefix="gameinput2xinput-$tag/" -o "$tag-source.zip" "$GITHUB_SHA"
+          assets+=("$tag-source.zip")
+          sha256sum "${assets[@]}" > "$tag-SHA256.txt"
+          assets+=("$tag-SHA256.txt")
+          printf '%s\n\nSource commit: %s\n\nCI run: %s/%s/actions/runs/%s\n\nBoth x86 and x64 jobs passed. Check the packaged documentation and SHA-256 checksums. This is a pre-release, not the stable Latest release.\n' "Development build for the 1.5.0 GameInput API/ABI cycle. See CHANGELOG.md and SDK audit artifacts. Includes versioned v1 snapshot journal, reading callbacks and COM tests, not full GameInput v1 conformance. Physical acceptance is pending." "$GITHUB_SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID" > release-notes.txt
+          gh release create "$tag" "${assets[@]}" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "GameInput2XInput 1.5.0 development (${GITHUB_SHA:0:12})" --notes-file release-notes.txt --prerelease --latest=false
+      - name: Retain verified release packages if publication fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: verified-development-release-packages
+          path: |
+            v1.5.0-dev-*.zip
+            v1.5.0-dev-*-SHA256.txt
+          if-no-files-found: warn
