@@ -58,6 +58,7 @@ constexpr std::uint32_t parsePulseMs(std::wstring_view value)noexcept{
     }
     return ms>=1&&ms<=1000?ms:250;
 }
+constexpr bool parseHeldMode(std::wstring_view value)noexcept{return same(value,L"held");}
 constexpr std::uint32_t parseBoundedMs(std::wstring_view value,std::uint32_t lo,std::uint32_t hi,std::uint32_t fallback)noexcept{
     value=trim(value);
     if(value.empty()||value.size()>6)return fallback;

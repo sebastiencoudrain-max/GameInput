@@ -18,6 +18,8 @@ struct Transport final:XInputTransport {
 };
 int main(){
     const HeldConfig cfg{true,300,1000};
+    check(parseHeldMode(L"Held")&&parseHeldMode(L"HELD")&&parseHeldMode(L" held ")&&
+        !parseHeldMode(L"Pulse")&&!parseHeldMode(L"invalid")&&!parseHeldMode(L""),"opt-in mode parsing");
     check(parseBoundedMs(L" 2000 ",100,2000,300)==2000&&parseBoundedMs(L"99",100,2000,300)==300&&
         parseBoundedMs(L"600001",1000,600000,30000)==30000&&parseBoundedMs(L"abc",1000,600000,30000)==30000,"configuration");
     HeldEpisode edge;

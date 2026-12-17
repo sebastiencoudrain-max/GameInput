@@ -54,7 +54,7 @@ inline Config loadConfig(const void* anchor) {
     const auto hn=GetPrivateProfileStringW(L"Rumble",L"Mode",L"Pulse",heldMode,32,ini.c_str());
     const auto ln=GetPrivateProfileStringW(L"Rumble",L"HoldLivenessMs",L"300",liveness,32,ini.c_str());
     const auto capLength=GetPrivateProfileStringW(L"Rumble",L"HoldCapMs",L"30000",cap,32,ini.c_str());
-    cfg.held.enabled=hn<31&&same(std::wstring_view(heldMode,hn),L"Held");
+    cfg.held.enabled=hn<31&&parseHeldMode(std::wstring_view(heldMode,hn));
     if(ln<31)cfg.held.livenessMs=parseBoundedMs(std::wstring_view(liveness,ln),100,2000,300);
     if(capLength<31)cfg.held.capMs=parseBoundedMs(std::wstring_view(cap,capLength),1000,600000,30000);
     // Only explicit valid, whitelisted per-process overrides. Never override
