@@ -164,7 +164,10 @@ jobs:
                 Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
                 throw "Guided v1 fixture $case exceeded external process timeout"
               }
-              if ($proc.ExitCode -ne 0) { throw "Guided v1 fixture $case exited $($proc.ExitCode)" }
+              if ($proc.ExitCode -ne 0) {
+                if (Test-Path -LiteralPath $log) { Get-Content -LiteralPath $log }
+                throw "Guided v1 fixture $case exited $($proc.ExitCode)"
+              }
               $records = @(Get-Content -LiteralPath $log | ForEach-Object { $_ | ConvertFrom-Json })
               $sessions = @($records | Where-Object type -eq 'session')
               $summaries = @($records | Where-Object type -eq 'summary')
@@ -205,6 +208,7 @@ jobs:
               }
               Write-Host "Guided v1 synthetic fixture $case PASS ($bits bits); not a hardware test"
             } finally { Remove-Item Env:GAMEINPUT_UNIFIED_TEST_XINPUT -ErrorAction SilentlyContinue }
+          }
       - name: Verify native and automatic XInput, failure policy, empty inventory and sticky selection
         shell: pwsh
         run: |
