@@ -1,6 +1,6 @@
 # Gameinput — integration branch / branche d'intégration
 
-**GameInput unified 0.1.0-rc.3 — release candidate, physical acceptance pending.** This is the multi-backend laboratory, not the stable XInput distribution. / Candidate de recette, pas une version stable.
+**GameInput unified 0.1.0-rc.4 — release candidate, physical acceptance pending.** This is the multi-backend laboratory, not the stable XInput distribution. / Candidate de recette, pas une version stable.
 
 The unified game-local DLL implements a partial GameInput v0/v1 compatibility layer for Windows games, including selected Wine/Proton runners. It supports XInput, SDL3, automatic startup selection and conservative Hybrid; adaptive handoff is opt-in research. It is not Microsoft's runtime and does not claim full API conformance.
 

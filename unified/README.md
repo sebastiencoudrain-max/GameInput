@@ -1,4 +1,4 @@
-# GameInput unified — 0.1.0-rc.3
+# GameInput unified — 0.1.0-rc.4
 
 **Release candidate for physical testing, not a production release.** Common GameInput v0/v1 COM facade, XInput and pinned SDL3 3.4.22. The independently maintained stable GameInput2XInput 1.5.0 and specialized SDL3 0.7 remain unchanged. The beta.4 conservative hybrid is the previously tested baseline; RC1 adds observation and opt-in experimental adaptive ownership. Simulation/CI acceptance is not physical certification.
 
@@ -29,12 +29,27 @@ ShareSDL=false
 Enabled=true
 
 [Rumble]
+Mode=Pulse
 PulseMs=250
+HoldLivenessMs=300
+HoldCapMs=30000
 ```
 
 - **Hybrid**: both providers initialize and poll on the same owner thread; both are required. The first entry in Priority is the default visible owner. Fallback is ignored for Hybrid. All secondary inventory that has no explicitly admitted route is hidden from the game.
 - **Auto**: exclusive first-success startup selection; a healthy empty inventory does not cause fallback. Only startup failure and Fallback=true permits trying the second. No hot-switch in Auto.
 - **XInput / SDL3**: force the selected provider. Missing INI defaults to XInput. XInput alone needs no SDL3.dll; SDL3 and Hybrid need the matching local DLL. ShareSDL=true (or 1) is an experimental same-module SDL owner option. Configuration is immutable for a process; restart between changes.
+
+### RC4 per-process overrides and SDL guard
+
+Valid `GAMEINPUT_BACKEND=XInput|SDL3|Auto|Hybrid` and `GAMEINPUT_LOGGING=0|1|false|true` override the corresponding INI values. Unset, oversized or invalid values leave the INI setting unchanged. No environment override of ownership, sharing or Held settings. Effective settings are logged when enabled; restart to change them. Example Steam launch options: `GAMEINPUT_BACKEND=XInput GAMEINPUT_LOGGING=1 %command%`.
+
+Before initializing its own SDL instance, the facade disables both SDL GameInput and raw GameInput hints using override priority and checks effective values. This prevents a local SDL driver from recursively requesting this DLL. Already-initialized shared SDL is never reconfigured; sharing is rejected if the effective hints are enabled, but existing driver state cannot be guaranteed. No change to SDL's XInput/HID/WGI drivers, routing or pinned library.
+
+### Experimental Held (exclusive XInput only)
+
+Explicitly select `Backend.Mode=XInput` and `Rumble.Mode=Held` (or Auto when XInput wins). Pulse is the default, including in the shipped Hybrid config; SDL3/Hybrid run actual Pulse even when Held is requested, and trace requested/effective mode. Unknown rumble modes fall back to Pulse. `HoldLivenessMs` 100–2000 (default 300), `HoldCapMs` 1000–600000 (default 30000); invalid values use defaults. An initial nonzero request starts the PulseMs window from submission, not the owner drain. Only delivered current reads of the precise returned generation can extend it, up to the episode's original absolute cap. Repeated/changed requests never move deadlines; identical requests and credits make no extra motor writes. After expiry, fault or incomplete inventory, the episode is locked until explicit zero is acknowledged or the native generation retires. Stops are retained separately from coalesced starts, retries retain the existing global failed-stop barrier. No automatic restart from reads, no historical credits, no physical identity, focus or abrupt-kill guarantee. A long legitimate game effect may be cut deliberately; use Pulse if this policy does not suit the game.
+
+See the [Held research specification](https://github.com/sebastiencoudrain-max/gameinput2xinput/blob/Gameinput/unified/research/HELD_RUMBLE.md) for remaining SDL and Hybrid gates. Windows fixture tests and portable fake-clock tests do not establish physical acceptance.
 
 ### Correlation (Hybrid)
 
@@ -62,7 +77,7 @@ ManualOwnership=true, PrimaryExclude and SecondaryInclude accept decimal nonzero
 
 - XInput samples active slots and transient failures every owner tick (8 ms); only slots confirmed disconnected are backed off for 100 ms. First full probe is immediate; reconnect is observed at the next eligible tick. This is a reduced number of calls, not a measured physical CPU/latency gain.
 - In exclusive XInput and conservative hybrid with XInput primary (Off/Observe, no manual ownership), an incomplete scan can publish an already committed lease's **successfully sampled current** reading. An unavailable or observed-disconnected lease cannot return a cached current sample. New arrivals/departures wait for a complete inventory. History retains real previous samples; no synthetic releases or fabricated frames. No new motor start during incomplete inventory; explicit stop remains allowed on a valid lease. A failed motor stop, manual or adaptive ownership retains the fail-closed barrier. No SDL3 per-device partial freshness claim.
-- `Logging.Enabled` and `SDL3.ShareSDL` accept true/false or 1/0, case-insensitive; missing/invalid logging defaults enabled, missing/invalid sharing defaults disabled. `Rumble.PulseMs` accepts 1–1000; invalid/missing values use 250. No automatic rearm or unbounded held vibration; changing pulse length requires restart.
+- `Logging.Enabled` and `SDL3.ShareSDL` accept true/false or 1/0, case-insensitive; missing/invalid logging defaults enabled, missing/invalid sharing defaults disabled. `Rumble.PulseMs` accepts 1–1000; invalid/missing values use 250. Pulse has no automatic rearm; changing configuration requires restart. Held is separately opt-in and bounded (exclusive XInput only).
 
 
 ### Callback lifetime and cancellation
@@ -77,7 +92,7 @@ The unified facade now uses its own registry without changing the pinned SDL3 so
 
 ## Known limitations and acceptance
 
-- The default pulse is 250 ms (configurable 1–1000 ms, restart required), with **no automatic rearm**. A game issuing a single continuous rumble request may experience premature cutoff; try `PulseMs=1000` in a controlled comparison. XInput mixes four requested channels into two motors; SDL supports separate channels when the device supports them. No guaranteed stop after process kill, hidden slot replacement or a blocked owner thread.
+- The default Pulse mode is 250 ms (configurable 1–1000 ms, restart required), with **no automatic rearm**. A game issuing a single continuous rumble request may experience premature cutoff; try `PulseMs=1000` in a controlled comparison. XInput mixes four requested channels into two motors; SDL supports separate channels when the device supports them. No guaranteed stop after process kill, hidden slot replacement or a blocked owner thread.
 - Callbacks execute on the serialized owner worker (nominal 8 ms poll cadence). Slow or blocked game callbacks can delay input polling and rumble expiry; a caller must not hold locks needed by a callback while waiting for unregistration. Use `StopCallback` inside callbacks. Successful unregistration is the lifetime barrier; final COM Release is not a barrier for an already admitted invocation. The DLL cannot own or free game callback contexts.
 - Persistent `unavailable` is incomplete/uncertain, not confirmed physical disconnection. No automatic quarantine, fabricated departure or change of status after a timer. Other topology may remain withheld until the inventory is complete. A prolonged loss of published observation is diagnostic only.
 - No automatic physical deduplication for every controller, no seamless handoff, no full Microsoft GameInput conformance, DirectInput or guarantee on all games. Independent RENNSPORT acceptance covers one active player at a time; it does not demonstrate simultaneous multiplayer or acceptance of this unified build.
@@ -93,8 +108,8 @@ With logging enabled, cumulative `xinput probes` and `xinput result` report raw 
 
 The Windows synthetic SDK probe also releases an independent COM scope during an admitted async enumeration, holds its callback context until owner completion, and checks no new callback is admitted. This is a facade regression test, not a comparison with the native Microsoft runtime.
 
-Held rumble remains [an isolated research specification](research/HELD_RUMBLE.md), not a supported option of this candidate.
+Held remains experimental; see the scope and research gates below.
 
 ## Candidate history
 
-RC1 introduced observation and opt-in adaptive ownership; RC2 hardened per-lease partial frames, polling and configurable pulses; RC3 hardened callback lifecycle, temporal observation, motor-stop priority and review diagnostics. Detailed [changelog](https://github.com/sebastiencoudrain-max/gameinput2xinput/blob/Gameinput/CHANGELOG.md) and [integration history](https://github.com/sebastiencoudrain-max/gameinput2xinput/blob/Gameinput/INTEGRATION.md). Historical acceptance checklists remain in the repository; use `TEST_FR.md` for current testing.
+RC1 introduced observation and opt-in adaptive ownership; RC2 hardened per-lease partial frames, polling and configurable pulses; RC3 hardened callback lifecycle, temporal observation, motor-stop priority and review diagnostics; RC4 adds SDL recursion guard, whitelisted environment overrides and exclusive-XInput Held research. Detailed [changelog](https://github.com/sebastiencoudrain-max/gameinput2xinput/blob/Gameinput/CHANGELOG.md) and [integration history](https://github.com/sebastiencoudrain-max/gameinput2xinput/blob/Gameinput/INTEGRATION.md). Historical acceptance checklists remain in the repository; use `TEST_FR.md` for current testing.

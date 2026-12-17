@@ -1,7 +1,7 @@
 {
   "schema": 1,
   "branch": "Gameinput",
-  "integrationState": "hybrid-callback-lifecycle-release-candidate",
+  "integrationState": "sdl-loop-guard-held-xinput-release-candidate",
   "sources": {
     "xinput": {
       "branch": "dev-1.5.0",
@@ -25,7 +25,7 @@
     "runtimeBase": "6d94bf96389f2abaf70e95a548af5b7c8b416ac1",
     "scope": "RENNSPORT with MultiPad=1 and Hotplug=0; stable publication gated on CI"
   },
-  "unifiedVersion": "0.1.0-rc.3",
+  "unifiedVersion": "0.1.0-rc.4",
   "derivedSources": {
     "unifiedCallbackRegistry": {
       "path": "unified/callback_registry.hpp",

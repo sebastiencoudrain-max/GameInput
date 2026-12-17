@@ -259,6 +259,7 @@ struct Runtime {
     const bool gameMode;
     const unified::Mode mode;
     const uint32_t rumblePulseMs;
+    const bool heldEnabled;
     std::mutex stateLock;
     std::atomic<uint64_t> lastFrame{0},readCount{0},readErrors{0};
     std::atomic<uint64_t> noReading{0},oldReference{0},missingDevice{0},staleFrame{0},otherErrors{0};
@@ -268,6 +269,10 @@ struct Runtime {
     bool hybridStopWarned=false;
     struct PendingMotor {Lease lease;Motors value;uint32_t duration;uint64_t issued;};
     std::map<uint64_t,PendingMotor> pendingMotors;
+    // Held only: keep stop edges separate from coalesced latest starts.
+    std::map<uint64_t,PendingMotor> pendingHeldStops;
+    struct Credit {Lease lease;uint64_t returned;};
+    std::map<uint64_t,Credit> pendingCredits;
     // Never destroyed from loader lock. The module is pinned; owner explicitly closes.
     std::unique_ptr<Backend> backend;
     std::unique_ptr<unified::Win32XInputTransport> xtransport;
@@ -284,15 +289,16 @@ struct Runtime {
     std::map<uint64_t,std::vector<Event>> deferredEnumeration;
     std::atomic<bool> closed{false};
     bool refreshing=false;
-    explicit Runtime(Worker* w,unified::Mode selected,unified::XInputBinding binding,const unified::HybridConfig& hybrid,uint32_t pulseMs)
-        :worker(w),gameMode(true),mode(selected),rumblePulseMs(pulseMs),hybridPrimary(hybrid.primary) {
+    explicit Runtime(Worker* w,unified::Mode selected,unified::XInputBinding binding,const unified::HybridConfig& hybrid,uint32_t pulseMs,unified::HeldConfig held)
+        :worker(w),gameMode(true),mode(selected),rumblePulseMs(pulseMs),heldEnabled(held.enabled&&selected==unified::Mode::xinput),hybridPrimary(hybrid.primary) {
         if(mode==unified::Mode::sdl3||mode==unified::Mode::hybrid){
             backend=std::make_unique<Backend>(false);
             sdlPort=std::make_unique<SdlPort>(*backend);
         }
         if(mode==unified::Mode::xinput||mode==unified::Mode::hybrid){
             xtransport=std::make_unique<unified::Win32XInputTransport>(binding.get,binding.set,gameTrace.load()!=nullptr);
-            xPort=std::make_unique<unified::XInputBackend>(*xtransport);
+            held.enabled=heldEnabled;
+            xPort=std::make_unique<unified::XInputBackend>(*xtransport,held);
         }
         if(mode==unified::Mode::hybrid){
             auto combined=std::make_unique<unified::HybridBackend>(*xPort,*sdlPort,hybrid);
@@ -358,6 +364,37 @@ struct Runtime {
                 static_cast<unsigned long long>(e.firstUs/1000u),static_cast<unsigned long long>(e.lastUs/1000u),
                 static_cast<unsigned long long>(e.longestRun),static_cast<unsigned long long>(e.longestSpanUs/1000u));
             ++index;
+        }
+    }
+    unified::XInputBackend& heldBackend() noexcept {
+        // Only exclusive XInput admits this experimental policy.
+        return *static_cast<unified::XInputBackend*>(port.get());
+    }
+    void drainHeld() {
+        std::map<uint64_t,PendingMotor> starts,stops;
+        std::map<uint64_t,Credit> credits;
+        {std::lock_guard<std::mutex> lock(stateLock);
+        starts.swap(pendingMotors);stops.swap(pendingHeldStops);credits.swap(pendingCredits);}
+        auto& backend=heldBackend();
+        bool stopFailed=false;
+        for(const auto& item:stops){
+            const auto& m=item.second;
+            if(!session->read(m.lease).snapshot)continue;
+            const auto reply=backend.heldOutput(m.lease.connection,{},0,m.issued);
+            if(reply.main==Output::error){stopFailed=true;trace("held explicit stop failed");}
+        }
+        // No credit can reopen a latched episode, and no new starts after a
+        // failed stop. The backend also enforces its complete/stop barrier.
+        if(stopFailed)return;
+        for(const auto& item:credits){
+            const auto& c=item.second;
+            if(session->read(c.lease).access==Access::ok)backend.credit(c.lease.connection,c.returned);
+        }
+        for(const auto& item:starts){
+            const auto& m=item.second;
+            if(micros()-m.issued>100000u||session->read(m.lease).access!=Access::ok)continue;
+            const auto reply=backend.heldOutput(m.lease.connection,m.value,m.duration,m.issued);
+            if(reply.main==Output::error)trace("held start/update failed");
         }
     }
     HRESULT refresh() {
@@ -439,7 +476,7 @@ struct Runtime {
                 if(found==frame.batch.controllers.end()){
                     it->second->disconnect();
                     if(gameMode)trace("disconnect epoch=%llu",static_cast<unsigned long long>(it->first));
-                    pendingMotors.erase(it->first);
+                    pendingMotors.erase(it->first);pendingHeldStops.erase(it->first);pendingCredits.erase(it->first);
                     events.push_back({it->second,{},micros(),GameInputDeviceNoStatus,connectedStatus});
                     latest.erase(it->first);it=devices.erase(it);
                 }else ++it;
@@ -496,6 +533,8 @@ struct Runtime {
         // Game callbacks run after releasing the published-state lock.
         // Drain coalesced motor requests on owner, outside that lock.
         if(gameMode){
+            if(heldEnabled)drainHeld();
+            else {
             std::map<uint64_t,PendingMotor> output;
             {std::lock_guard<std::mutex> lock(stateLock);output.swap(pendingMotors);}
             // Drain explicit stops before starts across all active leases.
@@ -506,6 +545,7 @@ struct Runtime {
                 if(start!=startPass||(start&&micros()-m.issued>100000u))continue;
                 const auto result=session->output(m.lease,m.value,m.duration);
                 if(result.access!=Access::ok)trace("rumble rejected access=%u",static_cast<unsigned>(result.access));
+            }
             }
             if(micros()-lastReport>=5000000u){
                 lastReport=micros();
@@ -529,6 +569,13 @@ struct Runtime {
             if(!result||item.second->snapshot().order>result->snapshot().order)result=item.second.get();
         }
         if(!result)return GAMEINPUT_E_READING_NOT_FOUND;
+        if(heldEnabled){
+            // Exact actually returned device, even for an unfiltered reading.
+            // Credit collection is under readDispatch's published-state lock.
+            const auto id=result->snapshot().epoch;
+            const auto deviceIt=devices.find(id);
+            if(deviceIt!=devices.end())pendingCredits[id]={deviceIt->second->lease(),micros()};
+        }
         result->AddRef();*out=result;return S_OK;
     }
     HRESULT adjacent(IGameInputReading* reference,IGameInputDevice* device,bool next,IGameInputReading** out) {
@@ -630,7 +677,12 @@ struct Runtime {
         if(closed||!devices.count(lease.connection.epoch))return GAMEINPUT_E_DEVICE_DISCONNECTED;
         // Last value per generation, maximum number of active pads. No
         // stale queued starts: worker checks age and session lease again.
-        pendingMotors[lease.connection.epoch]={lease,value,duration,micros()};
+        const PendingMotor request{lease,value,duration,micros()};
+        if(heldEnabled&&(!duration||!(value.low||value.high||value.left||value.right))){
+            pendingHeldStops[lease.connection.epoch]=request;
+            pendingMotors.erase(lease.connection.epoch);
+            pendingCredits.erase(lease.connection.epoch);
+        }else pendingMotors[lease.connection.epoch]=request;
         return S_OK;
     }
     HRESULT rumble(Lease lease,Motors value,uint32_t duration) {
@@ -651,7 +703,7 @@ struct Runtime {
         callbacks.clear();deferredEnumeration.clear();
         {std::lock_guard<std::mutex> guard(stateLock);
         for(auto& d:devices)d.second->disconnect();
-        latest.clear();readable.clear();history.clear();devices.clear();pendingMotors.clear();}
+        latest.clear();readable.clear();history.clear();devices.clear();pendingMotors.clear();pendingHeldStops.clear();pendingCredits.clear();}
         if(result!=Access::ok&&port)port->stopOutputs(); // best-effort retry on owner
         reportXInput(true);
         session.reset();port.reset();hybridPort=nullptr;xPort.reset();sdlPort.reset();backend.reset();xtransport.reset();
@@ -797,7 +849,26 @@ HRESULT startBackend(const unified::Config& cfg,unified::Mode selected) {
             const auto existing=SDL_WasInit(0);
             if(existing&&(!cfg.share||!(existing&SDL_INIT_GAMEPAD)||!SDL_IsMainThread()))
                 return HRESULT_FROM_WIN32(ERROR_BUSY);
-            if(!existing)SDL_SetMainReady();
+            if(!existing){
+                SDL_SetMainReady();
+                const bool normal=SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_GAMEINPUT,"0",SDL_HINT_OVERRIDE);
+                const bool raw=SDL_SetHintWithPriority(SDL_HINT_JOYSTICK_GAMEINPUT_RAW,"0",SDL_HINT_OVERRIDE);
+                if(!normal||!raw||SDL_GetHintBoolean(SDL_HINT_JOYSTICK_GAMEINPUT,true)||
+                    SDL_GetHintBoolean(SDL_HINT_JOYSTICK_GAMEINPUT_RAW,true)){
+                    trace("SDL GameInput hint guard failed");
+                    return E_FAIL;
+                }
+                trace("SDL GameInput hints guarded gameinput=0 raw=0");
+            }else{
+                // Shared, already-initialized SDL cannot be safely
+                // reconfigured; do not mutate the host's process-wide hints.
+                if(SDL_GetHintBoolean(SDL_HINT_JOYSTICK_GAMEINPUT,false)||
+                    SDL_GetHintBoolean(SDL_HINT_JOYSTICK_GAMEINPUT_RAW,false)){
+                    trace("SDL shared GameInput hint active; refuse unsafe sharing");
+                    return HRESULT_FROM_WIN32(ERROR_BUSY);
+                }
+                trace("SDL shared hints unchanged; preexisting driver state not guaranteed");
+            }
             if(!SDL_InitSubSystem(SDL_INIT_GAMEPAD)){trace("SDL init failed: %s",SDL_GetError());return E_FAIL;}
             guard.sdl=true;
         }
@@ -809,8 +880,10 @@ HRESULT startBackend(const unified::Config& cfg,unified::Mode selected) {
         auto w=std::make_unique<Worker>();
         auto slot=std::make_shared<Runtime*>(nullptr);
         Worker* raw=w.get();
-        if(!w->start(std::chrono::milliseconds(8),[raw,slot,selected,binding,hybrid=cfg.hybrid,pulseMs=cfg.rumblePulseMs]{
-            auto candidate=std::make_unique<Runtime>(raw,selected,binding,hybrid,pulseMs);
+        if(!w->start(std::chrono::milliseconds(8),[raw,slot,selected,binding,hybrid=cfg.hybrid,pulseMs=cfg.rumblePulseMs,held=cfg.held]{
+            auto candidate=std::make_unique<Runtime>(raw,selected,binding,hybrid,pulseMs,held);
+            trace("rumble requested=%s effective=%s pulse_ms=%u hold_liveness_ms=%u hold_cap_ms=%u",held.enabled?"held":"pulse",
+                candidate->heldEnabled?"held":"pulse",pulseMs,held.livenessMs,held.capMs);
             // Prime the latest frame before publishing the facade. An empty
             // complete inventory is valid; a transient failure can recover.
             const auto initial=candidate->refresh();
@@ -840,7 +913,7 @@ extern "C" __declspec(dllexport) HRESULT WINAPI GameInputCreate(IGameInput** out
         // Configuration is game-local and immutable after the first success.
         {
             std::lock_guard<std::mutex> lock(factoryLock);
-            if(starting||stopping)return HRESULT_FROM_WIN32(ERROR_BUSY);
+            if(starting||stopping){trace("GameInputCreate reentrant or stopping rejected");return HRESULT_FROM_WIN32(ERROR_BUSY);}
             if(runtime){
                 if(runtime->closed)return GAMEINPUT_E_DEVICE_DISCONNECTED;
                 *output=new Input(*runtime);return S_OK;
@@ -856,7 +929,8 @@ extern "C" __declspec(dllexport) HRESULT WINAPI GameInputCreate(IGameInput** out
             if(log->valid())gameTrace.store(log.release());
         }
         if(cfg.mode==unified::Mode::invalid){trace("invalid Backend/Hybrid configuration");return E_INVALIDARG;}
-        trace("GameInput unified 0.1.0-rc.3 requested=%s priority=%s,%s fallback=%u",
+        trace("configuration environment backend_override=%u logging_override=%u",static_cast<unsigned>(cfg.envMode),static_cast<unsigned>(cfg.envLogging));
+        trace("GameInput unified 0.1.0-rc.4 requested=%s priority=%s,%s fallback=%u",
             unified::modeName(cfg.mode),unified::modeName(cfg.priority.first),unified::modeName(cfg.priority.second),
             static_cast<unsigned>(cfg.fallback));
         HMODULE module=nullptr;

@@ -58,6 +58,13 @@ constexpr std::uint32_t parsePulseMs(std::wstring_view value)noexcept{
     }
     return ms>=1&&ms<=1000?ms:250;
 }
+constexpr std::uint32_t parseBoundedMs(std::wstring_view value,std::uint32_t lo,std::uint32_t hi,std::uint32_t fallback)noexcept{
+    value=trim(value);
+    if(value.empty()||value.size()>6)return fallback;
+    std::uint32_t ms=0;
+    for(const auto c:value){if(c<L'0'||c>L'9')return fallback;ms=ms*10u+static_cast<std::uint32_t>(c-L'0');}
+    return ms>=lo&&ms<=hi?ms:fallback;
+}
 struct Plan {
     std::array<Mode,2> modes{Mode::invalid,Mode::invalid};
     unsigned count=0;

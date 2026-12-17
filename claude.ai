@@ -119,3 +119,24 @@ proposé 30 s). Focus non observable actuellement ; aucune promesse
 d'arrêt à la perte de focus. La RC3 conserve PulseMs=250, sans réarmement.
 Merci de signaler toute contradiction restante dans cette spécification,
 sans intégrer Held dans le runtime ni modifier les versions stables.
+
+
+## Ouverture RC4 — retour sur 4ae62b5
+
+Merci pour la recherche InputFusion. Nous retenons les hints SDL en priorité
+OVERRIDE (les deux hints GameInput et RAW avant init, vérifier leur valeur ;
+pas de mutation d'un SDL partagé déjà initialisé), ainsi que deux surcharges
+d'environnement explicitement limitées au backend/logging. Le code exact SDL
+3.4.22 remet expiration et resend à zéro pour une durée nulle ; aucune
+dépendance à cette sémantique interne.
+
+Held est désormais opt-in uniquement en XInput exclusif (Auto si XInput
+sélectionné), SDL3/Hybrid conservent Pulse. Verrouillage après expiration par
+cap/vivacité, erreur ou inventaire partiel : aucune valeur non nulle ne
+réarme, même si intensité différente. Arrêt nul explicite confirmé puis
+nouvelle demande obligatoire ; nouvelle génération ne reçoit aucun ancien
+crédit. Premier créneau PulseMs depuis l'émission ; les crédits actuels
+ne font aucune écriture XInput. Préservation des stops avant starts dans la
+file Held ; Pulse inchangé. Merci de contre-relire spécifiquement cette
+implémentation, notamment les courses entre file, poll et expiration, les
+barrières et les tests ; aucune autorisation de modifier les stables.

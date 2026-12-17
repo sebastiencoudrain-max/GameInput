@@ -1,8 +1,6 @@
-# Held rumble — specification for isolated research (not in RC3)
+# Held rumble — RC4 exclusive XInput experiment and future SDL3/Hybrid research
 
-Status: proposal following the review at d0eefb3. No new INI key is read by
-the RC3 DLL. Pulse mode remains the only production behavior, 250 ms by
-default (1–1000 ms). Test on hardware before any later opt-in candidate.
+Status: RC4 implements the initial exclusive-XInput subset behind Mode=Held. Pulse remains the default (250 ms, 1–1000 ms); SDL3 and Hybrid retain Pulse even if Held is requested. No physical acceptance yet.
 
 ## Proposed policy and invariants
 
@@ -15,9 +13,7 @@ default (1–1000 ms). Test on hardware before any later opt-in candidate.
   is evidence of use, not proof of physical identity or foreground focus.
 - Cap the episode at 30 s by default (proposed 1–600 s). A change in strength
   or a repeated nonzero request while active does not restart this absolute
-  deadline. Only a new explicit request after the previous episode has
-  definitely stopped can begin another episode; credits alone cannot start
-  or resurrect outputs. Proposed cap and liveness settings need independent
+  deadline. An automatic expiry, cap, fault or incomplete inventory latches the episode until an explicit zero is acknowledged (or exact native generation retirement), including changed intensity after the cap. A new explicit request is then required; credits alone cannot start or resurrect outputs. Initial deadline is the PulseMs window measured from submission. Proposed cap and liveness settings need independent
   validation, including a liveness interval longer than the cap.
 - Zero/null motor request, deadline, cap, generation change, route changes
   and observed lease loss all stop/revoke the episode. Stop barriers take
@@ -31,7 +27,7 @@ default (1–1000 ms). Test on hardware before any later opt-in candidate.
   credits and new starts. Saturating arithmetic for deadline calculations.
   No new callback thread and no backend call under the published-state lock.
 - XInput output has no native duration: renewal changes only software expiry,
-  not XInputSetState calls. SDL would require renewing finite hardware pulses
+  not XInputSetState calls. SDL would require renewing finite API-duration pulses
   before expiry, with bounded cadence and explicit handling of failed renewals.
   Do not assume both providers have identical timing.
 - Focus loss is not currently observed by the facade; successful reads can
@@ -51,9 +47,12 @@ default (1–1000 ms). Test on hardware before any later opt-in candidate.
    recovery, no effects on another logical lease, both Hybrid priorities.
 3. Physical comparison under Windows and Wine/Proton: baseline Pulse 250 and
    Pulse 1000, then explicit opt-in Held. One continuous request with active
-   reads should stop by default at 30 s (not run for 60 s); a 60 s sustain test
+   reads should stop by default at 30 s, and repeated nonzero requests cannot restart it (not run for 60 s); a 60 s sustain test
    requires an explicit cap greater than 60 s. Test idle reads/menus,
    disconnect, hotplug, background and normal exit. Record game/build,
    provider, controller, measured output and observed deadline.
-4. Only after these gates, decide whether to expose Held. Never silently
-   migrate an existing Pulse configuration.
+4. RC4 exposes only the exclusive-XInput experiment; keep SDL3/Hybrid implementation and physical acceptance gated. Never silently migrate an existing Pulse configuration.
+
+## RC4 scope and unresolved questions
+
+XInput current-read credits extend software expiry without writing motors. A partial inventory revokes active Held episodes globally, unlike normal Pulse current-read isolation. Explicit zero edges are retained separately from queued starts. Failed stops stay latched after automatic cleanup until a later explicit zero. This intentionally trades compatibility for a genuine cap; games that never issue zero need Pulse. SDL finite-duration renewal, Hybrid exact-route renewal and actual hardware/focus behavior remain unvalidated. SDL duration zero is not a documented indefinite-rumble contract.

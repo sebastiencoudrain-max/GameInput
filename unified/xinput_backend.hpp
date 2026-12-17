@@ -1,5 +1,6 @@
 #pragma once
 #include "backend.hpp"
+#include "held_rumble.hpp"
 #include "../input_math.h"
 #include <array>
 #include <limits>
@@ -45,10 +46,12 @@ class XInputBackend final : public gameinput_backend::InputBackend {
     using Connection=gameinput_backend::Connection;
     using Motors=gameinput_backend::Motors;
     using Output=gameinput_backend::Output;
-    struct Slot {bool active=false;std::uint64_t expires=0;bool stopPending=false;};
+    struct Slot {bool active=false;std::uint64_t expires=0;bool stopPending=false;std::uint16_t low=0,high=0;};
     XInputTransport& transport_;
     gameinput_backend::Ledger ledger_;
     std::array<Slot,4> slots_{};
+    const HeldConfig held_;
+    std::array<HeldEpisode,4> episodes_{};
     // Keep probe timing separate from motor leases (stop() resets Slot).
     struct Probe { bool empty=false, confirmed=false; std::uint64_t last=0; };
     std::array<Probe,4> probes_{};
@@ -71,7 +74,7 @@ class XInputBackend final : public gameinput_backend::InputBackend {
     }
     static bool validId(std::uint32_t id) noexcept{return id>=1&&id<=slotCount;}
 public:
-    explicit XInputBackend(XInputTransport& t):transport_(t){}
+    explicit XInputBackend(XInputTransport& t,HeldConfig held={}):transport_(t),held_(held){}
     XInputBackend(const XInputBackend&)=delete;
     XInputBackend& operator=(const XInputBackend&)=delete;
     gameinput_backend::BackendBatch poll() override {
@@ -94,7 +97,7 @@ public:
                 if(epoch)batch.departures.push_back({id,epoch});
                 ledger_.disconnect(id);
                 // Do not send an old lease's output to a replacement pad.
-                slots_[i]={};
+                slots_[i]={};episodes_[i].reset();
                 continue;
             }
             case SampleStatus::unavailable:
@@ -112,15 +115,22 @@ public:
                     batch.changes.push_back(*value);
                 break;
             }
-            if(slots_[i].active&&(slots_[i].stopPending||now>=slots_[i].expires)&&!stop(i)){
-                batch.complete=false;stopFailed_=true; // retry next poll or explicit close
+            if(slots_[i].active&&(slots_[i].stopPending||now>=slots_[i].expires)){
+                if(held_.enabled)episodes_[i].lock();
+                if(!stop(i)){batch.complete=false;stopFailed_=true;}
             }
             const auto epoch=ledger_.epoch(id);
             if(epoch)batch.controllers.push_back({{id,epoch},
                 "XInput slot "+std::to_string(i),0,0,0,transport_.outputAvailable(),false});
         }
-        complete_=batch.complete;
-        return batch;
+        // Held is intentionally stricter than Pulse: a partial inventory or
+        // failed stop revokes all active episodes. No automatic resurrection.
+        if(held_.enabled&&!batch.complete){
+            for(unsigned i=0;i<slotCount;++i)if(episodes_[i].active()){
+                episodes_[i].lock();if(!stop(i))stopFailed_=true;
+            }
+        }
+        complete_=batch.complete;return batch;
     }
     std::optional<gameinput_backend::Snapshot> latest(Connection c) override {
         if(!validId(c.id)||!ledger_.accepts(c.id,c.epoch))return std::nullopt;
@@ -132,7 +142,45 @@ public:
         if(stopFailed_||!validId(c.id)||!probes_[c.id-1].confirmed)return std::nullopt;
         return latest(c);
     }
+    bool heldEnabled()const noexcept{return held_.enabled;}
+    // Called only on owner and only for an exact, current lease after
+    // session validation. Extends software expiry; no transport write.
+    bool credit(Connection c,std::uint64_t returned) noexcept {
+        if(!held_.enabled||!complete_||!validId(c.id)||!ledger_.accepts(c.id,c.epoch))return false;
+        const auto i=static_cast<unsigned>(c.id-1);
+        const auto now=clock();
+        if(!probes_[i].confirmed||!slots_[i].active||slots_[i].stopPending||now>=slots_[i].expires)return false;
+        if(!episodes_[i].credit(returned,now,held_))return false;
+        slots_[i].expires=episodes_[i].deadline();return true;
+    }
+    gameinput_backend::RumbleResult heldOutput(Connection c,Motors m,std::uint32_t ms,std::uint64_t issued) noexcept {
+        gameinput_backend::RumbleResult result;
+        if(!held_.enabled||!validId(c.id)||!ledger_.accepts(c.id,c.epoch))return result;
+        const auto i=static_cast<unsigned>(c.id-1);
+        auto& episode=episodes_[i];auto& slot=slots_[i];
+        ms=gameinput_backend::boundedDuration(ms);if(!ms)m={};
+        if(!(m.low||m.high||m.left||m.right)){
+            if(stop(i)){episode.reset();result.main=Output::ok;}
+            else {episode.lock();result.main=Output::error;}
+            return result;
+        }
+        if(!complete_||stopFailed_||slot.stopPending){if(stopFailed_)result.main=Output::error;return result;}
+        if(m.left||m.right)result.trigger=Output::unsupported;
+        if(!(m.low||m.high))return result;
+        if(!transport_.outputAvailable()){result.main=Output::unsupported;return result;}
+        const auto now=clock();
+        if(!episode.request(issued,now,ms,held_)){
+            if(slot.active&&episode.locked()&&!stop(i))result.main=Output::error;
+            return result;
+        }
+        if(slot.active&&slot.low==m.low&&slot.high==m.high){result.main=Output::ok;return result;}
+        slot={true,episode.deadline(),false,m.low,m.high};
+        if(transport_.set(i,m.low,m.high))result.main=Output::ok;
+        else {episode.lock();slot.stopPending=true;stopFailed_=true;complete_=false;result.main=Output::error;}
+        return result;
+    }
     gameinput_backend::RumbleResult output(Connection c,Motors m,std::uint32_t ms) override {
+        if(held_.enabled)return heldOutput(c,m,ms,clock());
         gameinput_backend::RumbleResult result;
         if(!validId(c.id)||!ledger_.accepts(c.id,c.epoch))return result;
         const auto i=static_cast<unsigned>(c.id-1);
@@ -167,7 +215,7 @@ public:
     }
     bool stopOutputs() noexcept override {
         bool ok=true;
-        for(unsigned i=0;i<slotCount;++i)if(!stop(i))ok=false;
+        for(unsigned i=0;i<slotCount;++i){if(held_.enabled&&episodes_[i].active())episodes_[i].lock();if(!stop(i))ok=false;}
         return ok;
     }
 };

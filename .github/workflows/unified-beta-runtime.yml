@@ -1,4 +1,4 @@
-name: Gameinput unified rc.3 - fault isolation and adaptive runtime
+name: Gameinput unified rc.4 - fault isolation and adaptive runtime
 on:
   push:
     branches: [Gameinput]
@@ -122,6 +122,12 @@ jobs:
           xinput_win32_tests.exe >> package\XINPUT_DIAGNOSTICS_TESTS.txt
           if errorlevel 1 exit /b 1
           type package\XINPUT_DIAGNOSTICS_TESTS.txt
+          cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT unified\tests\held_rumble_tests.cpp /Fe:held_rumble_tests.exe
+          if errorlevel 1 exit /b 1
+          held_rumble_tests.exe > package\HELD_TESTS.txt
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%GAMEINPUT_SDK_INCLUDE%" unified\tests\held_facade_probe.cpp /Fe:held_facade_probe.exe
+          if errorlevel 1 exit /b 1
           dumpbin /exports package\gameinput.dll > package\EXPORTS.txt
           if errorlevel 1 exit /b 1
           dumpbin /dependents package\gameinput.dll > package\DEPENDENCIES.txt
@@ -190,6 +196,25 @@ jobs:
               $content | Select-String 'backend (attempt|failed|selected|selection failed)=' | ForEach-Object { $_.Line } | Add-Content $log
             }
           }
+      - name: Verify experimental Held with isolated native transport and environment overrides
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $log = Join-Path $PWD 'package/HELD_TESTS.txt'
+          $dir = Join-Path $PWD 'isolated-held'
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          Copy-Item fixtures/gameinput.dll,held_facade_probe.exe $dir
+          @('[Backend]','Mode=Hybrid','[Logging]','Enabled=0','[Rumble]','Mode=Held','PulseMs=500','HoldLivenessMs=1000','HoldCapMs=2000') | Set-Content -Encoding ascii "$dir/gameinput.ini"
+          Push-Location $dir
+          try {
+            & .\held_facade_probe.exe 2>&1 | Tee-Object -FilePath $log -Append
+            if ($LASTEXITCODE -ne 0) { throw 'Held facade probe failed' }
+            $trace = Get-ChildItem 'gameinput-unified-*.log' -File
+            if (@($trace).Count -ne 1) { throw 'Held trace missing' }
+            $content = Get-Content $trace.FullName
+            if (!($content | Select-String -Quiet -SimpleMatch 'rumble requested=held effective=held')) { throw 'Held not admitted' }
+            if (!($content | Select-String -Quiet -SimpleMatch 'backend_override=1 logging_override=1')) { throw 'Environment overrides missing' }
+          } finally { Pop-Location }
       - name: Prove manual SDL3 and automatic SDL3 with both priorities using real virtual pads
         shell: pwsh
         run: |
@@ -212,6 +237,8 @@ jobs:
             Copy-Item -LiteralPath $env:SDL_DLL -Destination "$dir/SDL3.dll"
             @('[Backend]',"Mode=$($case.Mode)","Priority=$($case.Priority)",'Fallback=true','[SDL3]','ShareSDL=0','[Logging]','Enabled=1') | Set-Content -Encoding ascii "$dir/gameinput.ini"
             $env:GAMEINPUT_UNIFIED_TEST_XINPUT = $case.Fixture
+            $env:SDL_JOYSTICK_GAMEINPUT = '1'
+            $env:SDL_JOYSTICK_GAMEINPUT_RAW = '1'
             Push-Location $dir
             try {
               if ($case.Game) { & .\sdl_facade_probe.exe --game-test 2>&1 | Tee-Object -FilePath $log -Append }
@@ -220,6 +247,8 @@ jobs:
               $trace = Get-ChildItem 'gameinput-unified-*.log' -File
               if (@($trace).Count -ne 1) { throw "SDL trace missing for $name" }
               $content = Get-Content $trace.FullName
+              if (!($content | Select-String -Quiet -SimpleMatch 'SDL GameInput hints guarded gameinput=0 raw=0')) { throw "SDL hint guard not observed for $name" }
+              if ($content | Select-String -Quiet -SimpleMatch 'GameInputCreate reentrant or stopping rejected') { throw "Unexpected reentrant factory call for $name" }
               $attempts = @($content | Select-String -SimpleMatch 'backend attempt=')
               if ($attempts.Count -ne $case.Attempts -or !($content | Select-String -Quiet -SimpleMatch "backend selected=sdl3 attempts=$($case.Attempts)")) {
                 throw "Wrong backend/attempt count for $name"
@@ -227,7 +256,7 @@ jobs:
               $content | Select-String 'backend (attempt|failed|selected)=' | ForEach-Object { $_.Line } | Add-Content $log
             } finally {
               Pop-Location
-              Remove-Item Env:GAMEINPUT_UNIFIED_TEST_XINPUT -ErrorAction SilentlyContinue
+              Remove-Item Env:GAMEINPUT_UNIFIED_TEST_XINPUT,Env:SDL_JOYSTICK_GAMEINPUT,Env:SDL_JOYSTICK_GAMEINPUT_RAW -ErrorAction SilentlyContinue
             }
           }
       - name: Verify both providers simultaneously, safe partition and revocation
@@ -281,11 +310,11 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $info = (Get-Item package/gameinput.dll).VersionInfo
-          if ($info.FileVersion -ne '0.1.0-rc.3' -or !$info.IsPreRelease) { throw 'Wrong RC metadata' }
+          if ($info.FileVersion -ne '0.1.0-rc.4' -or !$info.IsPreRelease) { throw 'Wrong RC metadata' }
           Copy-Item unified/gameinput.ini,unified/README.md,unified/TEST_FR.md,unified/VERSION,LICENSE,THIRD_PARTY_NOTICES.md,UPSTREAM_SOURCES.json,CHANGELOG.md package
           Copy-Item -LiteralPath $env:SDL_DLL -Destination package/SDL3.dll
           Copy-Item -LiteralPath $env:SDL_LICENSE -Destination package/SDL3-LICENSE.txt
-          @("Source: $env:GITHUB_SHA","Version: 0.1.0-rc.3","Architecture: ${{ matrix.arch }}","Provided INI: Hybrid, XInput primary, correlation observation only; missing INI defaults to XInput") | Set-Content -Encoding ascii package/BUILD_INFO.txt
+          @("Source: $env:GITHUB_SHA","Version: 0.1.0-rc.4","Architecture: ${{ matrix.arch }}","Provided INI: Hybrid, XInput primary, correlation observation only; missing INI defaults to XInput") | Set-Content -Encoding ascii package/BUILD_INFO.txt
           Push-Location package
           try {
             Get-ChildItem -File | Sort-Object Name | ForEach-Object {
@@ -294,6 +323,6 @@ jobs:
           } finally { Pop-Location }
       - uses: actions/upload-artifact@v4
         with:
-          name: gameinput-unified-0.1.0-rc.3-${{ matrix.arch }}
+          name: gameinput-unified-0.1.0-rc.4-${{ matrix.arch }}
           path: package/
           if-no-files-found: error

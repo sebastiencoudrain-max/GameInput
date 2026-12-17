@@ -1,6 +1,6 @@
 # Gameinput — integration branch / branche d'intégration
 
-**GameInput unified 0.1.0-rc.3 — candidate for physical testing, conservative hybrid plus correlation and opt-in controlled handoff.** Specialized engines still build separately. Do not mix or overwrite their standalone DLLs. No production release is created from this branch.
+**GameInput unified 0.1.0-rc.4 — candidate for physical testing, conservative hybrid plus correlation and opt-in controlled handoff.** Specialized engines still build separately. Do not mix or overwrite their standalone DLLs. No production release is created from this branch.
 
 This branch is the shared development laboratory for the future multi-backend GameInput runtime. The specialized branches remain independently maintained:
 
@@ -70,3 +70,8 @@ Unified-specific registry separates Stop from Unregister, respects the full v0 t
 ## RC3 follow-up and review consolidation
 
 The candidate protects temporal reads per observed generation, retries failed motor stops at the next poll and drains explicit stops before starts. The review follow-up adds rate-limited diagnostic notices for prolonged observation loss, registry quota, long v1 unregistration and release while a callback is admitted. No new disconnect/status or continuous-rumble policy is introduced. Current documentation is indexed from the root README; CI checks the current version headers and packages the living checklist. Physical acceptance and an explicit maintainer decision remain separate from compilation and simulation.
+
+
+## 0.1.0-rc.4 — SDL guard and isolated Held experiment
+
+Review of InputFusion and pinned SDL 3.4.22 supports explicit override-priority hints before owned SDL initialization. Shared initialized SDL is not reconfigured. Add whitelisted backend/logging environment overrides. Held experimental mode is admitted only by exclusive XInput; stop and expiry latch per generation, and successful game-current reads extend software deadlines without motor writes. Preserve zero edges before starts. SDL3 and Hybrid retain Pulse, not speculative renewal. Default remains Pulse=250. No change to upstream trees or stable branches. See the living recipe and Held research specification.

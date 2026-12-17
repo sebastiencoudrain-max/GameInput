@@ -1,8 +1,8 @@
-# Recette physique courante — GameInput unifié 0.1.0-rc.3 (FR)
+# Recette physique courante — GameInput unifié 0.1.0-rc.4 (FR)
 
 Document de recette vivant. Les recettes RC1–RC3 d’origine restent dans le dépôt pour traçabilité ; suivre ce fichier pour la candidate courante.
 
-Cette version candidate doit passer la CI x64/x86 et les simulations ; ne pas promouvoir avant recette réelle. Conserver RC2, RC1, beta.4 et la DLL stable séparément, sauvegarder les réglages du jeu, fermer RENNSPORT entre essais. Copier gameinput.dll, SDL3.dll et gameinput.ini (architecture de l'EXE). Garder Bluetooth Priority dans son état habituel ; noter son état dans le compte-rendu. Pas de modification du service.
+Cette version candidate doit passer la CI x64/x86 et les simulations ; ne pas promouvoir avant recette réelle. Conserver RC3, RC2, RC1, beta.4 et la DLL stable séparément, sauvegarder les réglages du jeu, fermer RENNSPORT entre essais. Copier gameinput.dll, SDL3.dll et gameinput.ini (architecture de l'EXE). Garder Bluetooth Priority dans son état habituel ; noter son état dans le compte-rendu. Pas de modification du service.
 
 Renseigner : commit/artefact, architecture du véritable EXE, version de Batocera/Proton, modèles des manettes, USB/BT, état de Bluetooth Priority, jeu, priorité et INI exact. Conserver les logs par essai et distinguer un test non effectué d’un échec.
 
@@ -56,7 +56,17 @@ En configuration habituelle, lancer puis fermer le jeu plusieurs fois, tester la
 - Sous XInput puis Hybrid, garder le journal activé ; reproduire une anomalie USB/BT et consulter `xinput result` (code numérique natif, slot logique, nombre de sondes, plage monotone et longest_run/longest_span_ms). Conserver le journal dès la reproduction : le plafond de 256 Kio peut masquer les derniers rapports. Les codes 0 et 1167 sont distincts, les autres restent des erreurs incertaines. Aucun seuil ne transforme une erreur en déconnexion. Les sondes intermittentes ne prouvent pas une panne continue.
 - Si `hybrid stop barrier pending` apparaît après 2 s observées, vérifier que les nouveaux démarrages de moteur restent refusés jusqu'à récupération ; noter `hybrid stop barrier recovered` et les conditions réelles. Ne pas forcer de vibration en défaut.
 - La sonde Windows synthétique enregistre une énumération asynchrone, bloque volontairement son premier callback, libère la dernière référence COM d'un scope indépendant depuis un autre thread, attend un retour non bloquant, puis libère le callback avec contexte encore valide. Le test exige une seule invocation et la trace de Release en vol. Comparaison avec la DLL Microsoft native : non réalisée.
-- Held reste une [spécification de recherche](research/HELD_RUMBLE.md), sans option runtime RC3.
+- Held n’était pas exposé dans la RC3 ; voir la recette expérimentale H pour RC4.
+
+**Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :
+
+## H — RC4, protection SDL et Held expérimental
+
+- Rejouer A–G avec `Rumble.Mode=Pulse` en XInput, SDL3 et Hybrid dans les deux priorités. Vérifier `rumble requested=pulse effective=pulse`. Aucune régression des vibrations, du hotplug et des callbacks.
+- SDL3/Hybrid : relancer avec `SDL_JOYSTICK_GAMEINPUT=1 SDL_JOYSTICK_GAMEINPUT_RAW=1` dans les options de lancement. Vérifier `SDL GameInput hints guarded gameinput=0 raw=0`, pas d’appel récursif ni de perte de manette. Ne pas modifier le SDL d’un jeu déjà initialisé ; ShareSDL reste expérimental.
+- Vérifier les surcharges explicites `GAMEINPUT_BACKEND=XInput GAMEINPUT_LOGGING=1` et retrouver la trace de configuration effective. Ne pas activer Held par variable d’environnement.
+- **Uniquement en XInput exclusif**, tester avec une manette, puis deux, `[Rumble] Mode=Held, PulseMs=250, HoldLivenessMs=300, HoldCapMs=30000` (une clé par ligne). Vérifier que l’effet se prolonge sur une lecture actuelle du bon bail, s’arrête si les lectures cessent, et ne redémarre pas après expiration même si le jeu envoie des valeurs non nulles. Arrêt nul explicite puis nouvelle commande autorisée. Avec une seconde manette, vérifier qu’elle ne prolonge pas l’effet de la première. Comparaison Pulse 250/1000 avec le même jeu. Déconnexion/reconnexion et fermeture normale : vérifier absence d’effet sur la nouvelle génération, arrêt des moteurs. Ne pas tester volontairement un moteur bloqué ou une fermeture brutale ; aucune garantie physique dans ces cas.
+- Si le jeu reste verrouillé après une expiration faute de commande nulle, restaurer Pulse : c’est la politique de sécurité volontaire de cette expérience. SDL3/Hybrid doivent journaliser `requested=held effective=pulse` si Held est demandé. Aucun renouvellement SDL expérimental dans cette candidate.
 
 **Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :
 
@@ -67,5 +77,6 @@ En configuration habituelle, lancer puis fermer le jeu plusieurs fois, tester la
 | RC1 | Corrélation, routage conservateur/adaptatif | A–C |
 | RC2 | Lectures partielles, polling, impulsions | A–D |
 | RC3 | Annulation callbacks, fraîcheur temporelle, arrêt moteur prioritaire et diagnostics | A–G |
+| RC4 | Hints SDL, environnement, Held XInput opt-in | A–H |
 
-Pour la RC3, suivre toutes les sections applicables. Un succès des simulations CI n’est pas une recette physique. Ne pas promouvoir sans décision explicite.
+Pour la RC4, suivre toutes les sections applicables. Un succès des simulations CI n’est pas une recette physique. Ne pas promouvoir sans décision explicite.

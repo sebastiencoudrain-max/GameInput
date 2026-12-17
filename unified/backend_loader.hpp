@@ -11,6 +11,7 @@
 #include "selection.hpp"
 #include "hybrid_config.hpp"
 #include "xinput_win32.hpp"
+#include "held_rumble.hpp"
 
 namespace unified {
 struct Config {
@@ -21,6 +22,8 @@ struct Config {
     HybridConfig hybrid;
     bool share=false,logging=false;
     std::uint32_t rumblePulseMs=250;
+    HeldConfig held;
+    bool envMode=false,envLogging=false;
 };
 inline std::wstring modulePath(HMODULE module) {
     std::wstring name(32768,L'\0');
@@ -47,11 +50,31 @@ inline Config loadConfig(const void* anchor) {
     wchar_t pulse[32]{};
     const auto pulseLength=GetPrivateProfileStringW(L"Rumble",L"PulseMs",L"250",pulse,32,ini.c_str());
     if(pulseLength<31)cfg.rumblePulseMs=parsePulseMs(std::wstring_view(pulse,pulseLength));
+    wchar_t heldMode[32]{},liveness[32]{},cap[32]{};
+    const auto hn=GetPrivateProfileStringW(L"Rumble",L"Mode",L"Pulse",heldMode,32,ini.c_str());
+    const auto ln=GetPrivateProfileStringW(L"Rumble",L"HoldLivenessMs",L"300",liveness,32,ini.c_str());
+    const auto capLength=GetPrivateProfileStringW(L"Rumble",L"HoldCapMs",L"30000",cap,32,ini.c_str());
+    cfg.held.enabled=hn<31&&same(std::wstring_view(heldMode,hn),L"Held");
+    if(ln<31)cfg.held.livenessMs=parseBoundedMs(std::wstring_view(liveness,ln),100,2000,300);
+    if(capLength<31)cfg.held.capMs=parseBoundedMs(std::wstring_view(cap,capLength),1000,600000,30000);
+    // Only explicit valid, whitelisted per-process overrides. Never override
+    // ownership or experimental options through the environment.
+    wchar_t loggingEnv[32]{};
+    const auto enLog=GetEnvironmentVariableW(L"GAMEINPUT_LOGGING",loggingEnv,32);
+    if(enLog&&enLog<32)if(const auto v=parseFallback(std::wstring_view(loggingEnv,enLog))){
+        cfg.logging=*v;cfg.envLogging=true;
+    }
+
     wchar_t mode[64]{};
     const auto n=GetPrivateProfileStringW(L"Backend",L"Mode",L"xinput",mode,
         static_cast<DWORD>(sizeof(mode)/sizeof(mode[0])),ini.c_str());
-    if(n>=sizeof(mode)/sizeof(mode[0])-1)return cfg;
-    cfg.mode=parseMode(std::wstring_view(mode,n));
+    if(n<sizeof(mode)/sizeof(mode[0])-1)cfg.mode=parseMode(std::wstring_view(mode,n));
+    wchar_t backendEnv[64]{};
+    const auto enMode=GetEnvironmentVariableW(L"GAMEINPUT_BACKEND",backendEnv,64);
+    if(enMode&&enMode<64){
+        const auto parsed=parseMode(std::wstring_view(backendEnv,enMode));
+        if(parsed!=Mode::invalid){cfg.mode=parsed;cfg.envMode=true;}
+    }
     // Manual selection never consults Auto-only options; this preserves
     // beta.2 behavior even if a stale Auto configuration has bad values.
     if(cfg.mode==Mode::automatic||cfg.mode==Mode::hybrid){
@@ -146,8 +169,13 @@ inline DWORD WINAPI fixturePartialGet(DWORD slot,XINPUT_STATE* sample) {
     if(value==L"y")sample->Gamepad.wButtons=XINPUT_GAMEPAD_Y;
     return result;
 }
-inline DWORD WINAPI fixtureSet(DWORD slot,XINPUT_VIBRATION*) {
-    return slot<2?ERROR_SUCCESS:ERROR_DEVICE_NOT_CONNECTED;
+inline DWORD WINAPI fixtureSet(DWORD slot,XINPUT_VIBRATION* value) {
+    if(slot>=2)return ERROR_DEVICE_NOT_CONNECTED;
+    wchar_t capture[4]{};
+    if(GetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_CAPTURE_RUMBLE",capture,4)==1&&capture[0]==L'1')
+        SetEnvironmentVariableW(slot==0?L"GAMEINPUT_UNIFIED_TEST_MOTOR0":L"GAMEINPUT_UNIFIED_TEST_MOTOR1",
+            value->wLeftMotorSpeed||value->wRightMotorSpeed?L"1":L"0");
+    return ERROR_SUCCESS;
 }
 #endif
 inline XInputBinding loadXInput() noexcept {
