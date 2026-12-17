@@ -133,6 +133,9 @@ jobs:
           if ($LASTEXITCODE -ne 2) { throw 'missing DLL not refused' }
           & $probe (Join-Path $dir 'neg_qi_fail.dll') --expect-device --expect-no-device | Out-Null
           if ($LASTEXITCODE -ne 2) { throw 'contradictory expectations accepted' }
+          # every assertion above passed; the last native exit code (2) must not become the step's status
+          $global:LASTEXITCODE = 0
+          exit 0
       - name: Stage package with SHA-256
         shell: pwsh
         run: |
