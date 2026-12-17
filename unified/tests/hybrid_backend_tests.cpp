@@ -51,18 +51,22 @@ int main(){
         check(input.close()==Access::ok&&x.stops==1&&s.stops==1,"close both");
     }
     s.complete=true;
-    {
-        HybridBackend h(x,s,{});InputSession input(h);
+    for(auto primary:{Mode::xinput,Mode::sdl3}){
+        HybridConfig cfg;cfg.primary=primary;
+        auto& owner=primary==Mode::xinput?x:s;
+        HybridBackend h(x,s,cfg);InputSession input(h);
         auto f=input.poll();auto a=input.lease(f.batch.controllers[0].connection);
         auto b=input.lease(f.batch.controllers[1].connection);
-        x.outputOK=false;x.stopOK=false;
+        owner.outputOK=false;owner.stopOK=false;
         check(input.output(a,{},0).access==Access::outputError,"hybrid failed stop surfaced");
-        const auto writes=x.outputs;
-        check(input.output(b,{1,2,0,0},250).access==Access::outputError&&x.outputs==writes,"hybrid same-frame start blocked");
+        const auto writes=owner.outputs;
+        check(input.output(b,{1,2,0,0},250).access==Access::outputError&&owner.outputs==writes,"hybrid same-frame start blocked");
         check(input.poll().access==Access::incomplete&&h.status().stopPending,"hybrid stop barrier persists on failure");
-        x.stopOK=true;x.outputOK=true;
+        check(input.read(b).access==Access::incomplete,"global barrier marks other lease incomplete");
+        check(!h.partialLatest(b.connection,[&](Connection native){return owner.latest(native);}),"no partial publication during motor stop barrier");
+        owner.stopOK=true;owner.outputOK=true;
         check(input.poll().access==Access::ok&&!h.status().stopPending,"hybrid stop barrier clears on success");
-        check(input.output(b,{1,2,0,0},250).access==Access::ok&&x.outputs==writes+1,"hybrid start re-admitted");
+        check(input.read(b).access==Access::ok&&input.output(b,{1,2,0,0},250).access==Access::ok&&owner.outputs==writes+1,"hybrid read and start re-admitted");
         check(input.close()==Access::ok,"hybrid retry close");
     }
     {

@@ -30,7 +30,13 @@ static void lifecycle(){
     for(unsigned i=0;i<4;++i){
         auto t=r.add(a,[](std::uint64_t,const int&){});CHECK(t);r.stop(a,t);stopped.push_back(t);
     }
-    CHECK(!r.add(a,[](std::uint64_t,const int&){}));
+    bool quota=false;
+    CHECK(!r.add(a,[](std::uint64_t,const int&){},&quota)&&quota);
+    CHECK(!r.add(a,[](std::uint64_t,const int&){},&quota)&&!quota);
+    CHECK(r.removeWait(a,stopped.back()));stopped.pop_back();
+    auto fresh=r.add(a,[](std::uint64_t,const int&){},&quota);CHECK(fresh&&!quota);
+    CHECK(!r.add(a,[](std::uint64_t,const int&){},&quota)&&quota);
+    CHECK(r.removeWait(a,fresh));
     for(auto t:stopped)CHECK(r.removeWait(a,t));
     std::uint64_t other=0;
     auto first=r.add(a,[&](std::uint64_t self,const int&){
@@ -70,14 +76,30 @@ static void scopeCancellation(){
     auto live=r.add(b,[&](std::uint64_t,const int&){++survivors;});CHECK(live);
     auto delivery=std::async(std::launch::async,[&]{return r.deliver(0);});
     gate.await();
-    r.removeScope(a);CHECK(!weak.expired());
+    CHECK(r.removeScope(a));CHECK(!weak.expired());
     gate.release();
     CHECK(delivery.get()&&weak.expired()&&!r.remove(a,t)&&r.deliver(0)&&survivors==2);
-    CHECK(r.remove(b,live));
+    CHECK(!r.removeScope(a)&&r.remove(b,live));
     for(unsigned i=0;i<4;++i)CHECK(r.add(a,[](std::uint64_t,const int&){}));
     r.clear();CHECK(r.add(a,[](std::uint64_t,const int&){}));
 }
+static void slowDiagnostic(){
+    Registry r;auto scope=std::make_shared<int>(0);Gate gate;
+    auto token=r.add(scope,[&](std::uint64_t,const int&){gate.block();});CHECK(token);
+    auto delivery=std::async(std::launch::async,[&]{return r.deliver(0);});gate.await();
+    struct Notice {std::promise<void> received; std::atomic<unsigned> count{0}; std::uint64_t token; Registry* registry;};
+    Notice notice{{},{0},token,&r};auto received=notice.received.get_future();
+    Registry::WaitDiagnostic diagnostic{[](std::uint64_t t,std::uint64_t elapsed,void* ctx) noexcept {
+        auto& n=*static_cast<Notice*>(ctx);CHECK(t==n.token&&elapsed>=10);
+        CHECK(n.registry->busy()); // report runs outside the registry lock
+        if(n.count.fetch_add(1)==0)n.received.set_value();
+    },&notice,10ms,20ms};
+    auto waiter=std::async(std::launch::async,[&]{return r.removeWait(scope,token,diagnostic);});
+    CHECK(received.wait_for(5s)==std::future_status::ready);
+    CHECK(waiter.wait_for(0ms)==std::future_status::timeout);
+    gate.release();CHECK(waiter.get()&&delivery.get()&&notice.count.load()>=1);
+}
 int main(){
-    lifecycle();waiting(false,5000000);waiting(true,0);waiting(false,UINT64_MAX);scopeCancellation();
+    lifecycle();waiting(false,5000000);waiting(true,0);waiting(false,UINT64_MAX);scopeCancellation();slowDiagnostic();
     std::puts("Unified RC3 callback lifecycle PASS: stop, timeout, v1 barrier, reentry, scope cancellation, quota");
 }

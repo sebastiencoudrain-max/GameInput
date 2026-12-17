@@ -155,6 +155,7 @@ public:
     void invalidateObservation()noexcept{observation_.invalidate();}
     void confirmObservation(uint64_t timestamp)noexcept{observation_.confirm(timestamp);}
     bool permitsTemporal(uint64_t timestamp)const noexcept{return observation_.permitsTemporal(timestamp);}
+    unified::ObservationDiagnostic diagnoseObservation(uint64_t now)noexcept{return observation_.diagnose(now);}
     void disconnect()noexcept{invalidateObservation();connected_=false;}
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void** out) noexcept override{return query<::IGameInputDevice,gi1::IGameInputDevice>(this,&v1_,id,out);}
     const GameInputDeviceInfo* STDMETHODCALLTYPE GetDeviceInfo() noexcept override{return &info_;}
@@ -392,6 +393,7 @@ struct Runtime {
         const bool partial=frame.access==Access::incomplete;
         if(partial)++partialFrames;
         std::vector<Event> events;
+        std::vector<std::pair<uint64_t,unified::ObservationDiagnostic>> notices;
         {std::lock_guard<std::mutex> guardState(stateLock);
         readable.clear();
         for(const auto& item:devices)item.second->invalidateObservation();
@@ -438,6 +440,11 @@ struct Runtime {
             auto prev=latest.find(item.first);
             if(prev==latest.end()||prev->second->snapshot().order!=sample->order)changes.push_back(*sample);
         }
+        const auto observedAt=micros();
+        for(const auto& item:devices){
+            const auto diagnostic=item.second->diagnoseObservation(observedAt);
+            if(diagnostic.notice!=unified::ObservationNotice::none)notices.emplace_back(item.first,diagnostic);
+        }
         std::sort(changes.begin(),changes.end(),[](const Snapshot& a,const Snapshot& b){return a.order<b.order;});
         for(const auto& s:changes){
             const auto& d=devices.at(s.epoch);
@@ -447,6 +454,10 @@ struct Runtime {
         }
         lastFrame=(complete||!readable.empty())?micros():0;
         }
+        // Trace rare diagnostic transitions outside the published-state lock.
+        for(const auto& item:notices)trace("observation %s epoch=%llu uncertain_ms=%llu",
+            item.second.notice==unified::ObservationNotice::recovered?"recovered":"unavailable",
+            static_cast<unsigned long long>(item.first),static_cast<unsigned long long>(item.second.durationUs/1000u));
         // Game callbacks run after releasing the published-state lock.
         // Drain coalesced motor requests on owner, outside that lock.
         if(gameMode){
@@ -518,12 +529,16 @@ struct Runtime {
         if(refreshing||callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);
         auto hr=refresh();if(FAILED(hr))return hr;
         const auto epoch=epochFor(device);if(epoch==UINT64_MAX)return GAMEINPUT_E_DEVICE_NOT_FOUND;
+        bool quotaWarning=false;
         const auto id=callbacks.add(scope,[epoch,context,legacy,modern](uint64_t t,const Event& event){
             if(!event.reading||(epoch&&event.device->lease().connection.epoch!=epoch))return;
             if(legacy)legacy(t,context,event.reading.get(),false);
             else {Ref<gi1::IGameInputReading> r;if(SUCCEEDED(as(event.reading.get(),&r.p)))modern(t,context,r.p);}
-        });
-        if(!id)return HRESULT_FROM_WIN32(ERROR_TOO_MANY_CMDS);
+        },&quotaWarning);
+        if(!id){
+            if(quotaWarning)trace("callback quota reached; stop does not unregister a token");
+            return HRESULT_FROM_WIN32(ERROR_TOO_MANY_CMDS);
+        }
         if(token)*token=id;if(gameMode)trace("reading callback registered token=%llu",static_cast<unsigned long long>(id));return S_OK;
     }
     HRESULT addDevice(const Callbacks::Scope& scope,IGameInputDevice* device,GameInputKind kind,
@@ -537,6 +552,7 @@ struct Runtime {
         if(refreshing||callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);
         auto hr=refresh();if(FAILED(hr))return hr;
         const auto epoch=epochFor(device);if(epoch==UINT64_MAX)return GAMEINPUT_E_DEVICE_NOT_FOUND;
+        bool quotaWarning=false;
         const auto id=callbacks.add(scope,[epoch,filter,context,legacy,modern](uint64_t t,const Event& event){
             if(event.reading||(epoch&&event.device->lease().connection.epoch!=epoch))return;
             if(!(filter&(event.current^event.previous)))return;
@@ -546,8 +562,11 @@ struct Runtime {
                 auto status=[](GameInputDeviceStatus s){return s&GameInputDeviceConnected?gi1::GameInputDeviceConnected:gi1::GameInputDeviceNoStatus;};
                 if(SUCCEEDED(as(event.device.get(),&d.p)))modern(t,context,d.p,event.timestamp,status(event.current),status(event.previous));
             }
-        });
-        if(!id)return HRESULT_FROM_WIN32(ERROR_TOO_MANY_CMDS);
+        },&quotaWarning);
+        if(!id){
+            if(quotaWarning)trace("callback quota reached; stop does not unregister a token");
+            return HRESULT_FROM_WIN32(ERROR_TOO_MANY_CMDS);
+        }
         if(enumeration==GameInputAsyncEnumeration){
             try{
                 std::vector<Event> initial;
@@ -654,7 +673,9 @@ public:
     HRESULT STDMETHODCALLTYPE RegisterSystemButtonCallback(gi1::IGameInputDevice*,gi1::GameInputSystemButtons,void*,gi1::GameInputSystemButtonCallback,gi1::GameInputCallbackToken* t) noexcept override{return tokenUnsupported(t);}
     HRESULT STDMETHODCALLTYPE RegisterKeyboardLayoutCallback(gi1::IGameInputDevice*,void*,gi1::GameInputKeyboardLayoutCallback,gi1::GameInputCallbackToken* t) noexcept override{return tokenUnsupported(t);}
     void STDMETHODCALLTYPE StopCallback(gi1::GameInputCallbackToken t) noexcept override{owner_.StopCallback(t);}
-    bool STDMETHODCALLTYPE UnregisterCallback(gi1::GameInputCallbackToken t) noexcept override{return runtime_.callbacks.removeWait(scope_,t);}
+    bool STDMETHODCALLTYPE UnregisterCallback(gi1::GameInputCallbackToken t) noexcept override{return runtime_.callbacks.removeWait(scope_,t,{[](std::uint64_t token,std::uint64_t ms,void*) noexcept {
+        trace("callback unregister waiting token=%llu elapsed_ms=%llu",static_cast<unsigned long long>(token),static_cast<unsigned long long>(ms));
+    }});}
     HRESULT STDMETHODCALLTYPE CreateDispatcher(gi1::IGameInputDispatcher** x) noexcept override{return unsupported(x);}
     HRESULT STDMETHODCALLTYPE FindDeviceFromId(const APP_LOCAL_DEVICE_ID* id,gi1::IGameInputDevice** x) noexcept override{
         if(!x)return E_POINTER;*x=nullptr;Ref<::IGameInputDevice> result;
@@ -671,7 +692,7 @@ public:
         // Scope cancellation prevents new invocations but cannot revoke a
         // callback already executing. The caller must unregister successfully
         // before freeing its own callback context.
-        runtime_.callbacks.removeScope(scope_);
+        if(runtime_.callbacks.removeScope(scope_))trace("callback scope released with invocation in flight; unregister before freeing context");
     }
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void** out) noexcept override{return query<::IGameInput,gi1::IGameInput>(this,&v1_,id,out);}
     uint64_t STDMETHODCALLTYPE GetCurrentTimestamp() noexcept override{return micros();}
