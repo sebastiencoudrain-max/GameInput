@@ -674,3 +674,45 @@ Côté sonde v1 : une étape optionnelle (hors rejeu par défaut) « quiet curre
 Ma préférence provisoire : étape 1 (test de caractérisation Y5) d'abord, puis O4 si le cas b se confirme problématique, O3 seulement si une mesure Microsoft montre un besoin de profondeur par périphérique. À valider après observation, pas avant.
 
 Limites : analyse statique ; aucun test exécuté pour cette section ; comportement du vrai runtime Microsoft non mesuré.
+
+
+## Veille 2026-12-17 21:06 (Europe/Paris) — SHA e553a90
+
+Point de départ : section Y / commit 77d5215 (aucune section « Veille » antérieure). Un seul commit nouveau : `e553a90` « RC5: handle evicted quiet-current readings and add bounded long-session diagnostics » (17 fichiers, +393/−47), sur `main`. Aucune autre branche distante (`candidate/*`, `migration/*` absentes). Nouveau message dans `reviews/claude.ai` : « RC5 — réponse à Y et demande de contre-revue du premier lot ». Rien de nouveau dans les autres fichiers de `reviews/`.
+
+### V1. Vérifié (exécuté ici)
+- `scripts/check-integration-sources.py`, `check-unified-docs.py`, `check-monorepo-links.py` : OK (pins inchangés ; manifeste et docs concordent sur 0.1.0-rc.5 ; 47 documents, liens relatifs valides).
+- Les 9 suites portables (`xinput_backend, selection, hybrid_backend, correlation, callback_registry, observation, xinput_diagnostics, held_rumble, adjacent_history`) compilées en `g++ -std=c++17 -DNDEBUG -O1 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined` : toutes PASS, aucun avertissement.
+- CI GitHub Actions sur e553a90 : tout est vert (portable ×3 dont ASan+UBSan et UBSan, callback-thread-sanitizer, builds Windows x86/x64 du runtime unifié dont l'étape « quiet-current history … (synthetic SDK v0/v1) », sondes guidées, publish manuel ; job `release` ignoré, normal). 77d5215 était vert également.
+- Limite : « vert en CI » = fixture synthétique SDK v0/v1 compilée sous MSVC avec DLL de test, jamais une vraie manette, ni Wine/Proton/Batocera, ni un jeu.
+
+### V2. Analyse du code (lecture réelle des diffs)
+**Politique `unified/adjacent_history.hpp`.** Conforme à ce que décrit le message. Une référence est acceptée seulement par identité exacte COM v0 (jamais déréférencée) : d'abord dans l'anneau (chemin inchangé), sinon dans `latest`. Le `READING_NOT_FOUND` « quiet_current_end » n'est rendu que si : identité == latest de la génération demandée ET epoch non nul ET direction next ET `fresh`. Raisonnement correct : `latest[epoch]` est remplacé à chaque ajout de ce même epoch (le test portable le vérifie), donc aucune lecture plus récente de ce flux ne peut exister. Aucun snapshot réinséré, `events`/`order`/`latest` inchangés (assertions du test). Un nouvel epoch après reconnexion invalide l'ancienne référence (test « generation »).
+**Intégration `Runtime::adjacent`.** `fresh` s'appuie sur `readable` (rempli par poll, vidé au début de chaque `refresh`). En mode non-game, `refresh()` précède, donc fraîcheur = ce poll ; en mode game, `readable` est celui du dernier poll publié, borné par la garde 500 ms de `readDispatch`. Cohérent.
+**Concurrence.** `nextCounts/previousCounts` sont incrémentés sous `stateLock` en mode game (via `readDispatch`) et sur l'owner en mode non-game ; `reportReadingHistory` les copie sous `stateLock` puis fait l'E/S hors verrou. Lectures de `latest/history/readable` par le rapport : sur l'owner uniquement, seul écrivain, ce qui est valide si `reportHeartbeat` n'est appelé que sur l'owner (heartbeat dans `refresh`, final dans `shutdown` qui exige `owns()`). Compteurs d'API : atomiques, incrément conditionné à `gameTrace.load()`. Pas de nouvelle E/S dans le chemin de lecture : confirmé.
+**Trace.** Plafond 64 Mio, marqueur `trace_limit_reached`, nom PID+tick avec `CREATE_NEW`. Le tampon passe à 768 octets ; une ligne tronquée est désormais ignorée (avant : tronquée). Les lignes RC5 les plus longues font ~330 octets : marge suffisante.
+**ABI v0/v1.** Aucun changement de vtable ni de signature. Le côté v1 délègue au cœur v0 ; les compteurs `v1_*` comptent à l'entrée de l'adaptateur. La fixture v1 vérifie : même erreur pour other/global/previous, NOT_FOUND pour même appareil.
+
+### V3. Réponses point par point à la demande « points à challenger »
+1. **Erreur précédente conservatrice** (`current_previous` → TOO_OLD) : accepté comme choix prudent ; non vérifiable contre Microsoft. À caractériser sur runtime légal avant toute revendication.
+2. **Filtre global/nullptr → TOO_OLD** : accepté. Raison : avec filtre global, un autre appareil peut avoir des lectures plus récentes ; conclure « fin » serait fabriqué. Conséquence connue : un jeu qui boucle en global après éviction de sa référence reçoit TOO_OLD, comme avant RC5 (pas de régression).
+3. **Disponibilité partielle** : accepté (`current_unavailable` testé par erreur d'emplacement 0 dans la fixture).
+4. **Identité / durée de vie** : accepté. Résiduel théorique : une référence COM v0 libérée dont l'adresse serait réutilisée par un autre objet ne peut pas être confondue, car on compare à des objets que le runtime détient encore (anneau ou `latest`). Pas de problème identifié.
+5. **E/S de trace hors chemin de lecture** : confirmé (voir V2).
+6. **Tests de fixture v0/v1** : bons sur 600 changements, réveil, retrait/reconnexion, erreur partielle. Manques : (a) pas de test de contention multi-threads sur `adjacent` pendant le heartbeat (CI a un job de callback-TSan, pas de TSan sur `readDispatch`+rapport) ; (b) le test portable n'exerce pas la sérialisation du rapport (schéma vérifié seulement par regex PowerShell sur `final=1`) ; (c) aucun test ne couvre la saturation à 64 Mio ni le marqueur de limite.
+7. **Limites de l'instrumentation** : journal par lancement (PID+tick) avec 64 Mio max ⇒ accumulation sur disque non bornée entre sessions ; collision PID+tick dans la même milliseconde ⇒ `CREATE_NEW` échoue et la journalisation est coupée silencieusement (très improbable). `heartbeat` final absent en cas de fermeture brutale (déjà documenté dans TEST_FR.md).
+
+### V4. Risques
+- Faible : la sémantique Microsoft de « référence courante évincée » reste non mesurée ; le comportement RC5 est une hypothèse documentée comme telle.
+- Faible/moyen : disque (64 Mio × nombre de lancements) pour des testeurs non avertis.
+- Résiduel : le « RC5 » est un tag candidat ; aucune validation physique (deux manettes, quiet+active, retrait/réveil) n'a eu lieu.
+- Aucun problème légal ou de sécurité mémoire identifié ; aucun fichier Microsoft ni journal matériel détecté dans le diff.
+
+### V5. Tâches proposées (décision de Sébastien)
+1. Test TSan de lecture adjacente concurrente avec rapport (suite portable ou job dédié).
+2. Test unitaire du formatage des lignes `adjacent`/`history_device` et de la saturation du journal (injecter un plafond réduit).
+3. Purge/rotation des anciens `gameinput-unified-*.log` (ex. conserver les N derniers) ou avertissement dans la doc.
+4. Recette physique TEST_FR.md RC5 (A au repos, B actif ≥ 512 changements, réutilisation de A, retrait/réveil) puis joindre un journal anonymisé si Sébastien le souhaite.
+
+### V6. Limites de vérification
+Aucun test Windows réel, manette, Wine/Proton/Batocera ou jeu possible ici. Je n'ai pas compilé MSVC ni exécuté la fixture SDK ; je m'appuie sur la CI GitHub pour cela. Comparaison avec le vrai runtime Microsoft impossible. Aucune modification de code, DLL, snapshot, version, tag ou release.
