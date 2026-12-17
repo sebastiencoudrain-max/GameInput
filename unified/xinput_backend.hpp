@@ -45,7 +45,7 @@ class XInputBackend final : public gameinput_backend::InputBackend {
     using Connection=gameinput_backend::Connection;
     using Motors=gameinput_backend::Motors;
     using Output=gameinput_backend::Output;
-    struct Slot {bool active=false;std::uint64_t expires=0;};
+    struct Slot {bool active=false;std::uint64_t expires=0;bool stopPending=false;};
     XInputTransport& transport_;
     gameinput_backend::Ledger ledger_;
     std::array<Slot,4> slots_{};
@@ -62,7 +62,11 @@ class XInputBackend final : public gameinput_backend::InputBackend {
     }
     bool stop(unsigned i) noexcept {
         if(!slots_[i].active)return true;
-        if(!transport_.set(i,0,0))return false;
+        if(!transport_.set(i,0,0)){
+            slots_[i].stopPending=true;
+            stopFailed_=true;complete_=false;
+            return false;
+        }
         slots_[i]={};return true;
     }
     static bool validId(std::uint32_t id) noexcept{return id>=1&&id<=slotCount;}
@@ -108,7 +112,7 @@ public:
                     batch.changes.push_back(*value);
                 break;
             }
-            if(slots_[i].active&&now>=slots_[i].expires&&!stop(i)){
+            if(slots_[i].active&&(slots_[i].stopPending||now>=slots_[i].expires)&&!stop(i)){
                 batch.complete=false;stopFailed_=true; // retry next poll or explicit close
             }
             const auto epoch=ledger_.epoch(id);
@@ -135,7 +139,10 @@ public:
         ms=gameinput_backend::boundedDuration(ms);
         if(!ms)m={};
         const bool start=m.low||m.high||m.left||m.right;
-        if(start&&!complete_)return result;
+        if(start&&!complete_){
+            if(stopFailed_)result.main=Output::error;
+            return result;
+        }
         // The new boundary exposes two supported channels; no silent folding.
         // Classic four-to-two mixing stays in the existing XInput DLL until
         // the common facade defines an explicit compatibility policy.
@@ -147,7 +154,12 @@ public:
             // A failed command may still have reached the device; retry stop.
             slots_[i]={true,now>std::numeric_limits<std::uint64_t>::max()-delta?
                 std::numeric_limits<std::uint64_t>::max():now+delta};
-            result.main=transport_.set(i,m.low,m.high)?Output::ok:Output::error;
+            if(transport_.set(i,m.low,m.high))result.main=Output::ok;
+            else {
+                slots_[i].stopPending=true;
+                stopFailed_=true;complete_=false;
+                result.main=Output::error;
+            }
         }else if(slots_[i].active) {
             result.main=stop(i)?Output::ok:Output::error;
         }

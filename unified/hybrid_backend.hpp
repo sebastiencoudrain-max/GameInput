@@ -233,9 +233,16 @@ public:
         auto r=findRoute(c);
         if(r==routes_.end())return {};
         duration=boundedDuration(duration);if(!duration)value={};
-        if(!complete_&&(value.low||value.high||value.left||value.right))return {};
+        if(!complete_&&(value.low||value.high||value.left||value.right))
+            return status_.stopPending?RumbleResult{Output::error,Output::skipped}:RumbleResult{};
         // No broadcast, no metadata correlation, one exact native lease.
-        return provider(r->source.provider).output(r->source.connection,value,duration);
+        const auto result=provider(r->source.provider).output(r->source.connection,value,duration);
+        if(result.main==Output::error||result.trigger==Output::error){
+            // A failed command may still reach a motor. Reuse the global
+            // stop barrier before admitting another start or changing routes.
+            status_.stopPending=true;complete_=false;
+        }
+        return result;
     }
     bool stopOutputs()noexcept override{
         const auto x=xinput_.stopOutputs();const auto s=sdl_.stopOutputs();return x&&s;

@@ -31,6 +31,18 @@ static bool state(IGameInput* input,IGameInputDevice* device,GameInputGamepadBut
     if(reading)reading->Release();
     return ok;
 }
+static uint64_t currentTimestamp(IGameInput* input,IGameInputDevice* device){
+    IGameInputReading* reading=nullptr;
+    if(input->GetCurrentReading(GameInputKindGamepad,device,&reading)!=S_OK||!reading)return 0;
+    const auto timestamp=reading->GetTimestamp();reading->Release();return timestamp;
+}
+static bool temporal(IGameInput* input,IGameInputDevice* device,uint64_t timestamp,bool expected){
+    IGameInputReading* reading=nullptr;
+    const auto hr=input->GetTemporalReading(timestamp,device,&reading);
+    const bool ok=expected?(hr==S_OK&&reading):(hr==GAMEINPUT_E_READING_NOT_FOUND&&!reading);
+    if(reading)reading->Release();
+    return ok;
+}
 static bool unavailable(IGameInput* input,IGameInputDevice* device){
     IGameInputReading* reading=nullptr;
     const auto hr=input->GetCurrentReading(GameInputKindGamepad,device,&reading);
@@ -51,10 +63,15 @@ int main(){
     CHECK(list.devices.size()==2);
     auto* a=list.devices[0];auto* b=list.devices[1];
     CHECK(state(input,a,GameInputGamepadA)&&state(input,b,GameInputGamepadB));
+    const auto beforeError=currentTimestamp(input,b);CHECK(beforeError);
     CHECK(SetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_SLOT1",L"error"));
     CHECK(SetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_SLOT0",L"x"));
     CHECK(FAILED(pump()));
     CHECK(state(input,a,GameInputGamepadX)&&state(input,nullptr,GameInputGamepadX)&&unavailable(input,b));
+    Sleep(2); // strictly later than B's last successful poll
+    const auto afterError=input->GetCurrentTimestamp();
+    CHECK(temporal(input,b,afterError,false)&&temporal(input,b,beforeError,true));
+    CHECK(temporal(input,a,afterError,true));
     CHECK(SetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_SLOT0",L"off")&&FAILED(pump()));
     CHECK(unavailable(input,a)&&unavailable(input,b)); // no good current sample
     CHECK(SetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_SLOT0",L"y"));
@@ -63,9 +80,11 @@ int main(){
     CHECK(input->UnregisterCallback(token,1000000));
     CHECK(list.disconnected==1&&list.devices.size()==3);
     CHECK(list.devices.back()!=a&&unavailable(input,a));
+    CHECK(temporal(input,a,input->GetCurrentTimestamp(),false));
+    CHECK(temporal(input,b,input->GetCurrentTimestamp(),true));
     CHECK(state(input,list.devices.back(),GameInputGamepadY)&&state(input,b,GameInputGamepadB));
     CHECK(shutdown()==S_OK);
     input->Release();
-    std::puts("Partial facade fresh reads, stale rejection and topology reconciliation PASS");
+    std::puts("Partial facade fresh and temporal reads, stale rejection and topology reconciliation PASS");
     return 0;
 }

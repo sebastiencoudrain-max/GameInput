@@ -9,7 +9,7 @@ class Fixture final : public InputBackend {
 public:
     Ledger ledger;
     std::vector<ControllerValue> inventory;
-    bool complete=true,stopOK=true;
+    bool complete=true,stopOK=true,outputOK=true;
     unsigned polls=0,stops=0,outputs=0;
     Connection lastOutput{};
     void add(std::uint32_t id,std::uint32_t buttons){
@@ -26,7 +26,7 @@ public:
     std::optional<Snapshot> latest(Connection c)override{return ledger.accepts(c.id,c.epoch)?ledger.latest(c.id):std::nullopt;}
     RumbleResult output(Connection c,Motors,std::uint32_t)override{
         if(!ledger.accepts(c.id,c.epoch))return {};
-        lastOutput=c;++outputs;return {Output::ok,Output::ok};
+        lastOutput=c;++outputs;return outputOK?RumbleResult{Output::ok,Output::ok}:RumbleResult{Output::error,Output::skipped};
     }
     bool stopOutputs() noexcept override{++stops;return stopOK;}
 };
@@ -51,6 +51,20 @@ int main(){
         check(input.close()==Access::ok&&x.stops==1&&s.stops==1,"close both");
     }
     s.complete=true;
+    {
+        HybridBackend h(x,s,{});InputSession input(h);
+        auto f=input.poll();auto a=input.lease(f.batch.controllers[0].connection);
+        auto b=input.lease(f.batch.controllers[1].connection);
+        x.outputOK=false;x.stopOK=false;
+        check(input.output(a,{},0).access==Access::outputError,"hybrid failed stop surfaced");
+        const auto writes=x.outputs;
+        check(input.output(b,{1,2,0,0},250).access==Access::outputError&&x.outputs==writes,"hybrid same-frame start blocked");
+        check(input.poll().access==Access::incomplete&&h.status().stopPending,"hybrid stop barrier persists on failure");
+        x.stopOK=true;x.outputOK=true;
+        check(input.poll().access==Access::ok&&!h.status().stopPending,"hybrid stop barrier clears on success");
+        check(input.output(b,{1,2,0,0},250).access==Access::ok&&x.outputs==writes+1,"hybrid start re-admitted");
+        check(input.close()==Access::ok,"hybrid retry close");
+    }
     {
         HybridConfig cfg;cfg.primary=Mode::sdl3;
         HybridBackend h(x,s,cfg);auto f=h.poll();

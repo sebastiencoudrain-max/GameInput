@@ -23,6 +23,7 @@
 #include "../backends/sdl3/sdl3_poc/sdl_port.hpp"
 #include "../backends/sdl3/sdl3_poc/history.hpp"
 #include "callback_registry.hpp"
+#include "observation.hpp"
 #include "../backends/sdl3/sdl3_poc/owner_loop.hpp"
 #include "trace.hpp"
 #include "backend_loader.hpp"
@@ -133,6 +134,7 @@ class Device final : public Counted<::IGameInputDevice,Device> {
     GameInputDeviceInfo info_{};
     GameInputString name_{};
     std::atomic<bool> connected_{true};
+    unified::Observation observation_;
     DeviceV1 v1_;
 public:
     Device(Runtime& r,const ControllerValue& c,Lease l):runtime_(r),value_(c),lease_(l),v1_(*this,value_,value_.name.c_str()) {
@@ -150,7 +152,10 @@ public:
         info_.gamepadInfo=&labels;
     }
     Lease lease()const noexcept{return lease_;}
-    void disconnect()noexcept{connected_=false;}
+    void invalidateObservation()noexcept{observation_.invalidate();}
+    void confirmObservation(uint64_t timestamp)noexcept{observation_.confirm(timestamp);}
+    bool permitsTemporal(uint64_t timestamp)const noexcept{return observation_.permitsTemporal(timestamp);}
+    void disconnect()noexcept{invalidateObservation();connected_=false;}
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void** out) noexcept override{return query<::IGameInputDevice,gi1::IGameInputDevice>(this,&v1_,id,out);}
     const GameInputDeviceInfo* STDMETHODCALLTYPE GetDeviceInfo() noexcept override{return &info_;}
     GameInputDeviceStatus STDMETHODCALLTYPE GetDeviceStatus() noexcept override{return connected_?GameInputDeviceConnected|GameInputDeviceInputEnabled:GameInputDeviceNoStatus;}
@@ -206,6 +211,7 @@ public:
     Reading(Device& d,Snapshot s):device_(d),value_(s),v1_(*this){device_.AddRef();}
     ~Reading(){device_.Release();}
     const Snapshot& snapshot() const noexcept{return value_;}
+    bool permitsTemporal(uint64_t timestamp)const noexcept{return device_.permitsTemporal(timestamp);}
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void** out) noexcept override{return query<::IGameInputReading,gi1::IGameInputReading>(this,&v1_,id,out);}
     GameInputKind STDMETHODCALLTYPE GetInputKind() noexcept override{return GameInputKindGamepad;}
     uint64_t STDMETHODCALLTYPE GetSequenceNumber(GameInputKind kind) noexcept override{return kind&GameInputKindGamepad?value_.sequence:0;}
@@ -388,6 +394,7 @@ struct Runtime {
         std::vector<Event> events;
         {std::lock_guard<std::mutex> guardState(stateLock);
         readable.clear();
+        for(const auto& item:devices)item.second->invalidateObservation();
         if(complete){
             for(auto it=devices.begin();it!=devices.end();) {
                 const auto token=it->second->lease().connection;
@@ -426,6 +433,7 @@ struct Runtime {
                         [this](Connection c){return xPort->confirmedLatest(c);});
             }
             if(!sample)continue;
+            item.second->confirmObservation(std::max(micros(),sample->timestamp));
             readable.push_back(item.first);
             auto prev=latest.find(item.first);
             if(prev==latest.end()||prev->second->snapshot().order!=sample->order)changes.push_back(*sample);
@@ -444,9 +452,12 @@ struct Runtime {
         if(gameMode){
             std::map<uint64_t,PendingMotor> output;
             {std::lock_guard<std::mutex> lock(stateLock);output.swap(pendingMotors);}
-            for(const auto& item:output){
+            // Drain explicit stops before starts across all active leases.
+            // A failed stop makes the backend reject subsequent starts.
+            for(bool startPass:{false,true})for(const auto& item:output){
                 const auto& m=item.second;
-                if((m.value.low||m.value.high||m.value.left||m.value.right)&&micros()-m.issued>100000u)continue;
+                const bool start=m.duration&&(m.value.low||m.value.high||m.value.left||m.value.right);
+                if(start!=startPass||(start&&micros()-m.issued>100000u))continue;
                 const auto result=session->output(m.lease,m.value,m.duration);
                 if(result.access!=Access::ok)trace("rumble rejected access=%u",static_cast<unsigned>(result.access));
             }
@@ -495,7 +506,7 @@ struct Runtime {
         if(epoch==UINT64_MAX)return GAMEINPUT_E_DEVICE_NOT_FOUND;
         if(timestamp>micros())return GAMEINPUT_E_TIMESTAMP_OUT_OF_RANGE;
         const auto* found=history.atOrBefore(timestamp,epoch);
-        if(!found)return GAMEINPUT_E_READING_NOT_FOUND;
+        if(!found||!found->value->permitsTemporal(timestamp))return GAMEINPUT_E_READING_NOT_FOUND;
         found->value->AddRef();*out=found->value.get();return S_OK;
     }
     HRESULT addReading(const Callbacks::Scope& scope,IGameInputDevice* device,GameInputKind kind,

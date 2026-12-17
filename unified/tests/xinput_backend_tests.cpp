@@ -40,6 +40,29 @@ void probeSchedule(){
     m.now+=1000;auto p=x.poll();
     check(p.arrivals.size()==1&&p.arrivals[0].epoch!=old.epoch&&!x.confirmedLatest(old),"bounded reconnect/new epoch");
 }
+void stopPriority(){
+    Mock m;XInputBackend x(m);InputSession input(x);
+    auto initial=input.poll();auto a=input.lease(initial.batch.controllers[0].connection);
+    auto b=input.lease(initial.batch.controllers[1].connection);
+    check(input.output(a,{100,100,0,0},1000).access==Access::ok,"start with long pulse");
+    m.fail=true;
+    check(input.output(a,{},0).access==Access::outputError,"explicit stop failure reported");
+    const auto writes=m.writes;
+    check(input.output(b,{20,20,0,0},100).access==Access::outputError&&m.writes==writes,"failed stop blocks same-frame start on another slot");
+    m.now+=8000;
+    check(input.poll().access==Access::incomplete&&m.writes[0]==writes[0]+1,"stop retried next poll before original expiry");
+    check(!x.confirmedLatest(a.connection)&&!x.confirmedLatest(b.connection),"stop barrier blocks partial reads");
+    m.now+=8000;m.fail=false;
+    check(input.poll().access==Access::ok&&m.motors[0].low==0,"successful retry restores scan");
+    check(input.output(b,{20,20,0,0},100).access==Access::ok,"new start only after barrier cleared");
+    m.fail=true;
+    check(input.output(a,{10,10,0,0},1000).access==Access::outputError,"failed start reported");
+    const auto failedStartWrites=m.writes;
+    check(input.output(b,{40,40,0,0},100).access==Access::outputError&&m.writes==failedStartWrites,"uncertain start also blocks subsequent starts");
+    m.fail=false;m.now+=8000;
+    check(input.poll().access==Access::ok&&m.writes[0]==failedStartWrites[0]+1&&m.motors[0].low==0,"failed start cleaned up before expiry");
+    check(input.close()==Access::ok,"stop priority close");
+}
 void partialRoutes(){
     Mock primary,secondary;
     XInputBackend x(primary),s(secondary);
@@ -120,6 +143,6 @@ int main(){
     s.output(fresh,{99,0,0,0},100);const auto before=m.writes[1];
     check(s.close()==Access::ok&&m.motors[0].low==0&&m.writes[1]==before,"close only owned outputs");
     check(s.close()==Access::closed&&s2.close()==Access::ok,"terminal close");
-    probeSchedule();partialRoutes();
+    probeSchedule();partialRoutes();stopPriority();
     std::cout<<checks<<" unified XInput backend checks passed\n";
 }
