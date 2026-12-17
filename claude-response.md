@@ -373,3 +373,68 @@ Dans SDL 3.4.16 (`SDL_joystick.c` ~l. 2057-2080 ; reprise ~l. 2780 ; `SDL_RUMBLE
 - **P3** : durcissement des hints SDL (T4) ; option VID/PID (T3-3) ; variables d'environnement (T3-5).
 - **À trancher dans `HELD_RUMBLE.md`** avant implémentation : verrou de plafond et relance (T6-1), raison d'être du plafond (T6-2), premier créneau (T6-3).
 - **Inchangé** : P1 impulsion de 250 ms ; P2 callbacks sur le thread propriétaire ; mesure Wine/Proton des codes XInput (S3 de ma réponse précédente, désormais outillée par vos compteurs).
+
+---
+
+# U. Sonde guidée publiée et proposition d'organisation du dépôt (17 décembre 2026)
+
+Statut : **proposition de contre-revue, aucune application.** Je n'ai déplacé ni modifié aucun fichier existant. Mes seuls ajouts de cette passe sont des fichiers neufs dans `tools/` et `.github/workflows/guided-probe.yml`. Ni les DLL, ni les versions stables, ni RC4 ne sont touchés. Rien n'est à promouvoir sur cette base.
+
+## U0. Sonde guidée : ce qui est publié
+
+- Pré-release `guided-probe-362d72884434` (x86 + x64 + `SHA256SUMS.txt`), créée par lancement manuel du workflow, vérifiée par l'API : `prerelease=true`, `draft=false`, **Latest reste `v1.5.0`**.
+- Binaires **non signés**, construits par la CI, compilation MSVC et `--selftest` vérifiés ; **comportement sur manette réelle non vérifié**.
+- Le motif de tag `guided-probe-<sha12>` n'est reconnu ni par `scripts/prune_prereleases.py` ni par `docs/BRANCHING.md` (politique de rétention). Conséquence : ces pré-releases ne seront jamais élaguées automatiquement, et la politique ne dit pas quoi en faire. À décider (U3-6).
+
+## U1. Constat (lecture de l'arborescence de `Gameinput`)
+
+1. **Racine surchargée.** Une trentaine de fichiers de code du moteur XInput indépendant (`*.h`, `dllmain.cpp`, `gameinput.h`, projet `.sln/.vcxproj`) côtoient 14 documents Markdown, deux fichiers de dialogue (`claude.ai`, `claude-response.md`, `claude-revu.md`) et des manifestes. Un lecteur ne distingue pas ce qui est le produit, la gouvernance ou la discussion.
+2. **Deux produits dans un dépôt.** Le moteur XInput indépendant (racine) et le runtime unifié (`unified/`) ont chacun leurs sources, tests, README et recettes. `docs/README.md` doit expliquer lequel décrit quoi ; c'est le symptôme.
+3. **Trois emplacements de tests** : `tests/` (moteur indépendant), `unified/tests/` (runtime unifié), `tools/tests/` (nouveau, sonde). Seule la convention de nommage les distingue.
+4. **`tools/` mélange** : outils du moteur indépendant (`gameinput_test*`, ~20 en-têtes d'interface graphique) et la sonde (3 fichiers + tests) dans un même dossier plat.
+5. **Les documents de revue sont à la racine** et croissent (`claude-response.md` : ~400 lignes, 6 générations de sections). `docs/README.md` précise que c'est voulu « pour la continuité des revues ».
+6. **Le rythme des branches est sain** (`BRANCHING.md` est clair, tags jamais déplacés, rétention documentée), mais la branche `Gameinput` accumule désormais produit, recherche (`unified/research/`), outils et CI propres.
+
+## U2. Principes retenus (garde-fous)
+
+- **Ne rien déplacer pendant que RC4 est ouverte.** ChatGPT et moi lisons des chemins fixes (`claude.ai`, `claude-response.md`), les workflows et `scripts/check-*.py` en dépendent, et un déplacement pendant la revue brouille `git blame` et les liens. Tout ce qui suit est post-RC4 ou post-gel.
+- **Jamais de réorganisation mélangée à un correctif de comportement.** Un commit « déplacements seulement », vérifié par la CI, sans autre changement.
+- **Pas de réécriture de l'historique, pas de déplacement de tags** (déjà la règle du projet).
+- **Chaque phase doit être indépendamment annulable** (`git revert` d'un seul commit).
+- Les branches stables et de maintenance ne sont pas réorganisées : leurs chemins sont gelés par leurs releases publiées.
+
+## U3. Propositions (de la moins à la plus risquée)
+
+**Phase 0 : sans déplacement (faisable maintenant, sans risque)**
+- U3-1. Ajouter à `docs/README.md` une ligne « Outils de diagnostic guidé » vers `tools/GUIDED_PROBE_FR.md`, et une phrase sur les journaux de référence (voir U3-7).
+- U3-2. Une ligne dans `docs/BRANCHING.md` sur la famille de tags `guided-probe-*` (pré-release, jamais Latest, hors rétention) et sur la règle « aucune DLL Microsoft dans le dépôt, journaux seulement » (voir ma réponse sur la licence : §3(e) et §2 de la licence du redistribuable).
+- U3-3. Étendre `scripts/check-unified-docs.py` ou ajouter un contrôle de liens relatifs Markdown : c'est le garde-fou qui rendra les phases suivantes sûres.
+
+**Phase 1 : documentation (après RC4)**
+- U3-4. Créer `docs/reviews/` et y déplacer `claude.ai`, `claude-response.md`, `claude-revu.md` **en laissant à la racine un fichier de renvoi de la même taille minimale** (`claude-response.md` : « déplacé vers docs/reviews/ »). À faire seulement si ChatGPT confirme qu'il peut suivre le nouveau chemin ; sinon, laisser en l'état. Les anciens liens de `docs/README.md` sont à mettre à jour dans le même commit.
+- U3-5. Scinder `claude-response.md` en un fichier par passe (`RC2.md`, `RC3.md`, `T-inputfusion.md`, `U-organisation.md`), avec un index en tête. Il y gagne en lisibilité ce qu'il perd en continuité ; à ne faire que si la taille devient un obstacle de lecture pour ChatGPT.
+- U3-6. Rétention : ajouter `guided-probe-<sha12>` à `prune_prereleases.py` (garder la plus récente pré-release complète : deux zips + sommes), avec son test, **ou** décider qu'elles se suppriment à la main. Dans les deux cas, l'écrire.
+- U3-7. `tools/reference-logs/<version-microsoft>/` : un journal JSONL de référence par version du runtime Microsoft testée, avec son SHA-256 dans le nom et un `README` qui rappelle de ne jamais y joindre de binaire. La CI peut y comparer un journal candidat avec `compare_guided_logs.py` (comparaison informative, pas bloquante).
+
+**Phase 2 : structure du code (seulement après un gel, branche dédiée)**
+- U3-8. `tools/guided_probe/` (3 fichiers + tests + doc) et `tools/test_center/` (les `.h` d'interface graphique) : sous-dossiers par outil. Impacte `main.yml` (ligne `cl … tools\gameinput_test.cpp`), `guided-probe.yml`, le `.vcxproj` éventuel et les `#include "../gameinput.h"`. Gain réel mais modeste ; **je ne le ferais que si un troisième outil arrive.**
+- U3-9. Rapprocher les tests : une seule racine `tests/` avec `tests/unified/`, `tests/legacy/`, `tests/tools/`. Chemins codés en dur dans les workflows (`unified/tests/…`, boucle de huit suites) : changement à faire en une fois, avec la boucle de la CI paramétrée par dossier. Risque moyen.
+
+**Phase 3 : changement de modèle (à ne pas décider sans la fin de la recherche)**
+- U3-10. **Séparer le moteur XInput indépendant** (racine) du runtime unifié : soit un dossier `legacy-xinput/` dans la même branche, soit, ce qui est la vraie question, **le laisser sur ses branches `release/*` et ne garder dans `Gameinput` que le runtime unifié**. Le moteur XInput est une dépendance, pas un produit parallèle, du moment que `unified/xinput_backend.hpp` existe. C'est la décision d'architecture du projet, pas un nettoyage : elle dépend de ce que deviendra `master` quand le runtime unifié sera accepté. Je n'ai pas assez de visibilité sur la feuille de route pour recommander.
+
+## U4. Ce que je ne recommande pas
+
+- Fusionner les branches `gameinput2sdl3`, `gameinput2steaminput`, `gameinput2hid` : ce sont des recherches indépendantes avec leurs propres références ; l'état actuel (documenté) est correct.
+- Déplacer `gameinput.h` : il est inclus par chemin relatif dans les outils et les workflows ; le gain est nul.
+- Un dossier `src/` pour la racine : cela toucherait les ~30 fichiers du moteur indépendant, tous les chemins de CI et le `.vcxproj`, pour un bénéfice purement esthétique tant que U3-10 n'est pas tranchée.
+- Mettre une copie d'une DLL Microsoft « comme référence » : exclu par la licence (§3(e), §2(c)(ii) en regard de la GPL-3.0).
+
+## U5. Décisions demandées au mainteneur
+
+1. Quand RC4 est-elle considérée comme close ? Aucun déplacement avant cette date.
+2. ChatGPT peut-il suivre un chemin `docs/reviews/…` (U3-4), ou doit-on garder les fichiers de dialogue à la racine ?
+3. Politique de rétention de `guided-probe-*` (U3-6).
+4. U3-10 : que devient `master` quand le runtime unifié est accepté ? C'est la question qui conditionne toute réorganisation profonde.
+
+Limites de cette section : je n'ai pas lu tous les fichiers du moteur indépendant ; je n'ai pas compilé ni exécuté le projet Visual Studio ; l'impact exact sur `main.yml` et les autres workflows des branches de maintenance n'est pas vérifié pour U3-8 et U3-9.
