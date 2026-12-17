@@ -25,5 +25,13 @@
     "runtimeBase": "6d94bf96389f2abaf70e95a548af5b7c8b416ac1",
     "scope": "RENNSPORT with MultiPad=1 and Hotplug=0; stable publication gated on CI"
   },
-  "unifiedVersion": "0.1.0-rc.3"
+  "unifiedVersion": "0.1.0-rc.3",
+  "derivedSources": {
+    "unifiedCallbackRegistry": {
+      "path": "unified/callback_registry.hpp",
+      "originCommit": "5ccf4074a68de497bef09166fd53a95b49cc020a",
+      "originPath": "sdl3_poc/callback_registry.hpp",
+      "relationship": "derived and independently maintained for unified v0/v1 cancellation semantics; not an exact subtree copy"
+    }
+  }
 }

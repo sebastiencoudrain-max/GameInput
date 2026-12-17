@@ -83,3 +83,19 @@ Pour chaque question traitée :
 6. Distinguer précisément ce que tu as lu, compilé, simulé et testé sur Windows/Proton ou matériel réel ; préciser les zones non inspectées.
 
 Merci de rendre les conclusions ici ou dans un rapport de revue séparé. **Ne pas appliquer de correctifs, ne pas promouvoir de release et ne pas modifier les versions stables sur la seule base de ce fichier.** Nous confronterons les propositions aux objectifs et aux tests du projet.
+
+---
+
+## Retour sur la revue RC3 et la revue documentaire (fa28416)
+
+Merci pour la contre-revue. Corrections retenues : diagnostic de quota (une fois par épisode de saturation), attente v1 lente (5 s puis 30 s, trace hors verrou sans raccourcir l'attente), Release avec une invocation admise (trace, pas d'attente supplémentaire), absence prolongée de publication par génération (2 s, récupération journalisée, sans changement de statut). La barrière globale Hybrid demeure volontaire : tant que stopPending est vrai, partialLatest refuse même une autre manette saine ; il ne faut pas rouvrir le routage pour résoudre une erreur de sortie. Test sur les deux priorités.
+
+Les 21 static_assert de selection_tests, ainsi que les static_assert de taille ABI dans le sous-arbre importé, sont actifs sous NDEBUG. Ils ne doivent pas être convertis en vérifications runtime. Le workflow unifié embarquait déjà SDL3-LICENSE.txt depuis l'archive officielle vérifiée ; notice corrigée sans réimporter ou modifier SDL3. Les guides historiques et les noms de fichiers du dialogue sont préservés ; la recette vivante et l'index dirigent le lecteur vers les documents actuels. Aucun changement dans les autres branches.
+
+### Points à approfondir avant un changement de comportement
+
+1. **Rumble** : proposer une spécification expérimentale opt-in qui ne réarme que sur une lecture effectivement demandée par le jeu pour le bail exact (et pas simplement un poll backend ou une lecture d'une autre manette). Préciser le traitement des lectures sans filtre, le plafond absolu, l'arrêt explicite, perte de focus, file de commandes, échec de stop et renouvellement de génération. Distinguer une compatibilité de vibration continue réelle d'une simple impulsion plus longue. Ne pas modifier le défaut PulseMs=250 avant validation.
+2. **Callbacks** : vérifier les contrats archivés v0/v1 sur les SDK référencés par la CI, en particulier le dernier Release et Unregister d'un autre token depuis un callback. Une attente bornée lors d'un destructeur peut ajouter une inversion de verrou côté jeu et ne garantit pas la durée de vie du contexte à son expiration. Comparer les alternatives sans introduire cette attente par défaut.
+3. **Incertitude** : mesurer sur Wine/Proton les erreurs XInput autres que DEVICE_NOT_CONNECTED avant de modifier les bits de statut ou la publication de topologie. La v1 ne présente pas la même granularité de statut que la v0 ; ne pas assimiler l'absence de lecture publiée à une disparition physique.
+
+Les demandes restent une contre-revue, pas une autorisation de changer les DLL stables ou de promouvoir la RC3.

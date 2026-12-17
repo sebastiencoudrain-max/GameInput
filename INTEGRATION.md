@@ -1,6 +1,6 @@
 # Gameinput — integration branch / branche d'intégration
 
-**GameInput unified 0.1.0-rc.2 — candidate for physical testing, conservative hybrid plus correlation and opt-in controlled handoff.** Specialized engines still build separately. Do not mix or overwrite their standalone DLLs. No production release is created from this branch.
+**GameInput unified 0.1.0-rc.3 — candidate for physical testing, conservative hybrid plus correlation and opt-in controlled handoff.** Specialized engines still build separately. Do not mix or overwrite their standalone DLLs. No production release is created from this branch.
 
 This branch is the shared development laboratory for the future multi-backend GameInput runtime. The specialized branches remain independently maintained:
 
@@ -27,13 +27,13 @@ The initial source commits are parents of the integration bootstrap; this update
 5. Develop hybrid ownership and duplicate detection only with confirmed device correlation; route inputs and outputs through one owner per physical device. No inferred identity from VID/PID or slot alone.
 6. Controlled hot switch, state neutralization, cancellation, generation changes, stress and physical Windows/Proton/RENNSPORT tests.
 
-Both independently published backends have scoped maintainer-reported RENNSPORT gameplay acceptance. XInput RC1 profile MultiPad=1 / Hotplug=0: three controllers respond, reconnects, vibrations, repeated starts/exits. SDL3 POC 0.7 requires matching SDL3.dll and gameinput-sdl3.ini: three active controllers respond, vibration, 30 min stability, restart and reported reconnect; logical USB wake with a local Bluetooth-priority service remains unresolved. Neither result establishes full API conformance, simultaneous multiplayer, other games or combined-runtime compatibility. The first integration milestone is version 0.1.0-beta.1; branch name remains exactly Gameinput.
+Both independently published backends have scoped maintainer-reported RENNSPORT gameplay acceptance. XInput RC1 profile MultiPad=1 / Hotplug=0: three controllers respond, reconnects, vibrations, repeated starts/exits. SDL3 POC 0.7 requires matching SDL3.dll and gameinput-sdl3.ini: three active controllers respond, vibration, 30 min stability, restart and reported reconnect; logical USB wake with a local Bluetooth-priority service remains unresolved. Neither result establishes full API conformance, simultaneous multiplayer, other games or combined-runtime compatibility. The first integration milestone was version 0.1.0-beta.1; branch name remains exactly Gameinput.
 
 ## Updating the integration branch
 
 Develop XInput features on dev-1.5.0 (or its next dedicated dev branch) and SDL3 features on gameinput2sdl3. Verify their own CI. Integrate reviewed changes into Gameinput in a separate commit. XInput changes are applied to the root and checked for conflicts in integration files; SDL3 is imported as an exact subtree at a verified upstream revision. Update UPSTREAM_SOURCES.json and tests, rerun both CI pipelines. Do not merge integration back into stable or overwrite release branches during research. Keep integration-specific common code outside the pinned SDL3 subtree until a reviewed upstream update.
 
-## Source synchronization and next milestone
+## Source synchronization — historical bootstrap milestone
 
 XInput development remains at the pinned dev-1.5.0 revision, already includes RC1 engine and subsequent development fixes/documentation. The accepted stable reference uses the exact RC1 engine, version metadata and release docs only; do not merge the stable publication workflow into this branch. SDL3 is now imported at POC 0.7.0. No new unified runtime or production release is created by this import. Next: a common backend adapter contract and shared facade, preserving single engine behavior (exclusive backends first). The host-specific USB wake issue is deferred; the generic DLL should not depend on any particular Batocera service. Continue both specialized branches independently and port reviewed changes here.
 
@@ -65,4 +65,8 @@ Audit findings retained: idle XInput probe throttling, conservative per-lease cu
 
 ## 0.1.0-rc.3 — callback lifecycle
 
-Unified-specific registry separates Stop from Unregister, respects the full v0 timeout without chrono overflow, waits for completion in v1, rejects reentrant unregistration without mutation, and retires canceled scopes after an admitted callback completes. Caller still owns callback context lifetime. Portable gated tests and independent archived v0/v1 facade probes exercise the contract; no physical acceptance or stable promotion implied. Existing routing, vibration and source pins unchanged. See [RC3 checklist](unified/TEST_RC3_FR.md).
+Unified-specific registry separates Stop from Unregister, respects the full v0 timeout without chrono overflow, waits for completion in v1, rejects reentrant unregistration without mutation, and retires canceled scopes after an admitted callback completes. Caller still owns callback context lifetime. Portable gated tests and independent archived v0/v1 facade probes exercise the contract; no physical acceptance or stable promotion implied. Existing routing, vibration and source pins unchanged. See the historical [RC3 checklist](unified/TEST_RC3_FR.md) and the [current physical checklist](unified/TEST_FR.md).
+
+## RC3 follow-up and review consolidation
+
+The candidate protects temporal reads per observed generation, retries failed motor stops at the next poll and drains explicit stops before starts. The review follow-up adds rate-limited diagnostic notices for prolonged observation loss, registry quota, long v1 unregistration and release while a callback is admitted. No new disconnect/status or continuous-rumble policy is introduced. Current documentation is indexed from the root README; CI checks the current version headers and packages the living checklist. Physical acceptance and an explicit maintainer decision remain separate from compilation and simulation.

@@ -4,7 +4,7 @@
 
 ## Installation
 
-Use the archive matching the actual game EXE architecture (x64/x86). Back up the preceding game-local DLL and INI. Copy gameinput.dll, SDL3.dll and gameinput.ini beside the game EXE, preserve the Wine/Proton gameinput=n,b override when needed. Never install to System32. See [French physical acceptance checklist](TEST_RC3_FR.md).
+Use the archive matching the actual game EXE architecture (x64/x86). Back up the preceding game-local DLL and INI. Copy gameinput.dll, SDL3.dll and gameinput.ini beside the game EXE, preserve the Wine/Proton gameinput=n,b override when needed. Never install to System32. See [Current French physical acceptance checklist](TEST_FR.md).
 
 ## Configuration
 
@@ -56,27 +56,39 @@ Adaptive can hand off a provisionally matched pair to secondary only after both 
 
 ManualOwnership=true, PrimaryExclude and SecondaryInclude accept decimal nonzero native IDs unique within each list (max 16, none empty). At least one included secondary required, exclusions may not outnumber inclusions. This is a session-local external assertion, not a mapping inferred by the DLL. Incomplete initial inventory or missing IDs rejects it; any observed topology or completeness change revokes it for the process. Do not copy fixture IDs into actual hardware INIs without independent current evidence.
 
-## RC2 — targeted hardening
+## Current behavior
+
+### Polling, partial frames and configuration
 
 - XInput samples active slots and transient failures every owner tick (8 ms); only slots confirmed disconnected are backed off for 100 ms. First full probe is immediate; reconnect is observed at the next eligible tick. This is a reduced number of calls, not a measured physical CPU/latency gain.
 - In exclusive XInput and conservative hybrid with XInput primary (Off/Observe, no manual ownership), an incomplete scan can publish an already committed lease's **successfully sampled current** reading. An unavailable or observed-disconnected lease cannot return a cached current sample. New arrivals/departures wait for a complete inventory. History retains real previous samples; no synthetic releases or fabricated frames. No new motor start during incomplete inventory; explicit stop remains allowed on a valid lease. A failed motor stop, manual or adaptive ownership retains the fail-closed barrier. No SDL3 per-device partial freshness claim.
 - `Logging.Enabled` and `SDL3.ShareSDL` accept true/false or 1/0, case-insensitive; missing/invalid logging defaults enabled, missing/invalid sharing defaults disabled. `Rumble.PulseMs` accepts 1–1000; invalid/missing values use 250. No automatic rearm or unbounded held vibration; changing pulse length requires restart.
-- SDL3 pin, both backend selection policies, correlation thresholds, manual/adaptive transfer barriers and ABI are unchanged.
+
+
+### Callback lifetime and cancellation
+
+The unified facade now uses its own registry without changing the pinned SDL3 source. v0 UnregisterCallback respects the supplied microsecond timeout, including zero; timeout returns false and retains an inactive token for retry. v1 UnregisterCallback waits for the admitted invocation to complete. Unregistration from the delivery callback is always rejected without mutation, including a request concerning another token; StopCallback is the nonblocking operation for callback code. Stopping does not release the registered token. Successful unregistration outside callbacks is the context lifetime barrier; final COM Release cancels the scope, but does not wait for already executing user code, and cannot manage game-owned context memory. Callbacks still run on the existing serialized owner worker. No separate callback thread or routing changes. CI exercises gated concurrent delivery through both archived SDKs and the portable registry. Physical acceptance pending.
+
+
+### Temporal freshness and motor stop policy
+
+- Temporal reads retain access to real journaled changes. An unavailable/disconnected logical generation cannot extrapolate its last known reading beyond its final successful poll, even if a different device is still freshly readable. Held/unchanged inputs from a currently confirmed device remain valid; no synthetic history samples are added. Adjacent reads still navigate genuine journal entries. This is a conservative compatibility policy, not full reconstruction of unknown intervals; reads still require a non-stale published frame.
+- XInput retries a failed zero-motor command at the next owner poll, without waiting for the original pulse deadline. A failed start is also potentially effective and requires cleanup. Pending failed stops block new starts, including on another slot in the same frame; a successful scan after retry re-enables output. Hybrid uses its existing global stop barrier for provider output errors and may stop other **owned** outputs conservatively before restoring routing. While that barrier is pending, the facade withholds fresh published readings even from otherwise healthy leases, for both primary priorities. Explicit stops are drained before starts on the owner. No commands are sent to a known disconnected lease; no guarantees after process kill or a blocked owner thread. The default 250 ms pulse and INI range are unchanged.
+
+## Known limitations and acceptance
+
+- The default pulse is 250 ms (configurable 1–1000 ms, restart required), with **no automatic rearm**. A game issuing a single continuous rumble request may experience premature cutoff; try `PulseMs=1000` in a controlled comparison. XInput mixes four requested channels into two motors; SDL supports separate channels when the device supports them. No guaranteed stop after process kill, hidden slot replacement or a blocked owner thread.
+- Callbacks execute on the serialized owner worker (nominal 8 ms poll cadence). Slow or blocked game callbacks can delay input polling and rumble expiry; a caller must not hold locks needed by a callback while waiting for unregistration. Use `StopCallback` inside callbacks. Successful unregistration is the lifetime barrier; final COM Release is not a barrier for an already admitted invocation. The DLL cannot own or free game callback contexts.
+- Persistent `unavailable` is incomplete/uncertain, not confirmed physical disconnection. No automatic quarantine, fabricated departure or change of status after a timer. Other topology may remain withheld until the inventory is complete. A prolonged loss of published observation is diagnostic only.
+- No automatic physical deduplication for every controller, no seamless handoff, no full Microsoft GameInput conformance, DirectInput or guarantee on all games. Independent RENNSPORT acceptance covers one active player at a time; it does not demonstrate simultaneous multiplayer or acceptance of this unified build.
+- CI uses simulated clocks, archived SDK probes, actual SDL virtual pads and isolated synthetic XInput fixtures (never shipped). It is not hardware/Wine/Proton certification. The unified branch creates CI artifacts only, never promotion or release tags automatically.
 
 ## Diagnostics
 
 gameinput-unified-PID.log records inventories, routes, partition, adaptive planned count and stop_pending, correlation candidates (native ID/epoch, matches, distinct, confirmed), temporal topology hints and heartbeat. Correlation reports rate-limited to one per second. Candidate statistics are bounded; absence of a log entry is not proof of no input. Heartbeat errors excludes no_reading (normal absent new reading); legacy_errors is errors + no_reading; old_reference, missing_device, stale_frame, other remain distinct; partial_frames counts incomplete polls. API return values unchanged. GetBackend diagnostic returns 1 XInput, 2 SDL3, 3 Hybrid. Explicit diagnostic pump/shutdown remain.
 
-## Limitations and CI
+Additional diagnostics: `observation unavailable` once per logical generation and gap reaching 2 s; `observation recovered` on the next successful publication; `uncertain_ms` measures that publication gap, not proven physical absence. `callback quota reached` is logged once per full-registry episode; a slow v1 unregister logs after 5 s and then at 30 s intervals while still blocked; final scope cancellation with an admitted invocation is logged. Diagnostics do not change SDK return values, cancellation behavior or route ownership.
 
-One common facade, owner poll 8 ms; pulses bounded to configured 1–1000 ms (default 250), XInput four-to-two output mix and SDL distinct four channels where supported. No guaranteed output stop after process kill; native slot reassignment invisible to backend remains a limitation. No full Microsoft GameInput conformance, DirectInput, other games or physical validation implied. No dependency on private service mechanisms. CI uses portable deterministic simulated clocks and independent archived SDK probes; Windows hybrid tests use actual SDL virtual gamepads and isolated synthetic XInput DLL fixture (never shipped). No release tag or stable promotion is automated by this branch.
+## Candidate history
 
-## RC3 callback lifecycle
-
-The unified facade now uses its own registry without changing the pinned SDL3 source. v0 UnregisterCallback respects the supplied microsecond timeout, including zero; timeout returns false and retains an inactive token for retry. v1 UnregisterCallback waits for the admitted invocation to complete. Unregistration inside a callback returns false without changing registration; StopCallback is the nonblocking operation for callback code. Stopping does not release the registered token. Successful unregistration outside callbacks is the context lifetime barrier; final COM Release cancels the scope, but does not wait for already executing user code, and cannot manage game-owned context memory. Callbacks still run on the existing serialized owner worker. No separate callback thread or routing changes. CI exercises gated concurrent delivery through both archived SDKs and the portable registry. Physical acceptance pending.
-
-## RC3 follow-up — freshness and output cancellation
-
-- Temporal reads retain access to real journaled changes. An unavailable/disconnected logical generation cannot extrapolate its last known reading beyond its final successful poll, even if a different device is still freshly readable. Held/unchanged inputs from a currently confirmed device remain valid; no synthetic history samples are added. Adjacent reads still navigate genuine journal entries. This is a conservative compatibility policy, not full reconstruction of unknown intervals; reads still require a non-stale published frame.
-- XInput retries a failed zero-motor command at the next owner poll, without waiting for the original pulse deadline. A failed start is also potentially effective and requires cleanup. Pending failed stops block new starts, including on another slot in the same frame; a successful scan after retry re-enables output. Hybrid uses its existing stop barrier for provider output errors and may stop other **owned** outputs conservatively before restoring routing. Explicit stops are drained before starts on the owner. No commands are sent to a known disconnected lease; no guarantees after process kill or a blocked owner thread. The default 250 ms pulse and INI range are unchanged.
-- Persistent `unavailable` is still incomplete, not a confirmed physical disconnect. No automatic quarantine or fabricated departure after a timer: this remains an open policy decision requiring explicit tests of uncertainty, manual/adaptive routing and failed motor stops. No rearm/continuous rumble until per-generation activity is validated.
+RC1 introduced observation and opt-in adaptive ownership; RC2 hardened per-lease partial frames, polling and configurable pulses; RC3 hardened callback lifecycle, temporal observation, motor-stop priority and review diagnostics. Detailed [changelog](https://github.com/sebastiencoudrain-max/gameinput2xinput/blob/Gameinput/CHANGELOG.md) and [integration history](https://github.com/sebastiencoudrain-max/gameinput2xinput/blob/Gameinput/INTEGRATION.md). Historical acceptance checklists remain in the repository; use `TEST_FR.md` for current testing.

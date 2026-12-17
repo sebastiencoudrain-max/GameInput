@@ -10,43 +10,38 @@ permissions:
 jobs:
   portable:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        sanitizer: [undefined, 'address,undefined']
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - run: python3 scripts/check-integration-sources.py
-      - name: Build and test portable backend with UBSan
+      - run: python3 scripts/check-unified-docs.py
+      - name: Build and verify all six portable suites (NDEBUG, sanitizers)
+        env:
+          SANITIZER: ${{ matrix.sanitizer }}
+          UBSAN_OPTIONS: halt_on_error=1
+          ASAN_OPTIONS: halt_on_error=1:detect_leaks=1
         run: |
           set -euo pipefail
-          g++ -std=c++17 -DNDEBUG -Wall -Wextra -Werror -pedantic -fsanitize=undefined -pthread unified/tests/xinput_backend_tests.cpp -o unified-tests
-          ./unified-tests
-
-      - name: Test automatic selection policy with UBSan
+          for test in xinput_backend selection hybrid_backend correlation callback_registry observation; do
+            echo "=== $test ($SANITIZER) ==="
+            g++ -std=c++17 -DNDEBUG -O1 -g -Wall -Wextra -Werror -pedantic -fsanitize="$SANITIZER" -fno-sanitize-recover=all -pthread "unified/tests/${test}_tests.cpp" -o "${test}-tests"
+            timeout 60s "./${test}-tests"
+          done
+  callback-thread-sanitizer:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify the concurrent callback registry (TSan, NDEBUG)
         run: |
           set -euo pipefail
-          g++ -std=c++17 -DNDEBUG -Wall -Wextra -Werror -pedantic -fsanitize=undefined unified/tests/selection_tests.cpp -o selection-tests
-          ./selection-tests
-
-      - name: Verify conservative hybrid ownership, mixed routes and revocation with UBSan
-        run: |
-          set -euo pipefail
-          g++ -std=c++17 -DNDEBUG -Wall -Wextra -Werror -pedantic -fsanitize=undefined -pthread unified/tests/hybrid_backend_tests.cpp -o hybrid-tests
-          ./hybrid-tests
-
-      - name: Correlation, controlled handoff and ambiguity stress (UBSan)
-        run: |
-          set -euo pipefail
-          g++ -std=c++17 -DNDEBUG -Wall -Wextra -Werror -pedantic -fsanitize=undefined -pthread unified/tests/correlation_tests.cpp -o correlation-tests
-          ./correlation-tests
-
-      - name: Verify callback lifecycle, deadlines and scope cancellation (NDEBUG, UBSan)
-        run: |
-          set -euo pipefail
-          g++ -std=c++17 -DNDEBUG -Wall -Wextra -Werror -pedantic -fsanitize=undefined -pthread unified/tests/callback_registry_tests.cpp -o callback-tests
-          ./callback-tests
-
-      - name: Test temporal freshness policy (NDEBUG, UBSan)
-        run: |
-          set -euo pipefail
-          g++ -std=c++17 -DNDEBUG -Wall -Wextra -Werror -pedantic -fsanitize=undefined unified/tests/observation_tests.cpp -o observation-tests
-          ./observation-tests
+          g++ -std=c++17 -DNDEBUG -O1 -g -Wall -Wextra -Werror -pedantic -fsanitize=thread -pthread unified/tests/callback_registry_tests.cpp -o callback-tsan
+          TSAN_OPTIONS=halt_on_error=1 timeout 60s ./callback-tsan

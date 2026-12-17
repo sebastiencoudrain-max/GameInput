@@ -10,6 +10,7 @@ permissions:
 jobs:
   build:
     runs-on: windows-2022
+    timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
@@ -22,6 +23,7 @@ jobs:
         with:
           persist-credentials: false
       - run: python scripts/check-integration-sources.py
+      - run: python scripts/check-unified-docs.py
       - name: Download pinned SDL3 Visual C++ release and verify integrity
         shell: pwsh
         run: |
@@ -106,6 +108,11 @@ jobs:
           callback_registry_tests.exe > package\CALLBACK_TESTS.txt
           if errorlevel 1 exit /b 1
           type package\CALLBACK_TESTS.txt
+          cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT unified\tests\observation_tests.cpp /Fe:observation_tests.exe
+          if errorlevel 1 exit /b 1
+          observation_tests.exe > package\OBSERVATION_TESTS.txt
+          if errorlevel 1 exit /b 1
+          type package\OBSERVATION_TESTS.txt
           dumpbin /exports package\gameinput.dll > package\EXPORTS.txt
           if errorlevel 1 exit /b 1
           dumpbin /dependents package\gameinput.dll > package\DEPENDENCIES.txt
@@ -262,7 +269,7 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $info = (Get-Item package/gameinput.dll).VersionInfo
           if ($info.FileVersion -ne '0.1.0-rc.3' -or !$info.IsPreRelease) { throw 'Wrong RC metadata' }
-          Copy-Item unified/gameinput.ini,unified/README.md,unified/TEST_RC3_FR.md,unified/VERSION,LICENSE,THIRD_PARTY_NOTICES.md package
+          Copy-Item unified/gameinput.ini,unified/README.md,unified/TEST_FR.md,unified/VERSION,LICENSE,THIRD_PARTY_NOTICES.md,UPSTREAM_SOURCES.json,CHANGELOG.md package
           Copy-Item -LiteralPath $env:SDL_DLL -Destination package/SDL3.dll
           Copy-Item -LiteralPath $env:SDL_LICENSE -Destination package/SDL3-LICENSE.txt
           @("Source: $env:GITHUB_SHA","Version: 0.1.0-rc.3","Architecture: ${{ matrix.arch }}","Provided INI: Hybrid, XInput primary, correlation observation only; missing INI defaults to XInput") | Set-Content -Encoding ascii package/BUILD_INFO.txt

@@ -8,7 +8,7 @@ Ce document recense les licences et la provenance identifiées dans les sources.
 
 - Upstream: https://github.com/andrew-ld/gameinput2xinput
 - Project license: GNU General Public License, version 3 (see [LICENSE](LICENSE)).
-- This fork retains upstream copyright notices and records modifications in [CHANGELOG.md](CHANGELOG.md). The matching source revision is identified in each CI package by SOURCE.txt.
+- This fork retains upstream copyright notices and records modifications in [CHANGELOG.md](CHANGELOG.md). The matching source revision is identified in the independent XInput CI packages by `SOURCE.txt` and in the unified package by `BUILD_INFO.txt`.
 
 ## AixLog 1.5.0
 
@@ -71,4 +71,12 @@ Microsoft components remain subject to their own terms, including applicable Vis
 
 ## Scope
 
-SDL2 and SDL3 are not included in the 1.1.0 XInput build. Any future SDL3 dependency and its notices belong to the separate `gameinput2sdl3` branch.
+The historical standalone 1.1.0 XInput package did not include SDL2 or SDL3. The independent SDL3 experiment and the **unified Gameinput candidate** are separate builds.
+
+## SDL3 (unified runtime package)
+
+- Distributed file: `SDL3.dll`, version 3.4.22, from the official [Visual C++ development release archive](https://github.com/libsdl-org/SDL/releases/tag/release-3.4.22). The CI verifies the pinned archive SHA-256 before using its matching x86/x64 binary; the project does not build or modify that SDL3 binary.
+- License: zlib; [original version-specific license](https://github.com/libsdl-org/SDL/blob/release-3.4.22/LICENSE.txt). The unified runtime package includes the original license extracted from the verified archive as `SDL3-LICENSE.txt` (already provided by `unified-beta-runtime.yml`).
+- [SDL upstream](https://github.com/libsdl-org/SDL). The separately imported project adapter/source tree is identified in `UPSTREAM_SOURCES.json`; it is not the SDL3 library itself.
+
+These provenance notices do not resolve licensing questions concerning inherited third-party SDK declarations.
