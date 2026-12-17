@@ -59,7 +59,7 @@ def verify(directory, version, source, arch):
 
 
 def package(root, version, source):
-    if not re.fullmatch(r"\d+\.\d+\.\d+-rc\.\d+", version) or not re.fullmatch(r"[0-9a-f]{40}", source):
+    if not re.fullmatch(r"\d+\.\d+\.\d+(?:-rc\.\d+)?", version) or not re.fullmatch(r"[0-9a-f]{40}", source):
         raise ValueError("Invalid version/source")
     output = []
     for arch in ("x86", "x64"):

@@ -1,6 +1,11 @@
 # Roadmap / Feuille de route
 
-## Current status (16 December 2026)
+## Unified runtime (17 December 2026)
+
+- **0.1.0 first stable:** explicit maintainer approval, based on RC5 without functional changes; scoped RENNSPORT/Batocera 44/Proton acceptance. Community reports cover additional games and systems as evidence becomes available.
+- **Next maintenance:** concurrent read/report stress, log-format and cap tests, retention across sessions. These are deferred hardening tasks, not features of 0.1.0. Rumble intensity investigation deferred; experimental policies opt-in.
+
+## Historical standalone status (16 December 2026)
 
 - **Stable 1.3.0:** accepted within the documented RENNSPORT scope.
 - **1.5.0-RC1:** published with successful exact-revision x86/x64 CI; physical acceptance pending. Partial v0/v1 coverage, immutable v1 observed journal, reading callbacks and SDK/COM verification are implemented. [Candidate](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.5.0-rc1) · [CI](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49789024298) · [coverage](docs/development/GAMEINPUT_V1.md).

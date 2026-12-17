@@ -1,4 +1,4 @@
-name: Gameinput unified rc.5 - portable contract and correlation policy
+name: Gameinput unified 0.1.0 - portable contract and correlation policy
 on:
   push:
     branches: [main, migration/monorepo]

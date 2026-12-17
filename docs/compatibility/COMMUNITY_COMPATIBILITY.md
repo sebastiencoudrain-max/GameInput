@@ -23,7 +23,7 @@ The matrix below tracks the **unified** runtime. Automated CI builds and virtual
 
 | Platform / Système | Environment to record / Environnement à préciser | Physical evidence / État de la recette |
 |---|---|---|
-| Batocera 44 | Wine/Proton/UMU exact version | Initial maintainer-reported RENNSPORT scope: input, reconnect and functional rumble; other titles/configurations await reports |
+| Batocera 44 | Wine/Proton/UMU exact version | Maintainer-reported RENNSPORT on RC5: input, reconnect and functional rumble. The first stable 0.1.0 preserves RC5 runtime logic; stable-package and other title/configuration reports welcome |
 | Windows 11 | Edition/build, native runtime | Awaiting community hardware reports / En attente |
 | Linux Mint | Distribution version, Proton/Wine or UMU version | Awaiting community reports / En attente |
 | Ubuntu | Distribution version, Proton/Wine or UMU version | Awaiting community reports / En attente |

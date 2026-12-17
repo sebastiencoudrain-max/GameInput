@@ -19,4 +19,4 @@ if manifest["sources"]["sdl3"]["tree"] != manifest["sourceSnapshots"]["gameinput
     raise SystemExit("SDL3 source pin mismatch")
 if manifest["unifiedVersion"] != (root / "unified" / "VERSION").read_text(encoding="utf-8").strip():
     raise SystemExit("Unified version mismatch")
-print(f"Unified {manifest['unifiedVersion']}: physical acceptance pending")
+print(f"Unified {manifest['unifiedVersion']}: source pins verified (physical acceptance is separate)")

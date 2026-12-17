@@ -1,6 +1,6 @@
 # Documentation index / Index documentaire
 
-**GameInput** is the organized multi-backend repository. Stable users should start at the [stable README](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/master); the independent XInput documents below describe the independent engine and its historical development, not every unified-runtime feature.
+**GameInput** is the organized multi-backend repository. Unified users should start at the [unified runtime guide](../unified/README.md); standalone XInput users can use the [XInput stable README](https://github.com/sebastiencoudrain-max/GameInput/tree/master); the independent XInput documents below describe the independent engine and its historical development, not every unified-runtime feature.
 
 | Public / Audience | Documents |
 |---|---|

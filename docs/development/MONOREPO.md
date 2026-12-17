@@ -17,7 +17,7 @@ The repository is now [GameInput](https://github.com/sebastiencoudrain-max/GameI
 
 ## Releases
 
-Existing releases and tags are never moved. Stable XInput 1.5.0 remains Latest. The manual unified campaign can publish a new RC only from a successfully built main commit by providing its exact SHA and runtime run ID; it validates the architecture packages, checksums and run identity. No publish occurs on migration pushes. A previously existing tag or release is refused. No automatic pruning. The guided probe retains its separate manual workflow. `guided-probe-*` and the unified RC family are intentionally outside automatic pruning; any removal is manual after maintainer approval.
+Existing releases and tags are never moved. Standalone XInput 1.5.0 remains available by its original tag. The manual unified campaign can publish a new RC or an explicitly approved stable only from a successfully built main commit by providing its exact SHA and runtime run ID; it validates the architecture packages, checksums and run identity. Stable publication requires the stable checkbox and non-RC version; only the unified stable becomes Latest. No publish occurs on migration pushes. A previously existing tag or release is refused. No automatic pruning. The guided probe retains its separate manual workflow. `guided-probe-*` and the unified RC family are intentionally outside automatic pruning; any removal is manual after maintainer approval.
 
 ## Rollback
 

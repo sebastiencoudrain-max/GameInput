@@ -1,4 +1,4 @@
-name: Gameinput unified rc.5 - fault isolation and adaptive runtime
+name: Gameinput unified 0.1.0 - fault isolation and adaptive runtime
 on:
   push:
     branches: [main, migration/monorepo]
@@ -422,11 +422,11 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $info = (Get-Item package/gameinput.dll).VersionInfo
-          if ($info.FileVersion -ne '0.1.0-rc.5' -or !$info.IsPreRelease) { throw 'Wrong RC metadata' }
-          Copy-Item unified/gameinput.ini,unified/README.md,unified/TEST_FR.md,unified/VERSION,LICENSE,THIRD_PARTY_NOTICES.md,UPSTREAM_SOURCES.json,CHANGELOG.md package
+          if ($info.FileVersion -ne '0.1.0' -or $info.ProductVersion -ne '0.1.0' -or $info.IsPreRelease) { throw 'Wrong stable metadata' }
+          Copy-Item unified/gameinput.ini,unified/README.md,unified/TEST_FR.md,unified/RELEASE_NOTES_0.1.0.md,unified/VERSION,LICENSE,THIRD_PARTY_NOTICES.md,UPSTREAM_SOURCES.json,CHANGELOG.md package
           Copy-Item -LiteralPath $env:SDL_DLL -Destination package/SDL3.dll
           Copy-Item -LiteralPath $env:SDL_LICENSE -Destination package/SDL3-LICENSE.txt
-          @("Source: $env:GITHUB_SHA","Version: 0.1.0-rc.5","Architecture: ${{ matrix.arch }}","Provided INI: Hybrid, XInput primary, correlation observation only; missing INI defaults to XInput") | Set-Content -Encoding ascii package/BUILD_INFO.txt
+          @("Source: $env:GITHUB_SHA","Version: 0.1.0","Architecture: ${{ matrix.arch }}","Provided INI: Hybrid, XInput primary, correlation observation only; missing INI defaults to XInput") | Set-Content -Encoding ascii package/BUILD_INFO.txt
           Push-Location package
           try {
             Get-ChildItem -File | Sort-Object Name | ForEach-Object {
@@ -435,6 +435,6 @@ jobs:
           } finally { Pop-Location }
       - uses: actions/upload-artifact@v4
         with:
-          name: gameinput-unified-0.1.0-rc.5-${{ matrix.arch }}
+          name: gameinput-unified-0.1.0-${{ matrix.arch }}
           path: package/
           if-no-files-found: error

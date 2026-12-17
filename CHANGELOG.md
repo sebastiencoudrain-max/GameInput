@@ -1,6 +1,8 @@
 # Changelog
 
-## GameInput unified (branch Gameinput)
+## GameInput unified (main; historical Gameinput branch)
+
+- **0.1.0 (first unified stable)** — explicit maintainer promotion of the RC5 runtime with only version, package and documentation changes. Scoped RENNSPORT/Batocera 44/Proton acceptance includes input, reconnect and functional rumble; no native Windows or other platform certification. Hybrid/observation/Pulse defaults and standalone releases unchanged; experimental modes remain opt-in.
 
 - **0.1.0-rc.5** — quiet current reference: when the global journal evicts a still-current, freshly observed reading, filtered forward navigation for that exact device returns normal no-reading; global, other-device, previous, unavailable and truly expired references retain conservative errors. Bounded aggregate history and ABI read diagnostics, per-generation retention and change age, explicit final report, non-overwriting 64 MiB capped log. No physical acceptance yet.
 - **0.1.0-rc.4** — enforce SDL GameInput/raw hint guard for owned SDL initialization; whitelist explicit backend/logging environment overrides. Opt-in exclusive-XInput Held experiment with exact current-read credits, submission-anchored cap, explicit-zero unlock, no rearm from commands or historical reads, stop-edge preservation, conservative cancellation on incomplete inventory. SDL3/Hybrid retain Pulse; default Pulse 250 unchanged. Portable and independent SDK fixture gates; no physical acceptance/stable promotion.

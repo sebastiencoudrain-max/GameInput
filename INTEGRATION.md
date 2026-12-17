@@ -1,8 +1,8 @@
 # Gameinput — integration branch / branche d'intégration
 
-**GameInput unified 0.1.0-rc.5 — candidate for physical testing, conservative hybrid plus correlation and opt-in controlled handoff.** Specialized engines still build separately. Do not mix or overwrite their standalone DLLs. No production release is created from this branch.
+**GameInput unified 0.1.0 — first scoped stable unified release, promoted from RC5 with no functional changes.** Specialized engines still build separately. Do not mix or overwrite their standalone DLLs. The maintainer accepted RC5 in RENNSPORT on Batocera 44/Proton; the new package is rebuilt and checked independently.
 
-This branch is the shared development laboratory for the future multi-backend GameInput runtime. The specialized branches remain independently maintained:
+The active monorepo `main` is the shared development and release source for the multi-backend GameInput runtime. The specialized branches remain independently maintained:
 
 | Engine | Source branch | Imported revision | Location |
 |---|---|---|---|
@@ -15,7 +15,7 @@ The initial source commits are parents of the integration bootstrap; this update
 
 - **Gameinput integration - XInput**: existing XInput development build/test pipeline x86/x64, including SDK ABI, callbacks, history, tests and tools. Artifacts prefixed gameinput-integration-xinput.
 - **Gameinput integration - SDL3**: SDL3 POC 0.7 build/test pipeline x86/x64, standalone diagnostic, autonomous worker, game-test profile and official SDK v0/v1 probes. The artifact name identifies SDL3. Build paths stay isolated.
-- Each workflow uses contents: read. No release publication, tag creation or retention action on this branch. Existing stable and RC releases are unaffected.
+- Build workflows use contents: read. The separate manually dispatched publisher checks exact SHA, CI and package provenance before creating a new immutable release tag. Existing stable and RC tags remain unchanged.
 - The verification script checks the exact pinned SDL3 subtree. Updating upstream requires a reviewed subtree revision and manifest update together. No automatic root merge or unreviewed subtree change.
 
 ## Convergence roadmap / roadmap
@@ -79,3 +79,7 @@ Review of InputFusion and pinned SDL 3.4.22 supports explicit override-priority 
 ## 0.1.0-rc.5 — quiet current reference and long-session diagnostics
 
 Retain existing snapshots and global ring limits. Only an exact current identity for the same freshly observed generation with forward filtering can return normal no-reading after eviction. Other directions/filters may cross a gap and retain TOO_OLD. Portable and isolated SDK v0/v1 tests characterize >512 changes, wake and reconnect; no Microsoft runtime behavior measured. The long-session trace reports adjacency classifications, API entry counts and each current generation's retention/readability/change age. Logging remains optional; 64 MiB cap per file with explicit saturation marker.
+
+## 0.1.0 — first unified stable
+
+Promote the RC5 runtime (`e553a90`) without functional changes on explicit maintainer approval. Version metadata, packaging, publication policy and current documentation change; backend pins, runtime logic and INI are unchanged. Acceptance is limited to maintainer-reported RENNSPORT on Batocera 44/Proton (input, reconnection, functional rumble). Native Windows and other systems await volunteer reports. Experimental Held, adaptive ownership and shared SDL remain opt-in. See [community compatibility](docs/compatibility/COMMUNITY_COMPATIBILITY.md).

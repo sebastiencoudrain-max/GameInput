@@ -4,10 +4,10 @@ Snapshot updated 17 December 2026 (monorepo; main is the default branch). Branch
 
 | Branch | Role / current reference | Production? |
 |---|---|---|
-| `main` | Active monorepo, source of truth for the unified runtime, tools, tests, documentation and reviews. RC4 is a candidate; published release tag remains the reference for installing the binary. | No — physical acceptance pending |
+| `main` | Active monorepo, source of truth for the unified runtime, tools, tests, documentation and reviews. 0.1.0 is the first scoped unified stable; published release tags identify the exact binary. | Yes — scoped acceptance |
 | `migration/monorepo` | Retained migration validation checkpoint at `d1c1e34`; no ongoing development | Historical checkpoint |
 | `candidate/unified-0.1.0-rc.4` | Fixed source reference at `4d805c5` for published unified RC4 | Pre-release reference |
-| `master` | Stable, maintainer-approved GameInput2XInput 1.5.0; publication gated by stable CI | Yes — [Latest stable](https://github.com/sebastiencoudrain-max/GameInput/releases/latest) |
+| `master` | Stable, maintainer-approved GameInput2XInput 1.5.0; publication gated by stable CI | Yes — [Standalone XInput stable](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/v1.5.0) |
 | `release/1.6.0` | Independent XInput 1.6.0-RC1; candidate for controlled acceptance | No — pre-release |
 | `release/1.5.0` | Frozen 1.5.0-RC1 reference and maintenance; stable 1.5.0 published separately from `master` | Maintenance only |
 | `release/1.3.0`, `release/1.2.0` | Historical maintenance and recorded acceptance scope; 1.3.0 was accepted for RENNSPORT | Historical |
@@ -42,4 +42,4 @@ Do not merge the monorepo branch or its workflows into stable/maintenance branch
 
 ## Monorepo migration
 
-See [migration approach](development/MONOREPO.md). Both the five migration CI workflows and their repeat on `main` passed at `d1c1e34`; `main` is now the validated monorepo default. Historical branches, tags and binary releases retain their original scope. Build or recipe paths in a historical tag belong to the exact tree of that tag, not to the current monorepo paths. `guided-probe-*` and `gameinput-unified-*` are optional pre-releases, never Latest; they are outside the current automatic pruning patterns. Retention is manual, after maintainer approval; do not broaden deletion patterns without a tested policy.
+See [migration approach](development/MONOREPO.md). Both the five migration CI workflows and their repeat on `main` passed at `d1c1e34`; `main` is now the validated monorepo default. Historical branches, tags and binary releases retain their original scope. Build or recipe paths in a historical tag belong to the exact tree of that tag, not to the current monorepo paths. `guided-probe-*` and `gameinput-unified-*-rc.*` are optional pre-releases, never Latest. A stable unified version can be Latest only after explicit maintainer approval and exact-source CI gates. Unified and guided-probe releases are outside the current automatic pruning patterns. Retention is manual, after maintainer approval; do not broaden deletion patterns without a tested policy.
