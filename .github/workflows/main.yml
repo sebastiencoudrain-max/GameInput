@@ -2,9 +2,9 @@ name: Gameinput integration - XInput
 
 on:
   push:
-    branches: [Gameinput]
+    branches: [main, migration/monorepo]
   pull_request:
-    branches: [Gameinput]
+    branches: [main, migration/monorepo]
   workflow_dispatch:
 
 env:
@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   build:
-    if: github.ref == 'refs/heads/Gameinput' || github.base_ref == 'Gameinput'
+    if: github.ref == 'refs/heads/main' || github.base_ref == 'main' || github.ref == 'refs/heads/migration/monorepo' || github.base_ref == 'migration/monorepo'
     runs-on: windows-2022
     strategy:
       fail-fast: false
@@ -40,12 +40,12 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /EHsc /std:c++17 /MT /W4 /WX unified\tests\xinput_backend_tests.cpp /Fe:unified_xinput_tests.exe
+          cl /nologo /EHsc /std:c++17 /MT /W4 /WX tests\unified\xinput_backend_tests.cpp /Fe:unified_xinput_tests.exe
           if errorlevel 1 exit /b 1
           unified_xinput_tests.exe > unified_xinput_contract.txt
           if errorlevel 1 exit /b 1
           type unified_xinput_contract.txt
-          cl /nologo /EHsc /std:c++17 /MT /W4 unified\tests\xinput_win32_tests.cpp /Fe:unified_win32_tests.exe
+          cl /nologo /EHsc /std:c++17 /MT /W4 tests\unified\xinput_win32_tests.cpp /Fe:unified_win32_tests.exe
           if errorlevel 1 exit /b 1
           unified_win32_tests.exe >> unified_xinput_contract.txt
           if errorlevel 1 exit /b 1
@@ -75,7 +75,7 @@ jobs:
       - name: Build DLL
         shell: pwsh
         run: |
-          msbuild gameinput2xinput.vcxproj /m /p:Configuration=Release /p:Platform=${{ matrix.platform }} "/p:OutDir=$env:GITHUB_WORKSPACE/artifacts/"
+          msbuild backends/xinput/integration/gameinput2xinput.vcxproj /m /p:Configuration=Release /p:Platform=${{ matrix.platform }} "/p:OutDir=$env:GITHUB_WORKSPACE/artifacts/"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Test INI configuration defaults and environment precedence
@@ -83,7 +83,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tests\configuration_tests.cpp /Fe:configuration_tests.exe
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tests\backends\xinput\configuration_tests.cpp /Fe:configuration_tests.exe
           if errorlevel 1 exit /b 1
           configuration_tests.exe
           if errorlevel 1 exit /b 1
@@ -93,7 +93,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 /WX tests\rotating_log_tests.cpp /Fe:rotating_log_tests.exe
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 /WX tests\backends\xinput\rotating_log_tests.cpp /Fe:rotating_log_tests.exe
           if errorlevel 1 exit /b 1
           rotating_log_tests.exe
           if errorlevel 1 exit /b 1
@@ -103,7 +103,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tests\config_editor_tests.cpp /Fe:config_editor_tests.exe
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tests\tools\test_center\config_editor_tests.cpp /Fe:config_editor_tests.exe
           if errorlevel 1 exit /b 1
           config_editor_tests.exe
           if errorlevel 1 exit /b 1
@@ -113,7 +113,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tests\performance_view_tests.cpp /Fe:performance_view_tests.exe
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tests\tools\test_center\performance_view_tests.cpp /Fe:performance_view_tests.exe
           if errorlevel 1 exit /b 1
           performance_view_tests.exe
           if errorlevel 1 exit /b 1
@@ -123,7 +123,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tests\log_view_tests.cpp /Fe:log_view_tests.exe
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tests\tools\test_center\log_view_tests.cpp /Fe:log_view_tests.exe
           if errorlevel 1 exit /b 1
           log_view_tests.exe
           if errorlevel 1 exit /b 1
@@ -133,7 +133,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tests\compatibility_view_tests.cpp /Fe:compatibility_view_tests.exe
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tests\tools\test_center\compatibility_view_tests.cpp /Fe:compatibility_view_tests.exe
           if errorlevel 1 exit /b 1
           compatibility_view_tests.exe
           if errorlevel 1 exit /b 1
@@ -143,7 +143,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tests\center_layout_tests.cpp /Fe:center_layout_tests.exe /link user32.lib gdi32.lib
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tests\tools\test_center\center_layout_tests.cpp /Fe:center_layout_tests.exe /link user32.lib gdi32.lib
           if errorlevel 1 exit /b 1
           center_layout_tests.exe
           if errorlevel 1 exit /b 1
@@ -153,7 +153,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /W4 tests\input_math_tests.cpp /Fe:input_math_tests.exe
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /W4 tests\backends\xinput\input_math_tests.cpp /Fe:input_math_tests.exe
           if errorlevel 1 exit /b 1
           input_math_tests.exe
           if errorlevel 1 exit /b 1
@@ -163,7 +163,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 tests\gamepad_conversion_tests.cpp /Fe:gamepad_conversion_tests.exe
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 tests\backends\xinput\gamepad_conversion_tests.cpp /Fe:gamepad_conversion_tests.exe
           if errorlevel 1 exit /b 1
           gamepad_conversion_tests.exe
           if errorlevel 1 exit /b 1
@@ -173,7 +173,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tests\xinput_slots_tests.cpp /Fe:xinput_slots_tests.exe
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tests\backends\xinput\xinput_slots_tests.cpp /Fe:xinput_slots_tests.exe
           if errorlevel 1 exit /b 1
           xinput_slots_tests.exe
           if errorlevel 1 exit /b 1
@@ -183,7 +183,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tests\connection_tracker_tests.cpp /Fe:connection_tracker_tests.exe
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tests\backends\xinput\connection_tracker_tests.cpp /Fe:connection_tracker_tests.exe
           if errorlevel 1 exit /b 1
           connection_tracker_tests.exe
           if errorlevel 1 exit /b 1
@@ -193,7 +193,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT tests\multidevice_api_tests.cpp /Fe:multidevice_api_tests.exe /link xinput.lib
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT tests\backends\xinput\multidevice_api_tests.cpp /Fe:multidevice_api_tests.exe /link xinput.lib
           if errorlevel 1 exit /b 1
           multidevice_api_tests.exe
           if errorlevel 1 exit /b 1
@@ -204,7 +204,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\device_callback_tests.cpp /Fe:device_callback_tests.exe /link xinput.lib
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\backends\xinput\device_callback_tests.cpp /Fe:device_callback_tests.exe /link xinput.lib
           if errorlevel 1 exit /b 1
           device_callback_tests.exe
           if errorlevel 1 exit /b 1
@@ -215,7 +215,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\hotplug_delivery_tests.cpp /Fe:hotplug_delivery_tests.exe /link xinput.lib
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\backends\xinput\hotplug_delivery_tests.cpp /Fe:hotplug_delivery_tests.exe /link xinput.lib
           if errorlevel 1 exit /b 1
           hotplug_delivery_tests.exe
           if errorlevel 1 exit /b 1
@@ -226,11 +226,11 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\idle_monitor_tests.cpp /Fe:idle_monitor_tests.exe /link xinput.lib
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\backends\xinput\idle_monitor_tests.cpp /Fe:idle_monitor_tests.exe /link xinput.lib
           if errorlevel 1 exit /b 1
           idle_monitor_tests.exe
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT tests\hotplug_module_tests.cpp /Fe:hotplug_module_tests.exe
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT tests\backends\xinput\hotplug_module_tests.cpp /Fe:hotplug_module_tests.exe
           if errorlevel 1 exit /b 1
           hotplug_module_tests.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll" --unloadable
           if errorlevel 1 exit /b 1
@@ -242,7 +242,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\snapshot_stress_tests.cpp /Fe:snapshot_stress_tests.exe /link xinput.lib
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\backends\xinput\snapshot_stress_tests.cpp /Fe:snapshot_stress_tests.exe /link xinput.lib
           if errorlevel 1 exit /b 1
           snapshot_stress_tests.exe
           if errorlevel 1 exit /b 1
@@ -253,7 +253,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\mixed_contention_tests.cpp /Fe:mixed_contention_tests.exe /link xinput.lib
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\backends\xinput\mixed_contention_tests.cpp /Fe:mixed_contention_tests.exe /link xinput.lib
           if errorlevel 1 exit /b 1
           mixed_contention_tests.exe
           if errorlevel 1 exit /b 1
@@ -263,7 +263,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\input_latency_benchmark.cpp /Fe:input_latency_benchmark.exe /link xinput.lib
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\backends\xinput\input_latency_benchmark.cpp /Fe:input_latency_benchmark.exe /link xinput.lib
           if errorlevel 1 exit /b 1
           input_latency_benchmark.exe > input-latency.txt 2>&1
           if errorlevel 1 (
@@ -278,7 +278,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\hotplug_benchmark.cpp /Fe:hotplug_benchmark.exe /link xinput.lib
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\backends\xinput\hotplug_benchmark.cpp /Fe:hotplug_benchmark.exe /link xinput.lib
           if errorlevel 1 exit /b 1
           hotplug_benchmark.exe --seconds 2 > hotplug-performance.txt 2>&1
           if errorlevel 1 (
@@ -308,7 +308,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 tests\dll_smoke_tests.cpp /Fe:dll_smoke_tests.exe
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 tests\backends\xinput\dll_smoke_tests.cpp /Fe:dll_smoke_tests.exe
           if errorlevel 1 exit /b 1
           set GAMEINPUT2XINPUT_MULTIPAD=0
           if exist artifacts\gameinput.log del artifacts\gameinput.log
@@ -324,7 +324,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\com_lifetime_tests.cpp /Fe:com_lifetime_tests.exe /link xinput.lib
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\backends\xinput\com_lifetime_tests.cpp /Fe:com_lifetime_tests.exe /link xinput.lib
           if errorlevel 1 exit /b 1
           com_lifetime_tests.exe
           if errorlevel 1 exit /b 1
@@ -335,7 +335,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\dll_com_lifetime_tests.cpp /Fe:dll_com_lifetime_tests.exe
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\backends\xinput\dll_com_lifetime_tests.cpp /Fe:dll_com_lifetime_tests.exe
           if errorlevel 1 exit /b 1
           dll_com_lifetime_tests.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll"
           if errorlevel 1 exit /b 1
@@ -346,7 +346,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\v1_adapter_tests.cpp /Fe:v1_adapter_tests.exe /link xinput.lib
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\backends\xinput\v1_adapter_tests.cpp /Fe:v1_adapter_tests.exe /link xinput.lib
           if errorlevel 1 exit /b 1
           v1_adapter_tests.exe
           if errorlevel 1 exit /b 1
@@ -357,7 +357,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++17 /MT /O2 tests\sdk_v1_dll_tests.cpp tests\sdk_v1_legacy_reading_probe.cpp /Fe:sdk_v1_dll_tests.exe
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++17 /MT /O2 tests\backends\xinput\sdk_v1_dll_tests.cpp tests\backends\xinput\sdk_v1_legacy_reading_probe.cpp /Fe:sdk_v1_dll_tests.exe
           if errorlevel 1 exit /b 1
           sdk_v1_dll_tests.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll"
           if errorlevel 1 exit /b 1
@@ -368,7 +368,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\journal_callback_tests.cpp /Fe:journal_callback_tests.exe /link xinput.lib
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\backends\xinput\journal_callback_tests.cpp /Fe:journal_callback_tests.exe /link xinput.lib
           if errorlevel 1 exit /b 1
           journal_callback_tests.exe
           if errorlevel 1 exit /b 1
@@ -379,7 +379,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\game_logger_tests.cpp /Fe:game_logger_tests.exe
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\backends\xinput\game_logger_tests.cpp /Fe:game_logger_tests.exe
           if errorlevel 1 exit /b 1
           game_logger_tests.exe
           if errorlevel 1 exit /b 1
@@ -390,7 +390,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\dll_configuration_integration_tests.cpp /Fe:dll_configuration_integration_tests.exe
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 tests\backends\xinput\dll_configuration_integration_tests.cpp /Fe:dll_configuration_integration_tests.exe
           if errorlevel 1 exit /b 1
           dll_configuration_integration_tests.exe "%GITHUB_WORKSPACE%\artifacts\gameinput2xinput.dll"
           if errorlevel 1 exit /b 1
@@ -400,7 +400,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT tests\diagnostic_stream_tests.cpp /Fe:diagnostic_stream_tests.exe /link xinput.lib
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT tests\backends\xinput\diagnostic_stream_tests.cpp /Fe:diagnostic_stream_tests.exe /link xinput.lib
           if errorlevel 1 exit /b 1
           diagnostic_stream_tests.exe
           if errorlevel 1 exit /b 1
@@ -410,7 +410,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tools\gameinput_test.cpp /Fe:gameinput_test.exe /link xinput.lib
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tools\test_center\gameinput_test.cpp /Fe:gameinput_test.exe /link xinput.lib
           if errorlevel 1 exit /b 1
           gameinput_test.exe --help
           if errorlevel 1 exit /b 1
@@ -447,7 +447,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tests\topology_view_tests.cpp /Fe:topology_view_tests.exe
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /W4 tests\tools\test_center\topology_view_tests.cpp /Fe:topology_view_tests.exe
           if errorlevel 1 exit /b 1
           topology_view_tests.exe
           if errorlevel 1 exit /b 1
@@ -458,7 +458,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 /DUNICODE /D_UNICODE tools\gameinput_test_center.cpp /Fe:gameinput_test_center.exe /link /SUBSYSTEM:WINDOWS xinput.lib user32.lib gdi32.lib comdlg32.lib shell32.lib gdiplus.lib
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++14 /MT /O2 /DUNICODE /D_UNICODE tools\test_center\gameinput_test_center.cpp /Fe:gameinput_test_center.exe /link /SUBSYSTEM:WINDOWS xinput.lib user32.lib gdi32.lib comdlg32.lib shell32.lib gdiplus.lib
           if errorlevel 1 exit /b 1
           start "" /wait gameinput_test_center.exe --render-preview
           if errorlevel 1 exit /b 1
@@ -476,9 +476,9 @@ jobs:
             gameinput_test.exe
             gameinput_test_center.exe
             controller-preview.png
-            docs/GAMEINPUT_TEST_CENTER.md
-            docs/GAMEINPUT_TEST.md
-            docs/INPUT_LATENCY.md
+            docs/compatibility/GAMEINPUT_TEST_CENTER.md
+            docs/compatibility/GAMEINPUT_TEST.md
+            docs/development/INPUT_LATENCY.md
             LICENSE
           if-no-files-found: error
 

@@ -1,0 +1,142 @@
+# Dialogue technique avec Claude.ai — GameInput unifié
+
+## Contexte de la revue — 17 décembre 2026
+
+Merci pour la revue précédente. Nous avons retenu plusieurs constats et intégré des correctifs ciblés. Nous souhaitons maintenant une contre-revue du **code actuel**, pas une nouvelle analyse de l'ancienne RC1.
+
+Révisions de référence :
+
+- Gameinput 0.1.0-rc.2 : `c4d98843f0a70d9405f9dd2a3c848275c0abb403` (runtime unifié).
+- GameInput2XInput 1.6.0-rc1 : `4338c9572d322ac1f16cea6f1a802acb0ead1a10`, branche `release/1.6.0`.
+- GameInput2XInput 1.5.0 stable : `a7852032fa2b35b32d1aa038616fca1fe0737024`.
+- SDL3 3.4.22 épinglée ; son arbre importé demeure inchangé.
+
+### Objectifs et contraintes à prendre en compte
+
+Le projet est une couche de compatibilité GameInput pour les jeux Windows, notamment sous Wine/Proton, et non une réimplémentation exhaustive de GameInput. La DLL unifiée propose XInput, SDL3, Auto (choix au démarrage) et Hybrid. La prise en charge complète de toutes les interfaces n'est pas revendiquée.
+
+En Hybrid, l'unicité de la manette logique prime sur l'exhaustivité de l'inventaire. Deux contrôleurs de même modèle peuvent partager VID/PID et noms. Un slot XInput n'est pas une identité physique stable. Le mode Observe ne change pas le routage ; Adaptive est opt-in, provisoire, fondé sur la corrélation des entrées, la neutralité et une barrière d'arrêt des vibrations. Il ne faut jamais promouvoir un secondaire orphelin par simple égalité de métadonnées.
+
+Les DLL sont chargées localement par jeu ; les expérimentations ne doivent pas altérer les versions stables. La simulation et la CI ne constituent pas une recette physique.
+
+## Questions prioritaires
+
+### Q1 — Isolation d'une erreur partielle (B3) — P1
+
+Fichiers : `unified/xinput_backend.hpp`, `unified/hybrid_backend.hpp`, `unified/gameinput_unified.cpp`, `unified/tests/partial_facade_probe.cpp`, `unified/tests/xinput_backend_tests.cpp`.
+
+La RC2 sépare une observation XInput fraîche de la date du dernier changement ; sur un inventaire incomplet, seules les lectures confirmées pour un bail déjà publié restent utilisables. Aucune nouvelle topologie n'est publiée, aucun démarrage de vibration n'est autorisé. Le mode hybride adaptatif ou manuel conserve une politique fail-closed. La lecture partielle est limitée à XInput exclusif et Hybrid conservateur à primaire XInput.
+
+- Cette distinction est-elle suffisante pour empêcher la publication d'une commande obsolète, notamment après une déconnexion suivie d'un remplacement pendant un inventaire incomplet ?
+- Existe-t-il dans `GetCurrentReading`, `GetNextReading`, `GetPreviousReading`, `GetTemporalReading` ou l'énumération des callbacks un chemin qui peut contourner la distinction entre lecture historique et lecture courante ?
+- Identifier un scénario reproductible de violation d'identité, de duplication ou de callback incohérent, si tu en trouves un. Examiner aussi la récupération en sortie d'inventaire incomplet et les cas où aucun bail n'a de lecture fraîche.
+- Proposer un test de non-régression précis plutôt qu'un assouplissement global de `batch.complete`. Ne pas modifier le contrat SDL3 importé sans justification et preuve de sûreté.
+
+### Q2 — Sémantique et durée de vie des callbacks (B6, A5) — P1
+
+Fichiers : façade unifiée, registre des callbacks, boucle propriétaire, adaptateurs SDK v0/v1, tests de concurrence.
+
+- Selon les contrats Microsoft **archivés v0 et v1 effectivement ciblés**, quelles garanties doit rendre l'appel de désinscription en présence d'un callback en cours, d'une réentrance et d'une destruction concurrente de l'objet ?
+- L'adaptation du timeout de v1 à v0 peut-elle permettre l'utilisation d'un contexte libéré, ou seulement retourner un échec ? Identifier les chemins exacts, la propriété des objets et les locks pris.
+- Ne pas supposer qu'augmenter 1 seconde à 5 secondes résout le contrat. Proposer le protocole de cancellation et les tests déterministes pertinents, y compris un callback lent ou bloqué.
+- Le découplage des lectures et des appels utilisateurs sur la boucle propriétaire expose-t-il une inversion de verrou, un deadlock ou une famine de la boucle de poll ? Distinguer une possibilité théorique d'un scénario réellement réalisable.
+
+### Q3 — Vibrations : compatibilité sans effet bloqué (B2) — P1
+
+Le réglage `[Rumble] PulseMs` accepte 1 à 1000 ms, 250 ms par défaut. Aucun réarmement automatique sur activité de lecture globale : un jeu ou une deuxième manette ne doit pas entretenir indéfiniment une sortie obsolète.
+
+- Comment émuler au mieux une commande de vibration continue de GameInput via XInput tout en limitant le risque de vibration persistante lors d'un arrêt de lecture, d'une perte de focus, d'une erreur transitoire, d'une réaffectation de slot ou d'une fermeture du jeu ?
+- Quelles garanties sont réellement possibles dans XInput et Wine/Proton (en particulier si le processus se termine brutalement ou si le thread propriétaire est bloqué) ?
+- Suggérer une machine d'états par bail, avec arrêt explicite, watchdog et priorité à un stop échoué ; fournir ses invariants et une matrice de tests. Distinguer propositions et limites techniques impossibles à garantir. Préserver isolation et compatibilité du comportement par défaut.
+
+### Q4 — Budget de polling et corrélation (B1/B4) — P2
+
+Les emplacements XInput dont la déconnexion est confirmée sont sondés toutes les 100 ms environ ; lectures actives et erreurs transitoires restent au tick 8 ms. En simulation de 125 ticks, un slot actif est interrogé 125 fois et un slot vide 10 fois. Il ne s'agit pas d'une mesure de gain CPU réel.
+
+- Le passage à ce rythme peut-il biaiser les observations temporelles de topologie ou la corrélation hybride, dont la fenêtre est 120 ms ? Les indices temporels ne constituent jamais une preuve d'identité.
+- Quels benchmarks reproductibles conseillerais-tu pour CPU, nombre de sondes, latence p50/p95/p99, consommation au repos, charge à quatre pads et délai de reconnexion, particulièrement sous Proton ?
+- Le choix d'une fréquence configurable est-il justifié par des mesures, ou augmente-t-il seulement les risques de concurrence et de faux rapprochements ?
+
+### Q5 — Métadonnées GameInput et compatibilité des jeux (A2) — P2
+
+La version XInput 1.6 RC1 ne modifie pas les déclarations de capacités historiques : leur cohérence est à améliorer, mais leur retrait brutal pourrait changer la sélection de périphérique d'un jeu.
+
+- Peux-tu établir une matrice, par version d'interface, entre métadonnées déclarées et méthodes réellement implémentées (Gamepad, boutons génériques, axes, navigation, vibrations) ?
+- Quel serait le profil minimal strictement cohérent, et quel comportement des jeux actuels pourrait être modifié ? Un profil strict opt-in, avec comportement de compatibilité par défaut, serait-il préférable ?
+- Proposer des tests SDK indépendants du header du projet qui vérifient les tailles, capacités et retours, sans annoncer une conformité globale non démontrée.
+
+### Q6 — Relecture de sûreté transversale — P2
+
+- Examiner les hypothèses sur les identités logiques, les générations et les leases, les invariants de corrélation one-to-one, la révocation de routes et les échecs d'arrêt de moteur.
+- Examiner les suites de tests, y compris les checks sous NDEBUG. Quels cas manquent réellement ? Quelles assertions devraient être des invariants vérifiés automatiquement ?
+- Indiquer si les correctifs de ce cycle apportent une régression mesurable. Les changements purement stylistiques, de structure ou de dépendance doivent être séparés des corrections comportementales.
+
+## Format de réponse souhaité
+
+Pour chaque question traitée :
+
+1. Verdict : défaut confirmé, risque plausible, limitation volontaire, ou non-problème.
+2. Version/commit exact, chemin, symbole et lignes concernées.
+3. Scénario minimal reproductible et observations attendues.
+4. Correction proposée, invariants à conserver, risques de régression et tests.
+5. Priorité P1 (sûreté/compatibilité), P2 (robustesse/performance), P3 (nettoyage/recherche).
+6. Distinguer précisément ce que tu as lu, compilé, simulé et testé sur Windows/Proton ou matériel réel ; préciser les zones non inspectées.
+
+Merci de rendre les conclusions ici ou dans un rapport de revue séparé. **Ne pas appliquer de correctifs, ne pas promouvoir de release et ne pas modifier les versions stables sur la seule base de ce fichier.** Nous confronterons les propositions aux objectifs et aux tests du projet.
+
+---
+
+## Retour sur la revue RC3 et la revue documentaire (fa28416)
+
+Merci pour la contre-revue. Corrections retenues : diagnostic de quota (une fois par épisode de saturation), attente v1 lente (5 s puis 30 s, trace hors verrou sans raccourcir l'attente), Release avec une invocation admise (trace, pas d'attente supplémentaire), absence prolongée de publication par génération (2 s, récupération journalisée, sans changement de statut). La barrière globale Hybrid demeure volontaire : tant que stopPending est vrai, partialLatest refuse même une autre manette saine ; il ne faut pas rouvrir le routage pour résoudre une erreur de sortie. Test sur les deux priorités.
+
+Les 21 static_assert de selection_tests, ainsi que les static_assert de taille ABI dans le sous-arbre importé, sont actifs sous NDEBUG. Ils ne doivent pas être convertis en vérifications runtime. Le workflow unifié embarquait déjà SDL3-LICENSE.txt depuis l'archive officielle vérifiée ; notice corrigée sans réimporter ou modifier SDL3. Les guides historiques et les noms de fichiers du dialogue sont préservés ; la recette vivante et l'index dirigent le lecteur vers les documents actuels. Aucun changement dans les autres branches.
+
+### Points à approfondir avant un changement de comportement
+
+1. **Rumble** : proposer une spécification expérimentale opt-in qui ne réarme que sur une lecture effectivement demandée par le jeu pour le bail exact (et pas simplement un poll backend ou une lecture d'une autre manette). Préciser le traitement des lectures sans filtre, le plafond absolu, l'arrêt explicite, perte de focus, file de commandes, échec de stop et renouvellement de génération. Distinguer une compatibilité de vibration continue réelle d'une simple impulsion plus longue. Ne pas modifier le défaut PulseMs=250 avant validation.
+2. **Callbacks** : vérifier les contrats archivés v0/v1 sur les SDK référencés par la CI, en particulier le dernier Release et Unregister d'un autre token depuis un callback. Une attente bornée lors d'un destructeur peut ajouter une inversion de verrou côté jeu et ne garantit pas la durée de vie du contexte à son expiration. Comparer les alternatives sans introduire cette attente par défaut.
+3. **Incertitude** : mesurer sur Wine/Proton les erreurs XInput autres que DEVICE_NOT_CONNECTED avant de modifier les bits de statut ou la publication de topologie. La v1 ne présente pas la même granularité de statut que la v0 ; ne pas assimiler l'absence de lecture publiée à une disparition physique.
+
+Les demandes restent une contre-revue, pas une autorisation de changer les DLL stables ou de promouvoir la RC3.
+
+
+## Retour sur les compléments au commit d0eefb3
+
+Merci pour la correction concernant les static_assert et les 20 passages TSan.
+S2 : conservation du Release non bloquant et ajout d'une sonde de façade
+avec énumération asynchrone, scope indépendant et contexte conservé jusqu'à
+la fin du callback. Une comparaison avec le runtime Microsoft reste à faire.
+S3 : compteurs de codes XInput par slot, stockage borné (2 codes normaux + 8
+inattendus), débordement compté, snapshots périodiques et trace de barrière
+Hybrid persistante ; aucune modification de classification ou topologie.
+
+S1 : la proposition Held est isolée dans unified/research/HELD_RUMBLE.md.
+Nous n'utiliserions pas les lectures historiques comme crédits de liveness,
+et le changement d'intensité ne réinitialiserait pas le plafond absolu.
+Un test de maintien de 60 s nécessite un plafond supérieur à 60 s (défaut
+proposé 30 s). Focus non observable actuellement ; aucune promesse
+d'arrêt à la perte de focus. La RC3 conserve PulseMs=250, sans réarmement.
+Merci de signaler toute contradiction restante dans cette spécification,
+sans intégrer Held dans le runtime ni modifier les versions stables.
+
+
+## Ouverture RC4 — retour sur 4ae62b5
+
+Merci pour la recherche InputFusion. Nous retenons les hints SDL en priorité
+OVERRIDE (les deux hints GameInput et RAW avant init, vérifier leur valeur ;
+pas de mutation d'un SDL partagé déjà initialisé), ainsi que deux surcharges
+d'environnement explicitement limitées au backend/logging. Le code exact SDL
+3.4.22 remet expiration et resend à zéro pour une durée nulle ; aucune
+dépendance à cette sémantique interne.
+
+Held est désormais opt-in uniquement en XInput exclusif (Auto si XInput
+sélectionné), SDL3/Hybrid conservent Pulse. Verrouillage après expiration par
+cap/vivacité, erreur ou inventaire partiel : aucune valeur non nulle ne
+réarme, même si intensité différente. Arrêt nul explicite confirmé puis
+nouvelle demande obligatoire ; nouvelle génération ne reçoit aucun ancien
+crédit. Premier créneau PulseMs depuis l'émission ; les crédits actuels
+ne font aucune écriture XInput. Préservation des stops avant starts dans la
+file Held ; Pulse inchangé. Merci de contre-relire spécifiquement cette
+implémentation, notamment les courses entre file, poll et expiration, les
+barrières et les tests ; aucune autorisation de modifier les stables.

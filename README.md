@@ -1,4 +1,4 @@
-# Gameinput — integration branch / branche d'intégration
+# GameInput — unified compatibility project
 
 **GameInput unified 0.1.0-rc.4 — release candidate, physical acceptance pending.** This is the multi-backend laboratory, not the stable XInput distribution. / Candidate de recette, pas une version stable.
 
@@ -11,7 +11,7 @@ The unified game-local DLL implements a partial GameInput v0/v1 compatibility la
 | GameInput2XInput stable (1.5.0 on 2026-12-17) | Stable, dedicated XInput branch; scoped RENNSPORT acceptance | [Latest stable](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/latest) |
 | GameInput2XInput 1.6.0 RC1 | Independent XInput candidate | [Pre-release](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.6.0-rc1) |
 | GameInput2SDL3 POC 0.7.0 | Independent SDL3 experiment | [Pre-release](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/sdl3-poc-0.7.0) |
-| GameInput unified | Integration candidate, not a published stable release | [Gameinput Actions](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions?query=branch%3AGameinput) — choose a successful unified runtime run and actual EXE architecture |
+| GameInput unified | Published pre-release, physical acceptance pending | [Unified RC4](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/gameinput-unified-0.1.0-rc.4) — choose actual EXE architecture |
 
 Do not mix DLLs and INIs from different engines or install in a system directory. For stable XInput installation, use the [stable branch README](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/master). For this unified candidate, follow the instructions below.
 
@@ -23,8 +23,19 @@ Do not mix DLLs and INIs from different engines or install in a system directory
 | Test on Batocera/Wine/Proton and report results | [Recette physique FR (document courant)](unified/TEST_FR.md) |
 | Check compatibility and diagnostic tools | [Documentation index](docs/README.md) |
 | Understand architecture, integration and source pins | [Integration plan](INTEGRATION.md) · [Branch policy](docs/BRANCHING.md) · [Source manifest](UPSTREAM_SOURCES.json) |
-| Read changes and reviews | [Changelog](CHANGELOG.md) · [Technical review](claude-response.md) · [Documentation review](claude-revu.md) |
+| Read changes and reviews | [Changelog](CHANGELOG.md) · [Technical review](reviews/claude-response.md) · [Documentation review](reviews/claude-revu.md) |
 
-The root XInput development baseline and exact imported [SDL3 subtree](backends/sdl3/README.md) remain independently built. CI and virtual gamepad tests do not establish physical acceptance, simultaneous multiplayer, or compatibility with every game. No changes to stable or specialized releases are implied.
+The relocated [XInput integration baseline](backends/xinput/integration/README.md) and exact imported [SDL3 subtree](backends/sdl3/README.md) remain independently built. CI and virtual gamepad tests do not establish physical acceptance, simultaneous multiplayer, or compatibility with every game. No changes to stable or specialized releases are implied.
 
 [GPL-3.0](LICENSE) · Upstream: [andrew-ld/gameinput2xinput](https://github.com/andrew-ld/gameinput2xinput) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+
+## Repository layout
+
+- [unified/](unified/README.md) — principal runtime.
+- [backends/](backends/README.md) — standalone snapshots and integration baseline.
+- [tools/](tools/README.md) — diagnostics.
+- [docs/](docs/README.md) — installation, compatibility and development.
+- [reviews/](reviews/README.md) — public technical discussions.
+- [tests/](tests/README.md) — active automated tests.
+
+The historical branches and releases remain unchanged; the migration itself is not a new binary release. This is a community compatibility project, not the Microsoft GameInput runtime.

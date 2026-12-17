@@ -36,3 +36,7 @@ For 1.5.0, `release/1.5.0` freezes the [published candidate](https://github.com/
 ## Integration documentation
 
 Do not merge the integration branch or its workflows into stable/maintenance branches automatically. The guides and branch status should be maintained for the actual binary each branch targets; cross-branch updates must not overwrite archived instructions or trigger an unintended publication. The [documentation index](README.md) indicates which documents describe the unified runtime and which are historical or specific to the independent XInput engine.
+
+## Monorepo migration
+
+See [migration approach](development/MONOREPO.md). The historical branch policy above remains valid for existing refs and releases. New `main` is the organized workspace only after the migration gates pass. `guided-probe-*` are optional diagnostic pre-releases, never Latest; manual retention, no automatic deletion.

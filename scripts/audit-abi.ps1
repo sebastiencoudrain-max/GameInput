@@ -48,11 +48,11 @@ if ($names.Count -ne $allowed.Count -or $unexpected.Count -ne 0 -or $missing.Cou
     throw "Unexpected exports: $($names -join ', '); missing: $($missing -join ', ')"
 }
 # Compare the committed blob, not checkout-dependent CRLF bytes.
-$header = (git rev-parse HEAD:gameinput.h).Trim()
+$header = (git rev-parse HEAD:backends/xinput/integration/gameinput.h).Trim()
 if ($LASTEXITCODE -ne 0 -or $header -ne '61df6a8df861a151b71cfe77463240c98b38e155') {
     throw 'Legacy GameInput ABI header differs from stable 1.1.0; review required'
 }
-git diff --quiet HEAD -- gameinput.h
+git diff --quiet HEAD -- backends/xinput/integration/gameinput.h
 if ($LASTEXITCODE -ne 0) { throw 'Working tree ABI header differs from committed header' }
 @("Architecture: $Architecture", "Machine: $machine", "Exports: $($names -join ', ')",
   "ABI header SHA: $header", 'Result: PASS') | Set-Content -Encoding ascii (Join-Path $ReportDirectory 'ABI.txt')

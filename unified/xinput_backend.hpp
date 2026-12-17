@@ -1,7 +1,7 @@
 #pragma once
 #include "backend.hpp"
 #include "held_rumble.hpp"
-#include "../input_math.h"
+#include "../backends/xinput/integration/input_math.h"
 #include <array>
 #include <limits>
 #include <string>

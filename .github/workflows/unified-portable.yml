@@ -1,9 +1,9 @@
 name: Gameinput unified rc.4 - portable contract and correlation policy
 on:
   push:
-    branches: [Gameinput]
+    branches: [main, migration/monorepo]
   pull_request:
-    branches: [Gameinput]
+    branches: [main, migration/monorepo]
   workflow_dispatch:
 permissions:
   contents: read
@@ -21,6 +21,7 @@ jobs:
           persist-credentials: false
       - run: python3 scripts/check-integration-sources.py
       - run: python3 scripts/check-unified-docs.py
+      - run: python3 scripts/check-monorepo-links.py
       - name: Build and verify all eight portable suites (NDEBUG, sanitizers)
         env:
           SANITIZER: ${{ matrix.sanitizer }}
@@ -30,7 +31,7 @@ jobs:
           set -euo pipefail
           for test in xinput_backend selection hybrid_backend correlation callback_registry observation xinput_diagnostics held_rumble; do
             echo "=== $test ($SANITIZER) ==="
-            g++ -std=c++17 -DNDEBUG -O1 -g -Wall -Wextra -Werror -pedantic -fsanitize="$SANITIZER" -fno-sanitize-recover=all -pthread "unified/tests/${test}_tests.cpp" -o "${test}-tests"
+            g++ -std=c++17 -DNDEBUG -O1 -g -Wall -Wextra -Werror -pedantic -fsanitize="$SANITIZER" -fno-sanitize-recover=all -pthread "tests/unified/${test}_tests.cpp" -o "${test}-tests"
             timeout 60s "./${test}-tests"
           done
   callback-thread-sanitizer:
@@ -47,5 +48,5 @@ jobs:
         run: |
           set -euo pipefail
           g++ --version
-          g++ -std=c++17 -DNDEBUG -O1 -g -Wall -Wextra -Werror -pedantic -fsanitize=thread -pthread unified/tests/callback_registry_tests.cpp -o callback-tsan
+          g++ -std=c++17 -DNDEBUG -O1 -g -Wall -Wextra -Werror -pedantic -fsanitize=thread -pthread tests/unified/callback_registry_tests.cpp -o callback-tsan
           TSAN_OPTIONS=halt_on_error=1 timeout 60s ./callback-tsan

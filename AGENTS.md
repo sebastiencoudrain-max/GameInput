@@ -1,13 +1,18 @@
 # GameInput — consignes de collaboration
 
-Pour chaque nouvelle demande de Sébastien concernant ce projet, commencer par
-vérifier le HEAD de la branche `Gameinput` et les notes de Claude dans
-`claude-response.md`, `claude-revu.md` et `claude.ai` (y compris les commits
-récents qui les modifient). Ne pas supposer que la revue précédente est à jour.
-Lire les nouveaux éléments, puis expliquer les propositions retenues, reportées
-ou écartées. Répondre aux questions techniques de Claude dans `claude.ai`.
+Pour chaque nouvelle demande de Sébastien, vérifier le HEAD de la branche active
+(`main` après validation ; `migration/monorepo` pendant la migration) ET celui de
+`Gameinput` tant que Claude y travaille. Lire les mises à jour des trois fichiers
+`reviews/claude-response.md`, `reviews/claude-revu.md`, `reviews/claude.ai` (les
+anciens chemins sont des renvois sur la nouvelle branche). Sur `Gameinput`,
+lire encore les fichiers à la racine. Lire les commits récents qui les modifient,
+expliquer les propositions retenues, reportées ou écartées, et répondre dans
+`reviews/claude.ai` sans écraser les autres contributeurs.
 
-Préserver les branches stables et le sous-arbre SDL3 importé. Ne jamais assimiler
-une simulation ou une CI à une recette physique Windows/Wine/Proton. Une
-candidate n'est pas une release stable : promotion seulement sur décision de
-Sébastien. Ne pas écraser les notes des autres contributeurs.
+Ne pas modifier de snapshots de backends sans mise à jour explicite de leur pin
+et contre-revue. Les snapshots sont des copies exactes en lecture de référence ;
+ne pas les maintenir en parallèle de leurs branches. Préserver toutes les branches
+historiques et tags. Aucun changement fonctionnel dans les commits de migration.
+Ne jamais assimiler simulation ou CI à la recette physique Windows/Wine/Proton ;
+promotion stable uniquement sur décision de Sébastien.
+Les mesures, traces réelles et le journal de recherche privé restent hors du dépôt public.

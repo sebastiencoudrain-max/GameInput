@@ -1,14 +1,14 @@
 {
-  "schema": 1,
-  "branch": "Gameinput",
+  "schema": 2,
+  "branch": "main",
   "integrationState": "sdl-loop-guard-held-xinput-release-candidate",
   "sources": {
     "xinput": {
       "branch": "dev-1.5.0",
       "commit": "1ef8bf45e18ff299cd0c488f22e428a64133a00f",
       "tree": "a19f9fbc895a4f55d557edfc3d3d724189cdc2e8",
-      "location": ".",
-      "relationship": "integration root baseline"
+      "location": "backends/xinput/dev-1.5.0",
+      "relationship": "exact historical development branch snapshot; the active integration baseline is separately relocated"
     },
     "sdl3": {
       "branch": "gameinput2sdl3",
@@ -32,6 +32,50 @@
       "originCommit": "5ccf4074a68de497bef09166fd53a95b49cc020a",
       "originPath": "sdl3_poc/callback_registry.hpp",
       "relationship": "derived and independently maintained for unified v0/v1 cancellation semantics; not an exact subtree copy"
+    }
+  },
+  "migrationSource": {
+    "branch": "Gameinput",
+    "commit": "df2c29d763fdc84620f441d068f451bec687a886",
+    "tree": "70446526fea48cde590b7e297df508becab00cff",
+    "stagingBranch": "migration/monorepo"
+  },
+  "integrationXInput": {
+    "location": "backends/xinput/integration",
+    "originBranch": "Gameinput",
+    "originCommit": "df2c29d763fdc84620f441d068f451bec687a886",
+    "relationship": "active root XInput sources relocated without behavior changes; shared by the unified facade and diagnostics"
+  },
+  "sourceSnapshots": {
+    "master": {
+      "commit": "a7852032fa2b35b32d1aa038616fca1fe0737024",
+      "tree": "df6ffda712379a3a67c9abd4b1aaafa10ff9a603",
+      "location": "backends/xinput/stable"
+    },
+    "dev-1.5.0": {
+      "commit": "1ef8bf45e18ff299cd0c488f22e428a64133a00f",
+      "tree": "a19f9fbc895a4f55d557edfc3d3d724189cdc2e8",
+      "location": "backends/xinput/dev-1.5.0"
+    },
+    "release/1.6.0": {
+      "commit": "4338c9572d322ac1f16cea6f1a802acb0ead1a10",
+      "tree": "151d4a4b94a30e1d6c0dd37e88628a5b0f76419d",
+      "location": "backends/xinput/release-1.6.0"
+    },
+    "gameinput2sdl3": {
+      "commit": "5ccf4074a68de497bef09166fd53a95b49cc020a",
+      "tree": "a0b389276cf9cad59e99f633e314ecf35ab62b89",
+      "location": "backends/sdl3"
+    },
+    "gameinput2hid": {
+      "commit": "cf79e189a3782d9b4a1418fd31895a7571fe4289",
+      "tree": "eef2dbd5748b10fb2e64dcd893730071f71a3eab",
+      "location": "backends/hid"
+    },
+    "gameinput2steaminput": {
+      "commit": "775b1dfafc696dbec4c848750ba21eaf733900ee",
+      "tree": "ab435ee35d0b806a0f9aa7b1fcce23f440155a2a",
+      "location": "backends/steaminput"
     }
   }
 }

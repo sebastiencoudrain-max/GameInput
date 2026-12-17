@@ -1,9 +1,9 @@
 name: Gameinput integration - SDL3
 on:
   push:
-    branches: [Gameinput]
+    branches: [main, migration/monorepo]
   pull_request:
-    branches: [Gameinput]
+    branches: [main, migration/monorepo]
   workflow_dispatch:
 permissions:
   contents: read
@@ -11,7 +11,7 @@ env:
   POC_VERSION: '0.7.0'
 jobs:
   build:
-    if: github.ref == 'refs/heads/Gameinput' || github.base_ref == 'Gameinput'
+    if: github.ref == 'refs/heads/main' || github.base_ref == 'main' || github.ref == 'refs/heads/migration/monorepo' || github.base_ref == 'migration/monorepo'
     runs-on: windows-2022
     defaults:
       run:
@@ -139,7 +139,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /EHsc /std:c++17 /MT /W4 /WX /I"%SDL_INCLUDE%" ..\..\unified\tests\shared_sdl_tests.cpp /Fe:package\unified_shared_tests.exe /link "%SDL_LIB%"
+          cl /nologo /EHsc /std:c++17 /MT /W4 /WX /I"%SDL_INCLUDE%" ..\..\tests\unified\shared_sdl_tests.cpp /Fe:package\unified_shared_tests.exe /link "%SDL_LIB%"
           if errorlevel 1 exit /b 1
           copy /Y "%SDL_DLL%" package\SDL3.dll
           if errorlevel 1 exit /b 1

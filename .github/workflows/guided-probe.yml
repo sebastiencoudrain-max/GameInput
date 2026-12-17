@@ -5,22 +5,9 @@ name: Guided probe (tools/) - build and optional pre-release
 # a pre-release that is never marked "Latest".
 on:
   push:
-    branches: [Gameinput]
-    paths:
-      - 'tools/gameinput_guided_probe.cpp'
-      - 'tools/guided_probe_core.h'
-      - 'tools/compare_guided_logs.py'
-      - 'tools/tests/**'
-      - 'tools/GUIDED_PROBE_FR.md'
-      - '.github/workflows/guided-probe.yml'
+    branches: [main, migration/monorepo]
   pull_request:
-    branches: [Gameinput]
-    paths:
-      - 'tools/gameinput_guided_probe.cpp'
-      - 'tools/guided_probe_core.h'
-      - 'tools/compare_guided_logs.py'
-      - 'tools/tests/**'
-      - '.github/workflows/guided-probe.yml'
+    branches: [main, migration/monorepo]
   workflow_dispatch:
     inputs:
       publish:
@@ -43,10 +30,10 @@ jobs:
           ASAN_OPTIONS: halt_on_error=1:detect_leaks=1
         run: |
           set -euo pipefail
-          g++ -std=c++14 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-sanitize-recover=all tools/tests/guided_probe_core_tests.cpp -o core-tests
+          g++ -std=c++14 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-sanitize-recover=all tests/tools/guided_probe/guided_probe_core_tests.cpp -o core-tests
           ./core-tests
       - name: Comparison script tests
-        run: python3 -I tools/tests/test_compare_guided_logs.py
+        run: python3 -I tests/tools/guided_probe/test_compare_guided_logs.py
   build:
     runs-on: windows-2022
     timeout-minutes: 15
@@ -63,7 +50,7 @@ jobs:
         run: |
           call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
           if errorlevel 1 exit /b 1
-          cl /nologo /EHsc /std:c++14 /MT /W4 tools\gameinput_guided_probe.cpp /Fe:gameinput_guided_probe_${{ matrix.arch }}.exe
+          cl /nologo /EHsc /std:c++14 /MT /W4 tools\guided_probe\gameinput_guided_probe.cpp /Fe:gameinput_guided_probe_${{ matrix.arch }}.exe
           if errorlevel 1 exit /b 1
       - name: Smoke test (no controller, no DLL)
         shell: cmd
@@ -78,7 +65,7 @@ jobs:
           $dir = "guided-probe-${{ matrix.arch }}"
           New-Item -ItemType Directory $dir | Out-Null
           Copy-Item "gameinput_guided_probe_${{ matrix.arch }}.exe" $dir
-          Copy-Item tools\GUIDED_PROBE_FR.md, tools\compare_guided_logs.py $dir
+          Copy-Item tools\guided_probe\GUIDED_PROBE_FR.md, tools\guided_probe\compare_guided_logs.py $dir
           Get-ChildItem $dir -File | ForEach-Object {
             "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
           } | Set-Content "$dir\SHA256SUMS.txt" -Encoding ascii
@@ -90,7 +77,7 @@ jobs:
           if-no-files-found: error
   release:
     # Manual only. Pre-release, never Latest. Does not touch any other release.
-    if: github.event_name == 'workflow_dispatch' && inputs.publish
+    if: github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.publish
     needs: [portable, build]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -114,4 +101,4 @@ jobs:
           gh release create "$tag" guided-probe-x86.zip guided-probe-x64.zip SHA256SUMS.txt \
             --repo "$REPO" --target "$SHA" --prerelease --latest=false \
             --title "Guided probe ${SHA:0:12} (diagnostic tool, pre-release)" \
-            --notes "Diagnostic tool only: not a GameInput DLL release. Unsigned binaries built by CI from commit ${SHA}. See tools/GUIDED_PROBE_FR.md. Verify SHA256SUMS.txt."
+            --notes "Diagnostic tool only: not a GameInput DLL release. Unsigned binaries built by CI from commit ${SHA}. See tools/guided_probe/GUIDED_PROBE_FR.md. Verify SHA256SUMS.txt."

@@ -27,14 +27,14 @@ function Find-VersionHeader([string]$api) {
 
 $v0 = Find-VersionHeader 'v0'
 $v1 = Find-VersionHeader 'v1'
-$local = Get-Item (Join-Path $root 'gameinput.h')
+$local = Get-Item (Join-Path $root 'backends/xinput/integration/gameinput.h')
 @("SDK package: Microsoft.GameInput $version", "Architecture: $Architecture",
   "Local header SHA256: $((Get-FileHash $local.FullName).Hash)",
   "SDK v0 SHA256: $((Get-FileHash $v0.FullName).Hash)",
   "SDK v1 SHA256: $((Get-FileHash $v1.FullName).Hash)") |
     Set-Content -Encoding ascii (Join-Path $report 'SDK.txt')
 
-$src = Join-Path $root 'tests/sdk_contract_probe.cpp'
+$src = Join-Path $root 'tests/backends/xinput/sdk_contract_probe.cpp'
 $inventory = Join-Path $root 'scripts/audit-sdk-interfaces.py'
 function Invoke-Probe([string]$name, [string]$header, [string[]]$defines) {
     $exe = Join-Path $sdk "$name.exe"

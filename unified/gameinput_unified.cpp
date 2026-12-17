@@ -3,7 +3,7 @@
 #define WIN32_LEAN_AND_MEAN
 #define SDL_MAIN_HANDLED
 #include <windows.h>
-#include "../gameinput.h"
+#include "../backends/xinput/integration/gameinput.h"
 // Archived SDK v1, pinned build-only dependency. See the 1.5 adapter.
 #pragma push_macro("GAMEINPUT_E_DEVICE_DISCONNECTED")
 #pragma push_macro("GAMEINPUT_E_DEVICE_NOT_FOUND")

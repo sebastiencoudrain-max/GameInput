@@ -5,7 +5,7 @@
 - [x] [CI 49789024298](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49789024298) passed x86/x64 build, independent v0/v1 SDK and COM checks, 40 journal/callback cycles per architecture, historical regression tests and PE/import audits.
 - [x] [v1.5.0-rc1](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.5.0-rc1) published from exact revision 6d94bf96389f2abaf70e95a548af5b7c8b416ac1 with six assets and ten verified binary checksums.
 - [x] Post-RC quality fix on dev-1.5.0, [CI 49795703860](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49795703860) passed x86/x64, zero MSVC warnings; not part of RC1.
-- [ ] Physical acceptance of the frozen candidate ([checklist FR](docs/RC1_TEST_CHECKLIST_FR.md)); gameplay, reconnect, controller replacement, rumble, multiple controllers where applicable.
+- [ ] Physical acceptance of the frozen candidate ([checklist FR](docs/compatibility/RC1_TEST_CHECKLIST_FR.md)); gameplay, reconnect, controller replacement, rumble, multiple controllers where applicable.
 - [ ] Stable promotion only after maintainer decision. Full API conformance, other game/platform acceptance and formal 1.4 validation are not established.
 
 ## Historical 1.3.0 — stable release validation
@@ -24,7 +24,7 @@
 - [x] Implement graphical topology dashboard, live subscription, reconnect counters and bounded journal.
 - [x] GUI/journal tests, preview rendering, smoke and publication passed x86/x64 at a495a22 (49314029089); real visual interaction remains pending.
 - [x] Compare existing RC1/dev synthetic reports; implement same-process three-mode CPU/polling/latency benchmark and inactive-subscriber fast path.
-- [x] Benchmark reviewed; see docs/HOTPLUG_PERFORMANCE.md and docs/AUDIT_1.3.0.md. CPU granularity and physical latency remain unresolved.
+- [x] Benchmark reviewed; see docs/development/HOTPLUG_PERFORMANCE.md and docs/AUDIT_1.3.0.md. CPU granularity and physical latency remain unresolved.
 - [x] Runtime baseline 2c760d2 passed both architecture jobs and publication (49327650685), including logger concurrency, 41 real DLL load/unload cycles, GDI ownership, GUI smoke and ABI/import audits.
 - [x] Corrected Test Center flicker and click crash: reusable GDI frame, guarded viewport, heap-backed paths and isolated command dispatch. Dev 03a036af1de8 passed x86/x64 CI and publication (49330618127); maintenance 99cc74d3fe97 passed both builds and GUI interaction smoke (49330628473).
 - [x] Maintainer's limited Windows 11 x64 retest reported the issue apparently resolved on corrected dev build (2026-12-14). Extended GUI, hardware and Wine testing remains deferred.
@@ -79,4 +79,4 @@ This version starts from the 1.1.0 stable baseline. The historical 1.1.0 validat
 - [ ] Verify device enumeration, simultaneous inputs and independent vibration with real controllers.
 - [ ] Compare against stable 1.1.0 in controlled games and record regressions.
 
-The DLL exposes one legacy virtual device by default, or up to four connected fixed-slot devices when GAMEINPUT2XINPUT_MULTIPAD=1. The previous milestone passed CI: https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49287856532 . Slot indices are not physical identities. Tests must verify the legacy selection behavior and subsequent multidevice API changes. See [GAMEINPUT_TEST.md](docs/GAMEINPUT_TEST.md).
+The DLL exposes one legacy virtual device by default, or up to four connected fixed-slot devices when GAMEINPUT2XINPUT_MULTIPAD=1. The previous milestone passed CI: https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49287856532 . Slot indices are not physical identities. Tests must verify the legacy selection behavior and subsequent multidevice API changes. See [GAMEINPUT_TEST.md](docs/compatibility/GAMEINPUT_TEST.md).

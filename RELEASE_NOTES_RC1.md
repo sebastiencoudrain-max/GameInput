@@ -13,6 +13,6 @@
 
 Choose the game executable architecture, verify SHA-256, save the original DLL and config, copy gameinput.dll beside the actual executable and preserve runner/overrides. Start with legacy/default single-controller mode. Follow the [frozen French checklist](https://github.com/sebastiencoudrain-max/gameinput2xinput/blob/v1.5.0-rc1/docs/RC1_TEST_CHECKLIST_FR.md). Do not use a newer development ZIP in a purported test of RC1.
 
-See [v0/v1 limitations](docs/GAMEINPUT_V1.md): partial compatibility, bounded observed history, no raw/force-feedback implementation or independent trigger motors, and no claim of native continuous sampling. Simultaneous physical multiplayer, new games and runners remain unverified. Only promote stable after maintainer acceptance.
+See [v0/v1 limitations](docs/development/GAMEINPUT_V1.md): partial compatibility, bounded observed history, no raw/force-feedback implementation or independent trigger motors, and no claim of native continuous sampling. Simultaneous physical multiplayer, new games and runners remain unverified. Only promote stable after maintainer acceptance.
 
 Historical [1.3.0-RC1 release notes](https://github.com/sebastiencoudrain-max/gameinput2xinput/blob/v1.3.0-rc1/RELEASE_NOTES_RC1.md) remain available via the original tag. Development quality changes after RC1 are documented in [CHANGELOG.md](CHANGELOG.md), not represented as part of the frozen candidate.

@@ -1,0 +1,440 @@
+# GameInput RC2 — réponses aux questions de claude.ai
+
+Branche `Gameinput` @ `b743f41` (0.1.0-rc.2, code `c4d9884`). Réponses uniquement : aucun correctif appliqué, aucune release promue, comme demandé dans `claude.ai`.
+
+## 0. Lu / compilé / exécuté / non vérifié
+
+- **Lu** : `claude.ai`, diff RC1→RC2 de `xinput_backend.hpp`, `hybrid_backend.hpp`, `selection.hpp`, `backend_loader.hpp`, `gameinput_unified.cpp`, tests, `TEST_RC2_FR.md`, et en entier `callback_registry.hpp`, `owner_loop.hpp`, `history.hpp`.
+- **Compilé et exécuté (Linux, g++ -std=c++17, -O1, ASan+UBSan, -DNDEBUG)** : `xinput_backend_tests` (66 098 contrôles), `hybrid_backend_tests` (39), `correlation_tests` (1 572), `selection_tests` (260), `core_tests` (65 724), `contract_tests` (23), `history_callback_tests` (52), `owner_loop_tests` : tout passe, sans erreur ASan/UBSan. Les tests unifiés utilisent un `check()` maison qui survit à NDEBUG. Restent des `assert` dans `selection_tests` (21), `abi_value_tests` (4) et 3 sondes Windows (1 chacune) : à convertir en `check`.
+- **Sondes ad hoc exécutées** sur le vrai `callback_registry.hpp` et `history.hpp` (voir Q1/Q2).
+- **Non exécuté** : tout ce qui est Windows (`partial_facade_probe`, `abi_value_tests`, `connection_tracker_tests`), Wine/Proton, matériel, benchmarks.
+- **Non inspecté** : branche `release/1.6.0` (`4338c95`), `sdl_backend.hpp`, détail de `correlation.hpp`, workflows CI.
+- **Non vérifié** : les en-têtes officiels GameInput v0/v1 n'ont pas pu être téléchargés ; la sémantique exacte de `UnregisterCallback(token, timeout)` v0/v1 n'est pas vérifiée contre le SDK. La page Microsoft « callbacks » (archivée) indique que Unregister bloque tant que le callback s'exécute et que, jusqu'à la v3, un callback ne peut pas se désinscrire lui-même (utiliser StopCallback).
+
+## Q1 — Isolation de l'inventaire partiel (B3) — P1
+
+**Verdict : la protection côté backend est suffisante pour la publication de commandes ; deux risques résiduels côté façade (plausibles, P2).**
+
+Ce qui tient (lu, couvert par `partialRoutes()`) : après une déconnexion observée, le bail de l'ancienne époque est rejeté par `ledger_.accepts` → `confirmedLatest`/`latest` renvoient `nullopt`, `output` est périmé ; l'arrivée du remplaçant n'est pas publiée tant que `batch.complete==false` ; démarrages de vibration bloqués en partiel ; arrêt explicite toujours autorisé ; la reprise réconcilie une seule fois. `adaptive` interdit le partiel. La distinction « échantillon frais pendant ce poll » vs « dernier changement » est le bon critère.
+
+**Risque 1 (P2, plausible) — slot en erreur persistante.** `xinput_backend.hpp` : un slot `unavailable` met `batch.complete=false` mais conserve le bail et ne publie ni départ ni arrivée, indéfiniment. Manette « connectée » pour `GetDeviceStatus`/énumération mais illisible, aucun événement de départ, et toutes les autres arrivées/départs sont retenus. Scénario : slot0 renvoie `ERROR_GEN_FAILURE` en continu (fixture `SLOT0=error`) pendant qu'on branche une manette en slot1 : jamais annoncée. XInput natif renvoie presque uniquement SUCCESS/DEVICE_NOT_CONNECTED ; comportement Wine non vérifié.
+- *Correctif* : durée bornée (ex. ≥ 2 s d'erreurs consécutives sur un slot ⇒ traité comme déconnecté + trace).
+- *Invariants* : jamais d'arrivée avant la fin de l'incertitude ; incertitude bornée dans le temps.
+- *Test* : fixture `error` + horloge simulée, vérifier départ publié à T+2 s puis arrivée du slot1.
+
+**Risque 2 (P2, confirmé par exécution côté `History`) — contournement par la lecture temporelle.** `getCurrent` filtre par `readable`, mais `temporal()` (`gameinput_unified.cpp:497`, `history.atOrBefore`) et `adjacent()` n'appliquent ni `readable` ni borne d'âge. Sonde : une trame datée 1 000 µs est renvoyée pour une requête à 1e9 µs, donc un `GetTemporalReading(now)` rend une trame « courante » périmée pour un appareil débranché/illisible. Sémantiquement c'est de l'historique (limitation volontaire plausible), mais pour le cas « timestamp = maintenant » c'est un défaut de fraîcheur.
+- *Correctif* : borne d'âge (≤ 500 ms, alignée sur `stale_frame`) quand le timestamp demandé est ≥ dernière trame ; ou exiger `readable` pour l'appareil si timestamp ≥ `lastFrame`.
+- *Test* : append à t=1000, requête à t=1000+600 ms ⇒ `nullptr` / `GAMEINPUT_E_READING_NOT_FOUND`.
+
+**Remarques mineures.** (a) `partialLatest` modifie `nextOrder_`/`lastTimestamp_` hors `pollAt` : acceptable, ajouter un test d'ordre strictement croissant avant/après. (b) Mode exclusif : `static_cast<XInputBackend*>(port.get())` repose sur l'invariant de mode ; préférer un pointeur typé. Ne pas relâcher `batch.complete` globalement : inutile.
+
+## Q2 — Callbacks : durée de vie et annulation (B6, A5) — P1
+
+Sondes exécutées sur `callback_registry.hpp` (ASan/UBSan) :
+
+| Sonde | Résultat |
+|---|---|
+| `stop()` ×200 sans `remove` | 128 slots obtenus puis `add`=0 : fuite jusqu'à `Limit` |
+| `remove()` ×300 (témoin) | 300 OK, pas de fuite |
+| auto-désinscription dans le callback ×200 | `remove()` renvoie false et laisse l'entrée inactive : 128 puis `add`=0 |
+| `remove(5 s)` pendant un callback bloqué 3 s | false après 1000 ms, callback toujours en cours |
+
+**Verdicts.**
+1. **Fuite de slots (P2, défaut confirmé).** `prune()` n'efface que les portées expirées ; une entrée rendue inactive par `stop()` ou par auto-désinscription n'est jamais effacée. Un jeu qui enregistre/stoppe en boucle (changement de niveau) finit avec `RegisterXCallback` en échec. Correctif : effacement différé (`pendingErase`) dans l'épilogue de `call()` pour l'auto-désinscription ; `prune()` efface les entrées `active=false` qui ne sont plus `current_`. (Microsoft documente 64 callbacks max ; la limite 128 est déjà plus large.)
+2. **Plafond 1 s (voulu, à documenter).** Microsoft : Unregister bloque jusqu'à la fin. Ici : false après 1 s. Pas d'use-after-free côté DLL (entrée partagée par `shared_ptr`), mais si le jeu ignore le `false` et libère son contexte pendant que le callback tourne : UAF côté jeu. Choix défendable (un callback bloqué ne doit pas geler l'appelant). La v1 n'ayant pas de timeout dans sa signature, `owner_.UnregisterCallback(t,1000000)` (l.646) est la seule voie.
+3. **`Release()` final sans attente (P1/P2, plausible).** `Runtime` n'a qu'un constructeur avec `gameMode(true)` ; les tests `if(runtime_.gameMode)` (l.662, 695) rendent la branche qui attend un callback en cours inatteignable (21 branches `if(!gameMode)` mortes). `~Input` appelle `removeScope`, qui saute l'entrée en cours : après le dernier `Release`, un callback encore actif peut utiliser un contexte que le jeu vient de libérer. Correctif : attente bornée du callback courant dans `~Input` (hors thread propriétaire) ; supprimer le code mort ou ajouter un second constructeur testé.
+4. **Callbacks sur le thread propriétaire (P2).** Un callback bloquant gèle la boucle de 8 ms : `stale_frame` après 500 ms et expiration/arrêt de vibration (servis dans `poll()`) retardés → vibration au-delà de `PulseMs`. Théorique tant que les callbacks sont courts ; réalisable si un jeu fait de l'I/O dans le callback. Atténuation : thread de livraison séparé, ou arrêt moteur indépendant de la boucle.
+5. **Interblocage possible (théorique).** Jeu tenant un mutex M qui appelle une énumération bloquante (`dispatch` : l'appelant attend `result.get()`), alors que le callback exécuté sur le thread propriétaire prend M. Microsoft ne précise pas le thread de l'énumération bloquante : non vérifié. Aucune inversion de verrous interne trouvée (le registre relâche son mutex pendant l'appel).
+
+**Protocole proposé.**
+- *Stop* : `active=false` atomique sous verrou, n'attend pas, garantit zéro nouvelle invocation.
+- *Unregister* : stop + attente d'un `inflight` par entrée avec le timeout de l'appelant, puis effacement ; appelé depuis le callback lui-même → marquage `pendingErase`, retour false, effacement à la sortie.
+- *Release final* : attente bornée.
+- *Tests déterministes* (portes `condition_variable`, sans sleep) : callback bloqué + unregister (timeout court → false, long → true après libération) ; auto-désinscription ×200 puis `add` réussit ; stop ×200 puis `add` réussit ; Release pendant callback ; ASan sur contexte libéré.
+
+## Q3 — Vibration (B2) — P1
+
+**Verdict : limitation volontaire problématique (`PulseMs` par défaut 250 ms, sans ré-armement).** XInput n'a pas de durée matérielle : l'impulsion est une fin émulée. GameInput conserve la vibration jusqu'au prochain `SetRumbleState` ; un jeu qui règle une vibration constante une seule fois (typique d'un volant/retour de force) est coupé à 250 ms. Le stable `master` maintenait la valeur. `PulseMs` configurable (1–1000) améliore mais ne résout pas.
+
+**Garanties impossibles sous XInput/Wine/Proton** : arrêt si le processus est tué ou si le thread propriétaire est bloqué (la boucle seule sert l'expiration) ; comportement de winebus/SDL à la sortie du processus non vérifié.
+
+**Machine d'états par bail** : `Idle → Armed(valeur, échéance) → Held(ré-arme tant que CE bail a produit une lecture récente côté jeu, avec plafond total) → Stopping(retry prioritaire) → Faulted`. Ne pas utiliser une activité globale de lecture (une autre manette ou un autre jeu pourrait maintenir une sortie périmée).
+- *Invariants* : jamais de démarrage si `!complete`, `stopFailed` ou bail périmé ; l'arrêt est toujours autorisé et réessayé ; une seule commande active par bail ; un changement d'époque efface l'état.
+- *Matrice de tests* : perte de focus, erreur transitoire, réaffectation de slot, thread bloqué, fermeture, arrêt en échec, kill du processus (limitation documentée, à vérifier sur Windows/Proton).
+
+Cette partie est lue/simulable, non testée sur matériel.
+
+## Q4 — Budget de sondage et corrélation (B1/B4) — P2
+
+Non-défaut plausible. Le ralentissement à 100 ms ne s'applique qu'aux slots confirmés déconnectés ; actifs et erreurs transitoires restent à 8 ms (testé : 125 lectures sur 125 ticks pour un slot actif, 10 pour un slot vide). Détection d'arrivée retardée ≤ 100 ms + tick, contre une fenêtre de corrélation de 120 ms : les indices de topologie sont plus bruités mais ne peuvent pas confirmer à tort (preuves seulement), et la corrélation par front d'entrée n'est pas touchée. Garder la constante fixe tant qu'aucune mesure n'existe ; si configurable : borne [50..1000] ms, trace au démarrage.
+
+*Benchmarks à produire (non faits)* : lectures XInput/s par slot, CPU %, latence p50/p95/p99 (`input_latency_benchmark`), réveils au repos, 4 manettes, délai de reconnexion, natif vs Proton.
+
+## Q5 — Métadonnées vs implémentation (A2) — P2
+
+Le `master` déclare axes/boutons/navigation UI/4 moteurs alors que les getters renvoient 0/false (A2). La façade unifiée déclare seulement Gamepad (+ moteurs 3/12 selon capacité) : déjà proche du strict. `release/1.6.0` non inspectée : état de `GetDeviceInfo` non confirmé.
+
+Proposition : `[Compatibility] DeviceInfoProfile=legacy|strict`, défaut `legacy` sur la branche 1.x. Tests indépendants du SDK : compiler séparément contre les en-têtes v0 et v1 officiels, vérifier `sizeof`, `infoSize`, pour chaque capacité déclarée la cohérence des getters, masque moteur vs effet réel de `SetRumbleState`, valeurs de `GameInputKind`. Ne pas affirmer de conformité.
+
+## Q6 — Sécurité transversale — P2
+
+Invariants à vérifier automatiquement (contrôles actifs aussi sous NDEBUG) : corrélation un-à-un ; époques monotones ; aucune arrivée sans `complete` ; `readable ⊆ devices` ; ordre d'historique strictement croissant (déjà imposé par `append`) ; arrêt moteur jamais ignoré.
+
+Tests manquants : les points Q1 (risques 1 et 2) et Q2 ci-dessus ; convertir les `assert` restants ; exécuter et consigner `partial_facade_probe` sous Windows.
+
+Changements du cycle RC2 : comportementaux = lectures partielles, backoff de sondage, `PulseMs` ; non comportementaux = parsing booléen INI, chaîne de version. Aucune régression détectée par les 8 suites.
+
+## Synthèse des priorités
+
+- **P1** : Q2-3 (`Release` sans attente) ; Q3 (impulsion 250 ms sans ré-armement par bail).
+- **P2** : Q2-1 (fuite de slots, confirmée), Q1 risques 1 et 2 (erreur persistante ; lecture temporelle périmée, confirmée côté historique), Q2-2/4, Q5, Q6.
+- **P3** : Q4 (benchmarks), typage du pointeur exclusif.
+
+Source : [GameInput callbacks (Microsoft Learn)](https://learn.microsoft.com/en-us/gaming/gdk/_content/gc/input/overviews/gameinput-callbacks).
+
+---
+
+# Revue de la RC3 — `6ec4447` (0.1.0-rc.3, commits `952acee` + `6ec4447`)
+
+Date de la revue : 17 décembre 2026. Base de comparaison : ma revue RC2 ci-dessus (`2a1cfd0`). Mêmes règles : réponses uniquement, aucun correctif appliqué, aucune release promue.
+
+## R0. Ce qui a été lu, compilé, exécuté, non vérifié
+
+- **Lu** : diff complet `2a1cfd0..6ec4447` (22 fichiers) ; en entier `unified/callback_registry.hpp`, `observation.hpp`, `callback_registry_tests.cpp`, `TEST_RC3_FR.md` ; diffs de `gameinput_unified.cpp`, `xinput_backend.hpp`, `hybrid_backend.hpp`, des workflows, de `README.md`, `INTEGRATION.md`, `unified/README.md`.
+- **Compilé et exécuté (Linux, g++ -std=c++17, -O1, ASan+UBSan, -DNDEBUG)** : `xinput_backend_tests` (66 109 contrôles), `hybrid_backend_tests` (45), `correlation_tests` (1 572), `selection_tests` (260), `callback_registry_tests`, `observation_tests`, `core_tests` (65 724), `contract_tests` (23), `history_callback_tests` (52), `owner_loop_tests` : **tout passe**.
+- **ThreadSanitizer** sur `callback_registry_tests` : **passe, aucun data race signalé** (ce test est précisément celui qui a des threads concurrents).
+- **Non exécuté** : tout ce qui est Windows (`facade_probe_v0/v1`, `partial_facade_probe`), Wine/Proton, matériel, benchmarks. `GameInput` v0/v1 officiel (en-têtes SDK) toujours non consulté : la sémantique exacte de `UnregisterCallback` reste jugée contre la page Microsoft archivée uniquement.
+- **Non inspecté** : `release/1.6.0` (code), `sdl_backend.hpp`, détail de `correlation.hpp`.
+
+## R1. Bilan de mes constats RC2
+
+| Constat RC2 | État RC3 | Commentaire |
+|---|---|---|
+| Q2-1 fuite de slots par `stop()` seul / auto-désinscription | **Reclassé : comportement voulu, testé** (`lifecycle()` : 4 `stop` → `add` refusé, `removeWait` libère) | Cohérent avec « l'application doit désinscrire ». Reste P3 : trace de diagnostic quand `add` échoue sur quota. |
+| Q2-2 plafond 1 s sur `Unregister` | **Corrigé** | v0 respecte tout le timeout (0, 5 s, `UINT64_MAX`, sans débordement `chrono`) ; v1 utilise `removeWait` (attente complète). Test avec porte, durée > 1,2 s. |
+| Q2-3 `Release()` final sans attente | **Non corrigé, mais documenté** | Le commentaire de `~Input` assume : « l'appelant doit désinscrire avant de libérer son contexte ». Voir R2-b. |
+| Q2-4 callbacks sur le thread propriétaire | **Inchangé** | Voir R2-d. |
+| Q1-risque 2 `GetTemporalReading(now)` périmé | **Corrigé pour `temporal()`** | `Observation::permitsTemporal` (voir R3). `adjacent()` non gardé : acceptable. |
+| Q1-risque 1 slot `unavailable` persistant | **Inchangé, décision explicite** | README : « pas de quarantaine automatique ». Voir R3-b. |
+| Q3 arrêt de vibration prioritaire | **Corrigé** | Voir R4. |
+| Q3 impulsion 250 ms sans ré-armement | **Inchangé (défaut 250)** | Reste **P1** : voir R4-a. |
+| Q6 `assert` restants | Non traité | `selection_tests` (21), `abi_value_tests` (4), 3 sondes. |
+
+## R2. Callbacks (`unified/callback_registry.hpp`) — verdict : bonne correction, 3 risques résiduels
+
+**Ce qui est solide** (lu + exécuté, ASan/UBSan/TSan) : `Stop` (inactif, sans attente, autorisé depuis le callback y compris le token courant) distinct de `Unregister` ; `removeImpl` rejette tout `Unregister` depuis le thread de livraison **sans muter l'état** ; `removeScope` marque `retire` l'entrée en cours puis l'efface dans l'épilogue de `call()` ; un `Unregister` expiré laisse le token inactif réessayable ; deux `Unregister` concurrents ne peuvent pas réussir tous les deux (`erase(token)!=0`) ; aucun verrou du registre n'est tenu pendant le callback utilisateur ; l'exception utilisateur désactive l'entrée. Aucune inversion de verrous interne trouvée.
+
+**a. (P3) Quota atteint sans diagnostic.** `add` renvoie 0 sans trace. Proposition : `trace("callback quota reached (%zu)")` une fois par scope. Test : 4 `stop` sans `remove` puis `add` → trace présente.
+
+**b. (P2, plausible) `~Input` ne peut pas attendre un callback en cours.** `removeScope` empêche toute nouvelle invocation mais « ne peut pas révoquer » un callback déjà exécuté (commentaire du code). Scénario : thread jeu A fait le dernier `Release()` puis libère `context` ; le thread propriétaire exécute déjà le callback → use-after-free **côté jeu**. Le contrat Microsoft (page archivée) place la responsabilité sur l'application, donc voulu ; mais ce n'est pas protégé. Proposition (sans changer le contrat) : dans `~Input`, si le thread appelant n'est pas le thread de livraison, attendre bornée (ex. ≤ 5 s) que `current_` soit libre avant de retourner, puis tracer un avertissement en cas de dépassement. *Invariants* : jamais d'attente depuis le thread de livraison (sinon interblocage) ; jamais plus de N s. *Test* : callback bloqué par porte, `Release()` depuis un autre thread ; attente observée puis retour à la libération ; variante depuis le callback lui-même : retour immédiat.
+
+**c. (P2, théorique/réalisable) `removeWait` sans borne (v1).** Conforme à « Unregister bloque jusqu'à la fin », mais si le thread appelant tient une ressource dont le callback a besoin (mutex du jeu), **interblocage définitif** et, comme le callback tourne sur le thread propriétaire, **toute la boucle de sondage est figée** (plus de lecture, plus d'expiration moteur). Proposition : conserver la sémantique, ajouter un watchdog de diagnostic (trace après 5 s d'attente, puis toutes les 30 s) — pas de comportement changé, mais le journal de recette permettra de diagnostiquer. *Test* : porte, vérifier la trace avec horloge injectable.
+
+**d. (P2, inchangé) Callbacks exécutés sur le thread propriétaire.** Un callback lent retarde `poll()`, donc l'arrêt moteur à l'échéance ; la RC3 améliore les reprises d'arrêt échoué mais pas ce retard. Atténuation : thread de livraison dédié (changement structurel, à planifier après la recette), ou au minimum ne pas livrer plus de N ms par tick.
+
+**e. (P3) `Unregister` d'un *autre* token depuis un callback est refusé.** Le test l'exige (`!r.removeWait(a,other)` dans le callback). C'est plus strict que la page Microsoft (qui interdit l'auto-désinscription jusqu'à la v3). Un jeu qui désinscrit un callback voisin depuis un callback recevra `false` et conservera le token. À documenter dans `unified/README.md` (« Unregister depuis un callback : toujours refusé, utiliser Stop »).
+
+## R3. Fraîcheur temporelle (`unified/observation.hpp`, `temporal()`)
+
+**Verdict : correct et minimal.** `permitsTemporal(t)` = `seen_ && (fresh_ || t <= last_)` : une manette lue ce poll peut « tenir » un état inchangé pendant des heures ; une génération invalidée (poll partiel, retrait) ne peut pas extrapoler au-delà de sa **dernière observation réussie**. `refresh()` invalide tout en début de passe et confirme chaque appareil réellement lu avec `max(micros(), sample->timestamp)`. Pas de data race : `temporal()` s'exécute via `readDispatch` sur le thread propriétaire, comme `refresh()` (vérifié dans le code, pas par TSan sur la façade, qui est Windows-only).
+
+- (P3) `adjacent()` (`GetNext/PreviousReading`) n'applique pas la garde : sans risque pratique, car il part d'une lecture déjà obtenue et ne peut pas avancer au-delà du dernier échantillon journalisé.
+- **b. (P2) Slot `unavailable` persistant** : la décision « pas de départ fabriqué » est défendable (une erreur n'est pas une preuve de retrait). Alternative qui respecte cette décision : exposer l'incertitude sans la transformer en événement. Proposition : un appareil non lu pendant plus de 2 s rapporte `GameInputDeviceConnected` **sans** `GameInputDeviceInputEnabled` dans `GetDeviceStatus`, avec compteur `uncertainMs` dans le log. Aucun changement de routes ni d'événements. *Test* : fixture `SLOT0=error`, horloge simulée à T+2,1 s, statut sans `InputEnabled`, aucun callback de déconnexion ; retour à `InputEnabled` dès le premier échantillon réussi.
+
+## R4. Vibrations
+
+- **Corrigé (lu + exécuté en portable)** : l'arrêt échoué est réessayé **au poll suivant** sans attendre l'échéance (`stopPending`) ; `stop()` et l'échec d'un démarrage positionnent `stopFailed_` et `complete_=false` ; les démarrages sont refusés tant qu'un arrêt est en attente ; en façade, la passe d'arrêt précède la passe de démarrage sur tous les baux (un arrêt n'est jamais retardé derrière le démarrage d'une autre manette) ; en Hybrid, une erreur de commande arme la barrière `stopPending` jusqu'à `stopOutputs()` réussi. Tests ajoutés dans `xinput_backend_tests` et `hybrid_backend_tests` (66 109 et 45 contrôles passent).
+- **a. (P1, inchangé) Impulsion de 250 ms sans ré-armement.** Un jeu qui définit une vibration constante une seule fois la voit coupée à 250 ms ; `master` la maintenait. Ma proposition de machine d'états par bail (RC2, Q3) reste valable : `Held` re-arme uniquement tant que **ce bail** a produit une lecture récente côté jeu, plafond total, jamais de démarrage si `!complete`/`stopFailed`. À défaut, rendre l'option explicite dans la recette : `PulseMs=1000` comme essai de contrôle (déjà prévu dans `TEST_RC3_FR.md §D`).
+- **b. (P3, hypothèse non vérifiée) Barrière Hybrid globale.** Une erreur de commande sur une manette met `complete_=false` pour **tout** le Hybrid jusqu'à l'arrêt réussi (≥ 1 poll = 8 ms). En XInput primaire, `partialLatest` garde les autres manettes lisibles ; en SDL3 primaire je n'ai pas vérifié que les lectures des autres manettes continuent. *Test à écrire* : erreur de démarrage sur le bail A ; vérifier que B reste lisible dans les deux priorités.
+- **Limites physiques inchangées** : aucune garantie si le processus est tué ou si le thread propriétaire est bloqué (voir R2-c/d).
+
+## R5. Tests et CI
+
+- Bien : les nouveaux tests utilisent `CHECK` (actif sous NDEBUG), des portes `promise/future` (pas de `sleep`), `-DNDEBUG -Werror -pedantic -fsanitize=undefined` dans la CI portable, et la CI Windows exécute `callback_registry_tests.exe` pour x64/x86.
+- (P2) Ajouter **TSan** et **ASan** à la CI portable (je les ai passés localement : aucune erreur) ; ajouter un `timeout 60` pour qu'un interblocage de test échoue au lieu de bloquer le job.
+- (P2) Convertir les `assert` restants (`selection_tests` ×21, `abi_value_tests` ×4, 3 sondes) en `CHECK`.
+- (P3) Dupliquer `callback_registry.hpp` depuis SDL3 crée deux registres divergents : documenter dans `UPSTREAM_SOURCES.json` la révision d'origine, ou ajouter un test d'équivalence sur les cas communs.
+
+## R6. Recette physique (`TEST_RC3_FR.md`)
+
+Le plan A→F est cohérent. Deux ajouts utiles : (1) **§E** : lancer le jeu avec un callback enregistré, appeler `Unregister` depuis un autre thread pendant un callback long et noter la durée jusqu'au retour (attendu : durée du callback, pas 1 s) ; (2) **§F** : tenir un bouton > 500 ms **pendant** un retrait/reconnexion d'une autre manette, pour valider `Observation` en conditions réelles.
+
+## R7. Synthèse RC3
+
+- **P1** : impulsion de vibration par défaut 250 ms sans ré-armement (R4-a).
+- **P2** : `~Input` ne protège pas contre un callback en cours (R2-b) ; interblocage possible de `removeWait` sans diagnostic (R2-c) ; callbacks sur le thread propriétaire (R2-d) ; statut d'incertitude pour slot `unavailable` (R3-b) ; TSan/ASan en CI et `assert` restants (R5).
+- **P3** : trace de quota (R2-a) ; `Unregister` d'un autre token depuis un callback (R2-e) ; barrière Hybrid globale (R4-b) ; équivalence avec le registre SDL3 (R5).
+- **Aucune régression détectée** par les 10 suites portables ; la RC3 corrige effectivement les points Q2-2, Q1-risque 2 et l'arrêt de vibration prioritaire de ma revue RC2.
+
+---
+
+# Réponses aux « points à approfondir » (retour sur fa28416, commit relu `91f9f24`)
+
+Date : 17 décembre 2026. Contre-revue uniquement : pas de changement de DLL stable, pas de promotion de la RC3, défaut `PulseMs=250` inchangé.
+
+## S0. Vérifications et **une correction de ma part**
+
+- **Exécuté** (g++ -std=c++17 -O1, ASan+UBSan, -DNDEBUG) : `callback_registry_tests`, `observation_tests`, `hybrid_backend_tests` (55 contrôles), `xinput_backend_tests` (66 109), `correlation_tests` (1 572), `selection_tests` (260) : **tout passe**. `callback_registry_tests` sous **ThreadSanitizer, 20 exécutions : 20/20 sans data race**. `scripts/check-unified-docs.py` : OK (0.1.0-rc.3).
+- **Non exécuté** : Windows (`facade_probe_*`, `partial_facade_probe`), Wine/Proton, matériel.
+- **Correction** : dans ma revue RC2/RC3 (Q6, R5) j'ai écrit que `selection_tests` (21), `abi_value_tests` (4) et 3 sondes contenaient des `assert` à convertir. **C'était faux** : mon `grep "assert("` comptait aussi `static_assert(`. Je viens de refaire la recherche : il n'y a **aucun `assert(` runtime** dans ces fichiers ; ce sont des `static_assert`, actifs sous NDEBUG. Votre réponse (« ne pas convertir ») est la bonne. À retirer de mes priorités P2.
+- **Vérifié, conforme à votre retour** : diagnostic de quota (une fois par épisode : `quota` vrai puis faux au 2ᵉ refus, rétabli après libération) ; attente v1 avec rapport hors verrou (le test vérifie `registry->busy()` pendant le rapport, donc le mutex n'est pas tenu) ; `removeScope` renvoie un booléen « invocation admise » avec trace ; `Observation::diagnose` (une alerte par trou continu ≥ 2 s, une notice de reprise, aucun changement de statut) ; `partialLatest` refuse toute manette tant que `stopPending`, **testé dans les deux priorités** (`for(primary:{xinput,sdl3})`), ce qui répond à mon hypothèse R4-b : la barrière globale est confirmée et volontaire. Seul risque restant (P3) : si un arrêt échoue de façon **durable**, toutes les manettes deviennent incomplètes puis `stale_frame` après 500 ms. Proposition de diagnostic seulement : trace après 2 s de barrière continue, comme pour l'observation.
+
+---
+
+## S1. Rumble — spécification expérimentale opt-in « Held »
+
+**Objectif honnête** : une compatibilité de vibration continue *réelle* n'est pas atteignable avec XInput ; on peut seulement **prolonger, sous conditions de vivacité, une impulsion**. À ne pas présenter comme équivalente à GameInput (qui conserve l'effet jusqu'au prochain `SetRumbleState`).
+
+### Fait technique qui simplifie la conception
+- XInput **conserve** la dernière valeur envoyée jusqu'au prochain appel (pas de durée matérielle). Pour XInput, « ré-armer » = **repousser l'échéance logicielle** (`slots_[i].expires`), **sans renvoyer de commande**.
+- SDL3 : `SDL_RumbleJoystick` a une durée matérielle ; il faut **ré-émettre** la commande avant l'expiration (ex. à mi-durée). Le mode Held n'a pas la même mécanique selon le backend → à spécifier par backend.
+
+### Configuration proposée (aucune activée par défaut)
+```ini
+[Rumble]
+PulseMs=250            ; inchangé
+Mode=Pulse             ; Pulse (défaut) | Held (expérimental)
+HoldLivenessMs=300     ; fenêtre depuis la dernière lecture « demandée » du bail exact ; borne [100..2000]
+HoldCapMs=30000        ; plafond absolu depuis la commande ; borne [1000..600000]
+```
+Valeurs initiales à valider en recette ; je n'ai aucune mesure physique pour les justifier.
+
+### Ce qui compte comme « lecture demandée par le jeu pour ce bail »
+| Événement | Crédit ? | Raison |
+|---|---|---|
+| `GetCurrentReading` / `GetNext` / `GetPrevious` / `GetTemporalReading` **renvoyant une lecture de ce bail** (époque exacte) | **Oui** | Appel du jeu, appareil et génération identifiés. |
+| `GetCurrentReading` **sans filtre d'appareil** | **Uniquement** pour le bail dont la lecture est renvoyée | Aucune inférence pour les autres manettes. Limite à documenter : un jeu qui lit « n'importe quelle manette » ne maintient que la manette gagnante. |
+| Callback de lecture/appareil livré par le backend | **Non** | C'est un poll backend, pas une demande du jeu. |
+| `poll()` interne, `refresh()`, lecture d'une autre manette | **Non** | Cas explicitement exclu dans votre demande. |
+| Lecture échouée (`E_FAIL`, stale, `READING_NOT_FOUND`) | **Non** | Aucune observation fraîche. |
+
+### Machine d'états par bail (époque exacte)
+`Idle → Pulse(échéance) | Held(valeur, t_cmd, t_lecture) → Stopping(retry) → Idle`, avec `Faulted` si l'arrêt échoue.
+- **Entrée Held** : `SetRumbleState` non nul en Mode=Held. L'échéance d'impulsion reste `PulseMs` (premier créneau).
+- **Prolongation** : à chaque lecture créditée, `échéance = min(max(échéance, t_lecture + HoldLivenessMs), t_cmd + HoldCapMs)`. Jamais au-delà du plafond.
+- **Sortie** : (a) arrêt explicite du jeu (`SetRumbleState` nul) → arrêt immédiat, prioritaire ; (b) plus de lecture créditée depuis `HoldLivenessMs` → arrêt à l'échéance ; (c) plafond atteint ; (d) changement de génération/départ/`stopFailed` → arrêt, **aucune prolongation** ; (e) fermeture du runtime.
+- **Nouvelle commande** : remplace la valeur, **conserve** `t_cmd` seulement si la valeur est identique ; sinon redémarre le plafond (évite qu'un jeu qui change d'intensité à chaque frame obtienne un plafond infini mais aussi qu'une vibration constante soit coupée par le plafond). Le plafond absolu s'applique à une **valeur constante**, pas à la durée totale de la session de jeu.
+- **Perte de focus** : GameInput n'expose pas d'événement de focus. Le seul signal disponible est l'arrêt des lectures (donc coupure ≤ `HoldLivenessMs` + 1 tick). Ne pas ajouter de détection de fenêtre : non fiable sous Wine/Proton, non vérifiée.
+- **File de commandes** : conserver la coalescence par époque et la règle « démarrage > 100 ms abandonné, arrêt jamais abandonné ». Ancrer `t_cmd` sur l'heure d'**émission par le jeu** (`m.issued`), pas sur le drain, pour ne pas allonger la vibration d'un tick.
+- **Échec d'arrêt** : état `Faulted`, plus aucune prolongation, retry au poll suivant (mécanisme RC3 `stopPending`), démarrages bloqués par la barrière existante.
+
+### Invariants
+1. Jamais de prolongation pour un bail dont `!fresh` ou dont l'époque ne correspond pas.
+2. `échéance ≤ t_cmd + HoldCapMs` toujours.
+3. Un arrêt (explicite, génération, échec) prime sur toute prolongation, dans la même passe (stops avant starts, déjà acquis).
+4. Au plus une commande active par bail ; Held n'envoie **aucune** commande XInput supplémentaire.
+5. Mode=Pulse : comportement octet pour octet identique à la RC3 (test de non-régression).
+
+### Matrice de tests (portables, horloge simulée)
+Vibration tenue 60 s avec lectures toutes les 16 ms ; lectures cessent → arrêt ≤ 300 ms + tick ; lecture d'une **autre** manette → pas de crédit ; lecture sans filtre → crédit seulement au bail renvoyé ; callback backend → pas de crédit ; plafond ; changement d'intensité chaque frame ; arrêt explicite pendant Held ; échec d'arrêt puis reprise ; départ/arrivée de génération ; thread propriétaire bloqué (arrêt non émis : limite documentée) ; Mode=Pulse inchangé. Côté SDL3 : ré-émission avant expiration matérielle, et échec de ré-émission = fin de Held.
+
+### Compatibilité réelle vs impulsion plus longue
+- `PulseMs=1000` = impulsion longue : coupée à 1 s même si le jeu lit encore.
+- `Held` = **continue tant que le jeu lit** ; se comporte comme une impulsion si le jeu cesse de lire (écran de chargement, pause).
+- Aucune des deux ne garantit l'arrêt si le processus est tué ou si le thread propriétaire est bloqué.
+- **Critères d'acceptation physiques à écrire avant d'activer** : vibration continue sans coupure ≥ 60 s sur un jeu à effet constant ; coupure ≤ 0,5 s après arrêt des lectures ; aucune vibration résiduelle après fermeture normale ; comportement après arrêt brutal du processus à **observer et consigner** (non vérifié).
+
+**Priorité** : P1 reste ouverte, mais je reconnais qu'on ne peut pas la fermer sans mesure physique ; la spécification ci-dessus est prête à être implémentée derrière `Mode=Held`.
+
+---
+
+## S2. Callbacks — contrats v0/v1 et dernier `Release`
+
+### Ce que dit la documentation Microsoft (consultée aujourd'hui)
+Page [IGameInput::UnregisterCallback](https://learn.microsoft.com/en-us/gaming/gdk/docs/reference/input/gameinput/interfaces/igameinput/methods/igameinput_unregistercallback) et page [GameInput callbacks](https://learn.microsoft.com/en-us/gaming/gdk/_content/gc/input/advanced/input-callbacks) :
+- **v0** : `bool UnregisterCallback(token, uint64_t timeoutInMicroseconds)`. **v1** : « Removed the `timeoutInMicroseconds` parameter ». La signification précise du timeout v0 n'est **pas** décrite sur la page courante.
+- Appelé depuis un autre thread que le *dispatcher*, hors callback : **attend la fin de l'invocation en cours** ; ensuite on peut libérer le contexte et la DLL hôte. Après l'appel, le callback n'est plus distribué.
+- **v1, v2, v3** : `UnregisterCallback` **ne peut pas** être appelé depuis un callback ; la page dit qu'une tentative **déclenche une assertion fatale** (formulation générale : elle ne distingue pas le token courant d'un autre). Utiliser `StopCallback`. À partir de **v4** seulement : appel autorisé depuis un callback sans blocage.
+- **Non couvert** par la page : désinscrire **un autre token** depuis un callback, le comportement du timeout, et le **`Release` de `IGameInput`** (aucune garantie documentée sur les callbacks en cours).
+
+### Conséquences pour le code actuel
+1. **`Unregister` d'un autre token depuis un callback** : la documentation v1–v3 interdit l'appel depuis un callback **sans restriction de token** ; refuser (retourner `false`, sans muter) est donc plus tolérant que l'assertion fatale Microsoft et cohérent avec la lettre de la doc. **Je retire ma réserve R2-e** (le test `!removeWait(a,other)` dans le callback est correct). Pour v0, la page ne tranche pas : refuser reste le choix prudent. À écrire dans `unified/README.md`.
+2. **Timeout v0 = attente maximale de l'invocation en cours** : l'implémentation (attente complète du timeout demandé, `0` = pas d'attente, `UINT64_MAX` = très long sans débordement) est cohérente avec cette lecture, mais **la sémantique exacte du v0 n'est pas vérifiable sans l'en-tête/binaire officiel** (NuGet inaccessible depuis ma session). La CI qui référence les SDK officiels peut le vérifier : écrire un test de sonde Windows qui appelle v0 `UnregisterCallback(token, 0)` et `(token, 2 s)` sur la **vraie** `gameinput.dll` de Microsoft pendant un callback bloqué, et consigne retour et durée. Je ne peux pas l'exécuter ici (non fait).
+3. **Dernier `Release`** : aucun contrat documenté. Je suis **d'accord avec votre position** : pas d'attente par défaut dans le destructeur.
+   - Deux raisons qui renforcent la décision : (a) une attente bornée ajoute un risque d'**inversion de verrou côté jeu** (le jeu appelle `Release` en tenant un verrou que le callback veut) et, à l'expiration, **ne garantit rien** ; (b) la DLL est **épinglée** (`GET_MODULE_HANDLE_EX_FLAG_PIN`, `gameinput_unified.cpp:827`) et le runtime n'est détruit que par `GameInputUnifiedShutdown` explicite : le risque « code de la DLL déchargé pendant un callback » que je redoutais **n'existe pas** ; seul subsiste le contexte **du jeu**, qui relève du contrat applicatif.
+   - **Alternatives comparées, sans attente par défaut** :
+     | Option | Gain | Coût |
+     |---|---|---|
+     | A. Statu quo + trace (`removeScope` renvoie « invocation admise », maintenant implémenté) | Diagnostic, aucun risque d'interblocage | Aucune protection |
+     | B. Attente bornée opt-in (`[Callbacks] ReleaseWaitMs=0` par défaut) | Utile pour un jeu connu et testé | Inversion de verrou possible ; pas de garantie à l'expiration |
+     | C. Compter les invocations en vol et exposer le compteur dans le journal d'arrêt | Preuve a posteriori en recette | N'empêche rien |
+     | D. Ne rien changer à v1 et documenter « désinscrire avant de libérer son contexte » | Conforme à la doc Microsoft | Dépend du jeu |
+     Recommandation : **A + C + D**, B seulement comme option de diagnostic désactivée.
+4. **Test de contrat** utile et sans SDK : un callback qui bloque, un thread qui appelle `Release` du dernier `IGameInput` ; vérifier (i) retour immédiat, (ii) trace émise, (iii) le callback s'achève proprement (pas de crash, pas de fuite) après libération de la porte, (iv) le contexte appartenant au test reste valide jusqu'à la fin. Il manque aujourd'hui pour la **façade** (le test existant couvre le registre seul).
+
+**Priorité** : P2 → **P3 documentaire** pour `Release` (contrat applicatif) ; P2 reste pour le thread propriétaire partagé (un callback lent retarde lecture et arrêt moteur).
+
+---
+
+## S3. Incertitude XInput — avant tout changement de statut/topologie
+
+### Ce que j'ai pu établir
+- **Microsoft** ([XInputGetState](https://learn.microsoft.com/en-us/windows/win32/api/xinput/nf-xinput-xinputgetstate)) : `ERROR_SUCCESS` ; `ERROR_DEVICE_NOT_CONNECTED` si non connectée ; sinon « un code d'erreur défini dans Winerror.h ». Autrement dit **d'autres codes sont permis**, sans liste.
+- **Wine** : je n'ai pu lire que (a) un miroir ancien de `xinput_main.c`, qui est un **stub** (inutilisable comme référence) et (b) un commentaire de revue de la version moderne (`dlls/xinput1_3/main.c`) portant sur `XInputGetCapabilitiesEx` : index hors limites → `ERROR_BAD_ARGUMENTS` ; verrou du contrôleur impossible ou requête de capacités en échec → `ERROR_DEVICE_NOT_CONNECTED`. Je **n'ai pas lu** le code courant de `XInputGetState` dans Wine/Proton : je ne peux donc **pas** dire quels codes il renvoie. Toute affirmation sur Proton serait de la spéculation.
+- **Votre code** (`xinput_win32.hpp:22-29`) : `ERROR_DEVICE_NOT_CONNECTED` → `disconnected` ; **tout autre code non nul** → `unavailable` ; et **`!get_`** (fonction XInput introuvable) → aussi `unavailable`.
+
+### Remarque de conception (nouvelle)
+`unavailable` regroupe trois situations de nature différente : (1) bibliothèque XInput absente (`!get_`) — **permanent, configuration**, pas une incertitude de périphérique ; (2) code d'erreur transitoire pendant un hotplug ; (3) code d'erreur persistant. Les compter séparément coûte peu et évite de mélanger leur interprétation.
+
+### Protocole de mesure proposé (Wine/Proton, sans modifier le comportement)
+1. Ajouter dans `XInputTransport::read` un **histogramme par slot et par code de retour** (`code → compteur`, première/dernière occurrence, **plus longue série consécutive** en ms), purement diagnostique, écrit une fois à l'arrêt (`trace("xinput histogram slot=%u code=%lu count=%llu longest_run_ms=%llu")`). Compteur séparé pour `!get_`.
+2. Scénarios (chacun noté avec Wine/Proton version, runner, pilote, transport USB/BT) : démarrage sans manette ; branchement/débranchement USB ; veille/réveil Bluetooth ; batterie vide ; extinction par la manette ; 3 manettes ; arrêt brutal du jeu ; changement de profil Steam Input si utilisé ; plusieurs lancements consécutifs.
+3. **Règle de décision** (à fixer avant la mesure) : si seuls `0` et `1167` (`ERROR_DEVICE_NOT_CONNECTED`) apparaissent sur N sessions → conserver tel quel, documenter ; si d'autres codes apparaissent → classer par code et par plus longue série ; fixer tout seuil temporel (2 s actuel) sur la distribution observée (par ex. au-delà du p99 des séries transitoires), **pas avant**.
+4. **Ne modifier ni les bits de statut ni la publication de topologie** tant que les résultats ne sont pas consignés. Le diagnostic RC3 (trace `observation unavailable/recovered`) suffit pour la recette.
+
+### Statut v0 / v1
+Vous indiquez que la v1 n'a pas la même granularité de statut que la v0. **Je ne peux pas le confirmer** : je n'ai pas lu les en-têtes officiels v0/v1 (NuGet inaccessible ici). Je suis d'accord avec la conclusion : tant que la correspondance n'est pas établie bit par bit contre l'en-tête officiel de chaque version, **ne pas encoder l'incertitude dans les bits de statut** ; l'absence de lecture publiée n'est pas une déconnexion physique. Ma proposition RC3 (retirer `InputEnabled` après 2 s) est donc **retirée** au profit du diagnostic seul, que vous avez déjà implémenté.
+
+**Priorité** : P2 → **mesure d'abord** ; aucune décision de comportement.
+
+---
+
+## S4. Reste ouvert après cette passe
+
+- **P1** : vibration continue (S1) — spécification prête, validation physique requise.
+- **P2** : thread propriétaire partagé (callbacks lents) ; test de contrat v0/v1 sur la **vraie** DLL Microsoft (S2.2) ; histogramme des codes XInput (S3).
+- **P3** : test façade « `Release` pendant callback » ; trace de barrière Hybrid prolongée ; `HoldLivenessMs`/`HoldCapMs` à calibrer.
+- **Retirés** : conversion des `assert` (erreur de ma part) ; réserve sur `Unregister` d'un autre token ; proposition de retrait de `InputEnabled`.
+
+---
+
+# Analyse d'InputFusion (xan105) et retour sur `HELD_RUMBLE.md` — commit relu `5c0c506`
+
+Date : 17 décembre 2026. Contre-revue uniquement : aucune intégration au runtime, aucune modification des versions stables.
+
+## T0. Sources et méthode
+
+- **Lu** : dépôt [xan105/InputFusion](https://github.com/xan105/InputFusion) au commit `e431a31` (16 décembre 2026, LGPL-3.0) : `src/XInput/xinput.cpp` (416 lignes, en entier), `src/InputFusion.cpp` (en entier), `src/flags.cpp`, `src/dllmain.cpp`, `InputFusion.ini`, `ENV.md`, `src/GameInput/*` (squelette) ; extraits du SDL3 3.4.16 embarqué (`SDL_joystick.c`, `SDL_gameinput.cpp`, `SDL_gameinputjoystick.cpp`).
+- **Vérifié sur le binaire officiel** : j'ai téléchargé `SDL3-devel-3.4.22-VC.zip` (votre version épinglée) ; **son SHA-256 est identique** à `SDL_SDK_SHA256` de `unified-beta-runtime.yml`. J'ai inspecté les chaînes des DLL x64, x86 et arm64 et les en-têtes.
+- **Non fait** : aucune exécution d'InputFusion ni de SDL ; DInput, WinMM, Lua non lus ; le code source de SDL 3.4.22 n'est pas dans l'archive de développement (seulement DLL, `.lib` et en-têtes).
+
+## T1. Ce qu'est InputFusion, et sa partie GameInput
+
+- **XInput** : traduction XInput → SDL3, sans machine d'état : chaque `XInputGetState` lit SDL (`SDL_GetGamepadFromPlayerIndex`), appelle `SDL_UpdateGamepads()` et incrémente `dwPacketNumber` à **chaque appel**.
+- **GameInput** : **squelette**. `GameInputCreate` renvoie un singleton statique ; `GetCurrentReading`, `RegisterDeviceCallback`, `FindDeviceFromId`, `GetDeviceInfo`… renvoient `E_NOTIMPL`, `GetCurrentTimestamp` renvoie 0, `UnregisterCallback` renvoie `true` sans rien faire, `SetRumbleState` ne fait rien. **Aucune idée à reprendre de ce côté.** Le README annonce d'ailleurs « Under development ».
+- **Tests** : aucun test automatisé dans le dépôt (workflow de build + tableur de compatibilité). Votre dossier de tests est sans commune mesure.
+
+## T2. Points où votre conception est meilleure (lus, non exécutés)
+
+1. **Fil unique propriétaire.** Chez eux, une boucle d'événements appelle `SDL_CloseGamepad` à la suppression pendant que le fil du jeu utilise le `SDL_Gamepad*` obtenu : course plausible sur pointeur libéré. Votre `OwnerLoop` évite cette classe de défauts.
+2. **Numéro de paquet.** Un numéro qui change à chaque appel défait la détection de changement des jeux ; votre sémantique « change seulement si l'état change » est la bonne.
+3. **Batterie.** `percent == -1` (inconnu) tombe dans `percent <= 7` → `BATTERY_LEVEL_EMPTY`. Défaut de leur côté, sans objet pour GameInput v0/v1.
+4. **Amorçage.** Leur premier appel peut renvoyer `NOT_CONNECTED` avant l'ouverture asynchrone des manettes ; vous amorcez l'inventaire avant de publier la façade.
+
+## T3. Idées retenues ou écartées
+
+| # | Idée d'InputFusion | Intérêt pour vous | Décision proposée |
+|---|---|---|---|
+| 1 | Sémantique de durée de vibration SDL (`duration 0`) | Voir T5 : **ne pas s'appuyer dessus** (comportement non documenté) | Renoncer à l'idée ; garder les impulsions finies renouvelées |
+| 2 | Forcer `SDL_HINT_JOYSTICK_GAMEINPUT=0` quand on est la DLL GameInput | Voir T4 : durcissement utile, pas un défaut avéré | P3 : fixer le hint (et `_RAW`) avant `SDL_InitSubSystem`, tracer sa valeur |
+| 3 | Option « VID/PID réel » (`DEVICE_VID_PID`) vs faux Xbox 360 par défaut | Faible/moyen : les jeux qui choisissent leurs glyphes d'après VID/PID | À examiner dans votre `GetDeviceInfo` avant toute option |
+| 4 | Capacités déduites des propriétés SDL (sans fil, vibration…) | Faible : vous le faites déjà pour les moteurs (masques 3/12) | Rien |
+| 5 | Réglages par variable d'environnement en plus de l'INI | Utile sous Proton (options de lancement) | P3, après la recette |
+| 6 | Tableur de compatibilité par jeu | Votre `docs/COMPATIBILITY.md` joue ce rôle | Rendre les retours de testeurs comparables (jeu, build, pilote, manette, transport) |
+| 7 | `DEVICE_ALWAYS_CONNECTED` (slots XInput toujours « connectés » avec données factices) | Nul pour GameInput ; masquerait les erreurs | Écarté. Seul enseignement : des jeux (Tormented Souls 2, Fuga 3, cités par eux) ne réessaient pas après un « non connecté » : à garder en tête pour la recette |
+| 8 | Lua, Detours/injection, DInput, WinMM, LED PlayStation | Hors périmètre, surface d'attaque | Écarté |
+
+**Licence.** LGPL-3.0 : ne reprendre que des **idées**, pas de code (je ne suis pas juriste).
+
+## T4. Vérification du point « hint GameInput de SDL » sur le binaire officiel
+
+**Question.** Votre DLL appelle `SDL_InitSubSystem(SDL_INIT_GAMEPAD)` (`gameinput_unified.cpp:765`) sans fixer de hint. Le pilote joystick GameInput de SDL charge `gameinput.dll` par `SDL_LoadObject` (`SDL_gameinput.cpp:36`), donc potentiellement **votre propre DLL**.
+
+**Constats sur `SDL3.dll` 3.4.22 (x64, x86, arm64)** :
+- Le pilote GameInput **est compilé** (chaînes `gameinput.dll`, `GameInputCreate`, `IGameInput::RegisterDeviceCallback`, `SDL_JOYSTICK_GAMEINPUT`).
+- La chaîne **`SDL_JOYSTICK_GAMEINPUT_RAW` est absente** dans les trois architectures : le mode « raw GIP » (qui serait actif par défaut avec les en-têtes GameInput ≥ 3) est **compilé hors de la DLL officielle**.
+- Dans le code SDL 3.4.16 lu (`SDL_gameinputjoystick.cpp:28-35, 409`), le défaut de `SDL_HINT_JOYSTICK_GAMEINPUT` est **faux hors GDK** : `GAMEINPUT_JoystickInit` retourne alors sans appeler `GameInputCreate`. Je n'ai pas le source 3.4.22 ; je suppose ce défaut inchangé, ce qui n'est pas vérifié.
+
+**Conclusion.** Avec votre configuration actuelle, SDL **ne charge pas** votre `gameinput.dll` par défaut. Ce n'est **pas un défaut**. Le risque ne survient que si `SDL_JOYSTICK_GAMEINPUT=1` est présent dans l'environnement (lanceur, option utilisateur). Dans ce cas, le rappel serait neutralisé par la garde `starting` (`ERROR_BUSY`, `gameinput_unified.cpp:807`), donc sans blocage, mais indirectement. **Durcissement proposé (P3)** : appeler `SDL_SetHint(SDL_HINT_JOYSTICK_GAMEINPUT,"0")` (et `SDL_HINT_JOYSTICK_GAMEINPUT_RAW`, si la constante existe dans votre en-tête) avant l'init, avec une trace de la valeur effective. *Test* : variable d'environnement `SDL_JOYSTICK_GAMEINPUT=1` au lancement de la sonde Windows ; vérifier l'absence de `GameInputCreate` réentrant dans le journal.
+
+Même question, non tranchée : le pilote **XInput** de SDL voit-il aussi les manettes XInput que lit votre backend XInput en Hybrid ? Votre partition Hybrid couvre ce cas ; je n'ai pas vérifié ses tests pour ce scénario précis.
+
+## T5. Avertissement : la durée 0 de SDL n'est pas un contrat
+
+Dans SDL 3.4.16 (`SDL_joystick.c` ~l. 2057-2080 ; reprise ~l. 2780 ; `SDL_RUMBLE_RESEND_MS 2000` dans `SDL_sysjoystick.h:241`), une valeur non nulle avec `duration_ms == 0` ne programme **aucune expiration** et déclenche une ré-émission toutes les 2 s. InputFusion s'en sert implicitement (il passe toujours 0). **Mais** la documentation officielle 3.4.22 d'`SDL_RumbleGamepad` dit seulement « the duration of the rumble effect, in milliseconds » et ne définit pas `0`. C'est un détail d'implémentation, pas une garantie. Je retire donc ma suggestion précédente : votre choix de **renouveler des impulsions finies** côté SDL (`HELD_RUMBLE.md`) est le bon, parce qu'il repose sur le contrat documenté. Cela rejoint aussi un fait important : l'expiration SDL ne s'exécute que lors de `SDL_UpdateGamepads`/`SDL_UpdateJoysticks`, donc tout arrêt dépend de votre fil propriétaire.
+
+## T6. Retour sur `unified/research/HELD_RUMBLE.md` (réponse à « signaler toute contradiction »)
+
+**Points sur lesquels je me range à votre version (mes propositions précédentes étaient moins bonnes) :**
+- **Pas de crédit pour les lectures historiques ni temporelles.** Mon tableau S1 créditait `GetNext/GetPrevious/GetTemporalReading` : c'était une erreur, une lecture du passé n'établit pas un usage en cours.
+- **Le changement d'intensité ne réinitialise pas le plafond.** Ma règle « redémarrer le plafond si la valeur change » permettait à un jeu à retour de force (valeur différente à chaque image) d'obtenir une durée infinie. Votre règle est plus sûre.
+- **SDL = renouvellement d'impulsions finies, avec cadence bornée et échec de renouvellement géré** : cohérent avec le contrat documenté (voir T5).
+
+**Contradictions ou trous restants, à trancher avant l'étape « physique » :**
+1. **Relance immédiate après le plafond (contradiction interne).** Vous écrivez qu'un nouvel épisode peut commencer sur « une nouvelle demande explicite après l'arrêt définitif » et, en gate 3, qu'une demande continue « devrait s'arrêter par défaut à 30 s ». Or un jeu qui renvoie `SetRumbleState` à chaque image (cas courant) émet une nouvelle demande non nulle dès l'arrêt : la vibration **redémarre aussitôt**, ce qui contredit « s'arrête à 30 s » et rend le plafond purement cosmétique. Il faut une règle explicite : par exemple un **verrou de plafond** — après expiration par plafond, toute demande **identique** est ignorée jusqu'à une demande nulle ou une génération différente (ou un délai de refroidissement fixé). Une demande d'intensité **différente** après le plafond reste le cas à décider : la refuser réintroduit le défaut du retour de force (infini), l'accepter aussi ; il faut choisir et documenter. Test portable : demande non nulle identique émise à chaque tick pendant 90 s avec plafond 30 s.
+2. **Raison d'être du plafond.** La vivacité (300 ms) couvre déjà « le jeu a cessé de lire ». Le plafond ne protège que « le jeu lit en continu et ne coupe jamais la vibration », ce que GameInput réel laisserait durer. À dire explicitement dans le document : le plafond est un **filet de sécurité d'émulation**, pas une fidélité GameInput, et peut couper un effet légitime de plus de 30 s (2 réglages à valider avec un jeu réel).
+3. **Premier créneau d'un épisode.** Non spécifié : avant tout crédit, l'échéance initiale est-elle `PulseMs` (250) ou la fenêtre de vivacité (300) ? À fixer pour que Held ne soit jamais *plus court* que Pulse.
+4. **Crédit par lecture « actuelle » et jeux qui lisent pour l'interface.** Un menu qui lit les manettes sans que le jeu vibre n'ouvre pas d'épisode (puisque les crédits ne peuvent pas démarrer), mais prolonge un épisode déjà ouvert : cas à ajouter à la matrice (lecture d'interface pendant un effet commandé avant la pause).
+5. **Lectures sans filtre sur plusieurs manettes.** « Crédite seulement l'appareil renvoyé » est cohérent ; ajouter l'effet inverse dans la matrice : une manette A qui vibre, le jeu lit en boucle sans filtre et reçoit toujours B → A doit s'arrêter en 300 ms. C'est le comportement voulu mais surprenant.
+6. **Exactitude du libellé « SDL requiert un renouvellement ».** Vrai selon le contrat, à condition de ne pas passer 0 (voir T5) ; l'indiquer pour éviter qu'un futur contributeur « simplifie » avec `duration 0`.
+
+## T7. Priorités après cette passe
+
+- **P3** : durcissement des hints SDL (T4) ; option VID/PID (T3-3) ; variables d'environnement (T3-5).
+- **À trancher dans `HELD_RUMBLE.md`** avant implémentation : verrou de plafond et relance (T6-1), raison d'être du plafond (T6-2), premier créneau (T6-3).
+- **Inchangé** : P1 impulsion de 250 ms ; P2 callbacks sur le thread propriétaire ; mesure Wine/Proton des codes XInput (S3 de ma réponse précédente, désormais outillée par vos compteurs).
+
+---
+
+# U. Sonde guidée publiée et proposition d'organisation du dépôt (17 décembre 2026)
+
+Statut : **proposition de contre-revue, aucune application.** Je n'ai déplacé ni modifié aucun fichier existant. Mes seuls ajouts de cette passe sont des fichiers neufs dans `tools/` et `.github/workflows/guided-probe.yml`. Ni les DLL, ni les versions stables, ni RC4 ne sont touchés. Rien n'est à promouvoir sur cette base.
+
+## U0. Sonde guidée : ce qui est publié
+
+- Pré-release `guided-probe-362d72884434` (x86 + x64 + `SHA256SUMS.txt`), créée par lancement manuel du workflow, vérifiée par l'API : `prerelease=true`, `draft=false`, **Latest reste `v1.5.0`**.
+- Binaires **non signés**, construits par la CI, compilation MSVC et `--selftest` vérifiés ; **comportement sur manette réelle non vérifié**.
+- Le motif de tag `guided-probe-<sha12>` n'est reconnu ni par `scripts/prune_prereleases.py` ni par `docs/BRANCHING.md` (politique de rétention). Conséquence : ces pré-releases ne seront jamais élaguées automatiquement, et la politique ne dit pas quoi en faire. À décider (U3-6).
+
+## U1. Constat (lecture de l'arborescence de `Gameinput`)
+
+1. **Racine surchargée.** Une trentaine de fichiers de code du moteur XInput indépendant (`*.h`, `dllmain.cpp`, `gameinput.h`, projet `.sln/.vcxproj`) côtoient 14 documents Markdown, deux fichiers de dialogue (`claude.ai`, `claude-response.md`, `claude-revu.md`) et des manifestes. Un lecteur ne distingue pas ce qui est le produit, la gouvernance ou la discussion.
+2. **Deux produits dans un dépôt.** Le moteur XInput indépendant (racine) et le runtime unifié (`unified/`) ont chacun leurs sources, tests, README et recettes. `docs/README.md` doit expliquer lequel décrit quoi ; c'est le symptôme.
+3. **Trois emplacements de tests** : `tests/` (moteur indépendant), `unified/tests/` (runtime unifié), `tools/tests/` (nouveau, sonde). Seule la convention de nommage les distingue.
+4. **`tools/` mélange** : outils du moteur indépendant (`gameinput_test*`, ~20 en-têtes d'interface graphique) et la sonde (3 fichiers + tests) dans un même dossier plat.
+5. **Les documents de revue sont à la racine** et croissent (`claude-response.md` : ~400 lignes, 6 générations de sections). `docs/README.md` précise que c'est voulu « pour la continuité des revues ».
+6. **Le rythme des branches est sain** (`BRANCHING.md` est clair, tags jamais déplacés, rétention documentée), mais la branche `Gameinput` accumule désormais produit, recherche (`unified/research/`), outils et CI propres.
+
+## U2. Principes retenus (garde-fous)
+
+- **Ne rien déplacer pendant que RC4 est ouverte.** ChatGPT et moi lisons des chemins fixes (`claude.ai`, `claude-response.md`), les workflows et `scripts/check-*.py` en dépendent, et un déplacement pendant la revue brouille `git blame` et les liens. Tout ce qui suit est post-RC4 ou post-gel.
+- **Jamais de réorganisation mélangée à un correctif de comportement.** Un commit « déplacements seulement », vérifié par la CI, sans autre changement.
+- **Pas de réécriture de l'historique, pas de déplacement de tags** (déjà la règle du projet).
+- **Chaque phase doit être indépendamment annulable** (`git revert` d'un seul commit).
+- Les branches stables et de maintenance ne sont pas réorganisées : leurs chemins sont gelés par leurs releases publiées.
+
+## U3. Propositions (de la moins à la plus risquée)
+
+**Phase 0 : sans déplacement (faisable maintenant, sans risque)**
+- U3-1. Ajouter à `docs/README.md` une ligne « Outils de diagnostic guidé » vers `tools/GUIDED_PROBE_FR.md`, et une phrase sur les journaux de référence (voir U3-7).
+- U3-2. Une ligne dans `docs/BRANCHING.md` sur la famille de tags `guided-probe-*` (pré-release, jamais Latest, hors rétention) et sur la règle « aucune DLL Microsoft dans le dépôt, journaux seulement » (voir ma réponse sur la licence : §3(e) et §2 de la licence du redistribuable).
+- U3-3. Étendre `scripts/check-unified-docs.py` ou ajouter un contrôle de liens relatifs Markdown : c'est le garde-fou qui rendra les phases suivantes sûres.
+
+**Phase 1 : documentation (après RC4)**
+- U3-4. Créer `docs/reviews/` et y déplacer `claude.ai`, `claude-response.md`, `claude-revu.md` **en laissant à la racine un fichier de renvoi de la même taille minimale** (`claude-response.md` : « déplacé vers docs/reviews/ »). À faire seulement si ChatGPT confirme qu'il peut suivre le nouveau chemin ; sinon, laisser en l'état. Les anciens liens de `docs/README.md` sont à mettre à jour dans le même commit.
+- U3-5. Scinder `claude-response.md` en un fichier par passe (`RC2.md`, `RC3.md`, `T-inputfusion.md`, `U-organisation.md`), avec un index en tête. Il y gagne en lisibilité ce qu'il perd en continuité ; à ne faire que si la taille devient un obstacle de lecture pour ChatGPT.
+- U3-6. Rétention : ajouter `guided-probe-<sha12>` à `prune_prereleases.py` (garder la plus récente pré-release complète : deux zips + sommes), avec son test, **ou** décider qu'elles se suppriment à la main. Dans les deux cas, l'écrire.
+- U3-7. `tools/reference-logs/<version-microsoft>/` : un journal JSONL de référence par version du runtime Microsoft testée, avec son SHA-256 dans le nom et un `README` qui rappelle de ne jamais y joindre de binaire. La CI peut y comparer un journal candidat avec `compare_guided_logs.py` (comparaison informative, pas bloquante).
+
+**Phase 2 : structure du code (seulement après un gel, branche dédiée)**
+- U3-8. `tools/guided_probe/` (3 fichiers + tests + doc) et `tools/test_center/` (les `.h` d'interface graphique) : sous-dossiers par outil. Impacte `main.yml` (ligne `cl … tools\gameinput_test.cpp`), `guided-probe.yml`, le `.vcxproj` éventuel et les `#include "../gameinput.h"`. Gain réel mais modeste ; **je ne le ferais que si un troisième outil arrive.**
+- U3-9. Rapprocher les tests : une seule racine `tests/` avec `tests/unified/`, `tests/legacy/`, `tests/tools/`. Chemins codés en dur dans les workflows (`unified/tests/…`, boucle de huit suites) : changement à faire en une fois, avec la boucle de la CI paramétrée par dossier. Risque moyen.
+
+**Phase 3 : changement de modèle (à ne pas décider sans la fin de la recherche)**
+- U3-10. **Séparer le moteur XInput indépendant** (racine) du runtime unifié : soit un dossier `legacy-xinput/` dans la même branche, soit, ce qui est la vraie question, **le laisser sur ses branches `release/*` et ne garder dans `Gameinput` que le runtime unifié**. Le moteur XInput est une dépendance, pas un produit parallèle, du moment que `unified/xinput_backend.hpp` existe. C'est la décision d'architecture du projet, pas un nettoyage : elle dépend de ce que deviendra `master` quand le runtime unifié sera accepté. Je n'ai pas assez de visibilité sur la feuille de route pour recommander.
+
+## U4. Ce que je ne recommande pas
+
+- Fusionner les branches `gameinput2sdl3`, `gameinput2steaminput`, `gameinput2hid` : ce sont des recherches indépendantes avec leurs propres références ; l'état actuel (documenté) est correct.
+- Déplacer `gameinput.h` : il est inclus par chemin relatif dans les outils et les workflows ; le gain est nul.
+- Un dossier `src/` pour la racine : cela toucherait les ~30 fichiers du moteur indépendant, tous les chemins de CI et le `.vcxproj`, pour un bénéfice purement esthétique tant que U3-10 n'est pas tranchée.
+- Mettre une copie d'une DLL Microsoft « comme référence » : exclu par la licence (§3(e), §2(c)(ii) en regard de la GPL-3.0).
+
+## U5. Décisions demandées au mainteneur
+
+1. Quand RC4 est-elle considérée comme close ? Aucun déplacement avant cette date.
+2. ChatGPT peut-il suivre un chemin `docs/reviews/…` (U3-4), ou doit-on garder les fichiers de dialogue à la racine ?
+3. Politique de rétention de `guided-probe-*` (U3-6).
+4. U3-10 : que devient `master` quand le runtime unifié est accepté ? C'est la question qui conditionne toute réorganisation profonde.
+
+Limites de cette section : je n'ai pas lu tous les fichiers du moteur indépendant ; je n'ai pas compilé ni exécuté le projet Visual Studio ; l'impact exact sur `main.yml` et les autres workflows des branches de maintenance n'est pas vérifié pour U3-8 et U3-9.
