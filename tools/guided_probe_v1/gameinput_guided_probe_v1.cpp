@@ -12,6 +12,7 @@
 #include <fcntl.h>
 #include <v1/GameInput.h>
 #include <atomic>
+#include <cerrno>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -48,6 +49,18 @@ namespace
     bool Interrupted() { return InterlockedCompareExchange(&g_interrupted, 0, 0) != 0; }
     long long NowMs() { return static_cast<long long>(GetTickCount64() - g_t0); }
     std::string Hr(HRESULT hr) { char b[16]; std::snprintf(b, sizeof(b), "0x%08lX", static_cast<unsigned long>(hr)); return b; }
+    // Strict unsigned parse: whole string must be digits, within [lo, hi].
+    bool ParseUInt(const wchar_t* text, unsigned long lo, unsigned long hi, unsigned& value)
+    {
+        if (!text || !*text) return false;
+        for (const wchar_t* c = text; *c; ++c) if (*c < L'0' || *c > L'9') return false;
+        wchar_t* end = nullptr;
+        errno = 0;
+        const unsigned long v = std::wcstoul(text, &end, 10);
+        if (errno != 0 || !end || *end != L'\0' || v < lo || v > hi) return false;
+        value = static_cast<unsigned>(v);
+        return true;
+    }
     std::string Narrow(const std::wstring& w) { std::string s; for (wchar_t c : w) s.push_back(c < 128 ? static_cast<char>(c) : '?'); return s; }
     std::string BaseName(const std::wstring& p)
     {
@@ -157,6 +170,8 @@ namespace
         Expect expect = Expect::Unknown;
         unsigned waitMs = 1500;
         unsigned teardownTimeoutS = 30;
+        bool watchdogSelftest = false;
+        unsigned watchdogSelftestS = 0;
     };
 
     void Usage()
@@ -170,12 +185,15 @@ namespace
             "  --rumble                   ajoute une vibration breve a 30 % (jamais par defaut)\n"
             "  --teardown-timeout <s>     garde-fou si UnregisterCallback bloque (defaut 30, 1-600)\n"
             "  --selftest | --help\n"
+            "  --selftest-watchdog <s>    test du garde-fou seul (exige --out) : bloque volontairement, attend le code 4\n"
             "Sans --expect-*, l'absence de manette est 'skip' (no_device_unconfirmed) : ce n'est pas un succes.\n"
             "Codes : 0 ok, 1 DLL non chargee, 2 arguments, 3 echec, 4 desinscription bloquee, 5 journal incomplet.\n"
             "Aucune donnee personnelle n'est ecrite. Relisez le journal avant de le partager.");
     }
 
-    // Watchdog around UnregisterCallback: never unloads the DLL, only ends the process.
+    // Watchdog around StopCallback + UnregisterCallback: never unloads the DLL; on expiry it
+    // flushes the log and force-terminates the process (exit 4). It does not cover other
+    // synchronous GameInput calls; a process-level external timeout belongs to the harness.
     struct Watchdog
     {
         std::atomic<bool> done{false};
@@ -192,8 +210,10 @@ namespace
                         out->line(j);
                         JsonLine s; s.str("type", "summary").flag("teardown_blocked", true).flag("incomplete", true);
                         out->line(s);
-                        std::fputs("UnregisterCallback bloque : sortie sans decharger la DLL.\n", stderr);
-                        ExitProcess(4);
+                        std::fputs("Appel de desinscription bloque : terminaison forcee (aucun nettoyage normal).\n", stderr);
+                        // TerminateProcess: no DLL_PROCESS_DETACH, no loader lock needed. The log was
+                        // flushed by line(); nothing is claimed about cleanup.
+                        TerminateProcess(GetCurrentProcess(), 4);
                     }
                     Sleep(50);
                 }
@@ -215,8 +235,9 @@ int wmain(int argc, wchar_t** argv)
         else if (arg == L"--expect-device") { if (a.expect == Expect::Absent) a.bad = true; a.expect = Expect::Present; }
         else if (arg == L"--expect-no-device") { if (a.expect == Expect::Present) a.bad = true; a.expect = Expect::Absent; }
         else if (arg == L"--out" && i + 1 < argc) a.out = argv[++i];
-        else if (arg == L"--wait-ms" && i + 1 < argc) { const long v = _wtol(argv[++i]); if (v < 0 || v > 60000) a.bad = true; else a.waitMs = static_cast<unsigned>(v); }
-        else if (arg == L"--teardown-timeout" && i + 1 < argc) { const long v = _wtol(argv[++i]); if (v < 1 || v > 600) a.bad = true; else a.teardownTimeoutS = static_cast<unsigned>(v); }
+        else if (arg == L"--wait-ms" && i + 1 < argc) { if (!ParseUInt(argv[++i], 0, 60000, a.waitMs)) a.bad = true; }
+        else if (arg == L"--teardown-timeout" && i + 1 < argc) { if (!ParseUInt(argv[++i], 1, 600, a.teardownTimeoutS)) a.bad = true; }
+        else if (arg == L"--selftest-watchdog" && i + 1 < argc) { if (ParseUInt(argv[++i], 1, 60, a.watchdogSelftestS)) a.watchdogSelftest = true; else a.bad = true; }
         else if (arg.size() > 1 && arg[0] == L'-') a.bad = true;
         else if (a.dll.empty()) a.dll = arg;
         else a.bad = true;
@@ -231,6 +252,19 @@ int wmain(int argc, wchar_t** argv)
             && sizeof(gi1::GameInputRumbleParams) == 16;
         std::puts(ok ? "selftest: OK" : "selftest: ECHEC");
         return ok ? 0 : 1;
+    }
+    if (a.watchdogSelftest)
+    {
+        if (a.out.empty()) { std::fprintf(stderr, "--selftest-watchdog exige --out.\n"); return 2; }
+        std::FILE* f = CreateLogExclusive(FullPath(a.out));
+        if (!f) { std::fprintf(stderr, "Journal non cree.\n"); return 2; }
+        g_t0 = GetTickCount64();
+        Out o; o.file = f;
+        JsonLine j; j.str("type", "session").str("probe", "v1").str("mode", "watchdog_selftest");
+        o.line(j);
+        Watchdog dog; dog.start(&o, a.watchdogSelftestS);
+        Sleep(INFINITE); // never returns: the watchdog must terminate the process with code 4
+        return 0;
     }
     if (a.bad || a.dll.empty()) { std::fprintf(stderr, "Arguments invalides.\n"); Usage(); return 2; }
 
@@ -383,24 +417,35 @@ int wmain(int argc, wchar_t** argv)
             gi1::GameInputDeviceConnected, gi1::GameInputBlockingEnumeration, book, OnDevice, &token);
         registered = SUCCEEDED(hr);
         const ULONGLONG w0 = GetTickCount64();
-        while (registered && book->snapshot().count == 0 && !Interrupted() && GetTickCount64() - w0 < a.waitMs) Sleep(20);
-        const auto snap = book->snapshot();
-        arrived = snap.count > 0 && snap.device != nullptr;
-        device = snap.device;
+        while (registered && book->snapshot().device == nullptr && !Interrupted() && GetTickCount64() - w0 < a.waitMs) Sleep(20);
+        auto snap = book->snapshot();
+        arrived = snap.device != nullptr;
 
-        // Does a usable reading exist although nothing was announced? (inconsistent façade)
-        bool readingWithoutArrival = false;
+        // Does a usable reading exist although no connected device was announced? During a real
+        // hotplug the global reading can appear just before the callback: re-observe briefly and
+        // record the unstable state instead of concluding "inconsistent facade" too early.
+        bool readingWithoutArrival = false, lateArrival = false;
         if (registered && !arrived)
         {
             gi1::IGameInputReading* r = nullptr;
             const HRESULT rh = input->GetCurrentReading(gi1::GameInputKindGamepad, nullptr, &r);
             gi1::GameInputGamepadState s = {};
-            readingWithoutArrival = SUCCEEDED(rh) && r && r->GetGamepadState(&s);
+            const bool usable = SUCCEEDED(rh) && r && r->GetGamepadState(&s);
             if (r) r->Release();
+            if (usable)
+            {
+                const ULONGLONG g0 = GetTickCount64();
+                while (book->snapshot().device == nullptr && !Interrupted() && GetTickCount64() - g0 < 500) Sleep(20);
+                snap = book->snapshot();
+                arrived = snap.device != nullptr;
+                lateArrival = arrived;
+                readingWithoutArrival = !arrived;
+            }
         }
+        device = snap.device;
         const ArrivalVerdict av = classifyArrival(a.expect, registered, token != 0, arrived, readingWithoutArrival);
         JsonLine j; j.str("hr", Hr(hr)).unum("arrival_count", snap.count).flag("token_nonzero", token != 0)
-            .flag("reading_without_arrival", readingWithoutArrival);
+            .flag("reading_without_arrival", readingWithoutArrival).flag("arrival_after_reading", lateArrival);
         if (snap.count) j.hex("last_status", snap.lastStatus).hex("previous_status", snap.previousStatus)
             .flag("callback_on_caller_thread", snap.thread == GetCurrentThreadId());
         j.merge(Reason(av.reason));
@@ -485,9 +530,9 @@ int wmain(int argc, wchar_t** argv)
     bool incompleteTeardown = false;
     if (registered)
     {
-        input->StopCallback(token);
         Watchdog dog; dog.start(&out, a.teardownTimeoutS);
         const ULONGLONG u0 = GetTickCount64();
+        input->StopCallback(token);
         removed = input->UnregisterCallback(token);
         dog.finish();
         JsonLine j; j.flag("unregister_returned_true", removed).num("unregister_ms", static_cast<long long>(GetTickCount64() - u0));

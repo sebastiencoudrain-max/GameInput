@@ -29,9 +29,14 @@ gameinput_guided_probe_v1.exe C:\chemin\gameinput.dll [options]
   (`reading_without_arrival`) : la façade est incohérente, pas absente de matériel.
 - Un token nul après un enregistrement réussi est un échec. Un `UnregisterCallback` qui renvoie
   faux est un **échec** (le contexte et la DLL sont conservés, volontairement).
-- Un `UnregisterCallback` qui ne rend pas la main au bout du garde-fou termine le processus
-  (code 4) **sans décharger la DLL**. Ce garde-fou est interne ; un délai externe de processus peut
-  s'y ajouter côté harnais.
+- Si `StopCallback` + `UnregisterCallback` ne rendent pas la main au bout du garde-fou, la sonde écrit
+  puis vide le journal, et **force la terminaison** du processus (`TerminateProcess`, code 4) : pas de
+  `DLL_PROCESS_DETACH`, aucun nettoyage normal, **aucune affirmation de propreté**. `ExitProcess` aurait
+  appelé les `DllMain` et pu se bloquer sur un verrou détenu par le thread coincé. **Limites :** ce
+  garde-fou ne couvre pas les autres appels GameInput synchrones (création, lecture…), pour lesquels
+  une borne externe sur tout le processus reste nécessaire (harnais de test). Le mécanisme est vérifié
+  en CI par `--selftest-watchdog <s>` (blocage volontaire sans DLL) ; un callback réellement bloqué
+  dans une DLL n'est pas testé ici.
 - Codes de retour : 0 aucun échec · 1 DLL non chargée · 2 arguments / fichier refusé ·
   3 au moins un échec · 4 désinscription bloquée · 5 journal incomplet (inutilisable comme preuve).
 - Le chemin de la DLL est rendu absolu **avant** le hachage et le chargement ; l'étape
@@ -89,8 +94,19 @@ Comparaison de deux journaux :
 - Sont comparés : verdicts, HRESULT, présence des exports, identité des pointeurs (booléens), nombre
   d'arrivées, statuts, teardown. Ne sont **pas** comparés : adresses, horodatages, valeurs analogiques
   exactes.
-- Un résultat **sans aucune preuve avec manette** dans l'un des journaux est « non concluant » (code 3) :
-  il ne démontre jamais une compatibilité.
+- **Une différence et une validité sont deux notions.** Le code 0 exige : journaux complets et valides,
+  aucun échec enregistré (deux échecs identiques ne sont pas un succès), preuve de même nature dans
+  les deux (lecture réellement positive, ou preuve d'absence attendue) et aucune différence.
+  Codes : 0 ok · 1 différences sur des journaux complets, valides, sans échec et concluants ·
+  2 entrée invalide, incompatible, ou violation de `--strict`, ou `--md` dangereux ·
+  3 tout le reste (journal incomplet/interrompu/bloqué en mode non strict, échec enregistré,
+  non concluant) ; les différences sont tout de même affichées.
+- Validité d'un journal : un seul `session` et un seul `summary`, `summary` en dernier, compteurs
+  cohérents, aucun drapeau `interrupted`/`incomplete`/`teardown_blocked`/`teardown_incomplete`, étapes v1
+  obligatoires présentes ; pour v1, métadonnées non vides et typées (SHA-256 valide, 32/64 bits, SDK,
+  version de sonde, attente, `wait_ms`, `rumble_requested`). Les journaux v0 historiques restent lisibles ;
+  ils doivent seulement avoir un `summary` cohérent.
+- `--md` crée un **nouveau** fichier ; il refuse d'écraser un fichier existant ou un journal d'entrée.
 
 ## Tests de l'outil
 
@@ -102,6 +118,10 @@ Comparaison de deux journaux :
 - CI : compilation MSVC x86/x64 contre le header v1 épinglé, `--help`, `--selftest`, et **tests de chemins
   négatifs** sur trois DLL volontairement cassées (factory en échec, `QueryInterface` refusé, export
   absent), fichier non-DLL, entrée illisible, journal existant non écrasé, DLL d'entrée jamais écrasée.
-- **Limite :** ces DLL cassées ne testent pas le chemin positif. Le chemin « appareil synthétique » et
-  « aucun appareil » sur la DLL fixture du runtime unifié reste à brancher dans le workflow du runtime
-  (voir `reviews/claude-response.md`, section X). La CI fixture ne remplace pas un essai de la DLL livrée.
+- **Chemin positif :** `unified-beta-runtime.yml` exécute désormais cette sonde sur la DLL fixture du
+  runtime unifié (appareils synthétiques connectés, puis vide), sous x86 et x64. Ce sont des appareils
+  **synthétiques** : la CI fixture ne remplace pas un essai de la DLL livrée avec une vraie manette.
+- Arguments numériques validés strictement (`--wait-ms abc` est refusé, jamais lu comme 0).
+- La fenêtre d'observation attend une arrivée **connectée** (pas n'importe quel callback). Si une lecture
+  globale utilisable apparaît sans arrivée, la sonde ré-observe 500 ms avant de conclure à une façade
+  incohérente ; une arrivée tardive est consignée (`arrival_after_reading`), pas jugée incohérente.

@@ -1,4 +1,3 @@
-#!/usr/bin/env python3
 """Compare two JSONL logs produced by gameinput_guided_probe(.exe / _v1.exe).
 
 Usage: compare_guided_logs.py REFERENCE.jsonl CANDIDATE.jsonl
@@ -8,16 +7,24 @@ Usage: compare_guided_logs.py REFERENCE.jsonl CANDIDATE.jsonl
     project's DLL; a different DLL hash is expected.
 --mode same-dll: both logs must come from the SAME DLL (same SHA-256), e.g. Windows
     versus Proton; any metadata difference is an input error.
---strict: truncated logs (no summary record) are rejected instead of reported.
+--strict: any invalid or incomplete log is refused (exit 2) instead of reported.
+--md FILE: write the report to a NEW file; never overwrites an existing file or an input log.
 
-Only facts are compared (verdicts and the fields below). Human reaction times, analog
-values, timestamps and addresses are NOT compared. A comparison without any controller
-evidence is "inconclusive" and never demonstrates compatibility.
+A difference and a validity judgement are two different things. Exit 0 requires ALL of:
+both logs complete and valid, no failure recorded in either log, comparable controller
+evidence (a positive reading, or an expected-absence proof) in both, and no difference.
 
-Exit status: 0 no difference and conclusive, 1 differences, 2 invalid input or
-incompatible logs, 3 inconclusive (no controller evidence).
+Exit status:
+  0  complete, valid, failure-free, conclusive, no difference
+  1  differences between complete, valid, failure-free, conclusive logs
+  2  unreadable/invalid input, incompatible logs, or --strict violation, or unsafe --md path
+  3  anything else that cannot be a success: incomplete/interrupted/blocked log (non-strict),
+     failure recorded in a log (even identical in both), inconclusive (no controller evidence);
+     differences are still printed.
 """
 import json
+import os
+import re
 import sys
 
 # v0 probe: fields compared per scenario. Reaction times and timestamps are NOT compared.
@@ -55,16 +62,39 @@ DURATIONS = ["unregister_ms", "register_ms"]
 META_ALWAYS = ["probe", "probe_version", "process_bits"]
 META_SAME_DLL = META_ALWAYS + ["dll_sha256", "sdk_package", "expect"]
 # A result that proves controller-dependent behavior actually ran.
-EVIDENCE_V0 = {("inputs", None), ("hold", None), ("rumble", None)}
-EVIDENCE_V1 = {("v1", "gamepad_state")}
+EVIDENCE_V0_SCENARIOS = ("inputs", "hold", "rumble")
+
+
+V1_REQUIRED = ["load", "loaded_module_identity", "factory_name", "factory_ordinal", "create", "qi_v1",
+               "qi_iunknown_identity", "timestamp", "device_callback", "device_info", "first_reading",
+               "gamepad_state", "rumble_bounded", "callback_teardown"]
+SUMMARY_BAD_FLAGS = ("interrupted", "incomplete", "teardown_blocked", "teardown_incomplete")
+SHA_RE = re.compile(r"^[0-9a-f]{64}$")
+VERDICTS = ("pass", "fail", "skip", "info")
 
 
 class InputError(Exception):
     pass
 
 
+class Log:
+    def __init__(self, path):
+        self.path = path
+        self.session = None
+        self.results = {}
+        self.summaries = []
+        self.sessions = 0
+        self.last_type = None
+        self.problems = []       # validity problems (incomplete / invalid / inconsistent)
+        self.failures = []       # ids of results with verdict fail
+
+    @property
+    def is_v1(self):
+        return (self.session or {}).get("probe") == "v1"
+
+
 def load(path):
-    session, results, summary = None, {}, None
+    log = Log(path)
     with open(path, encoding="utf-8") as fh:
         for n, line in enumerate(fh, 1):
             line = line.strip()
@@ -74,23 +104,72 @@ def load(path):
                 obj = json.loads(line)
             except json.JSONDecodeError as exc:
                 raise InputError("%s:%d: invalid JSON (%s)" % (path, n, exc))
+            if not isinstance(obj, dict):
+                raise InputError("%s:%d: record is not an object" % (path, n))
             kind = obj.get("type")
+            log.last_type = kind
             if kind == "session":
-                if session is not None:
-                    raise InputError("%s: more than one session record" % path)
-                session = obj
+                log.sessions += 1
+                if log.session is None:
+                    log.session = obj
             elif kind == "result":
                 key = (obj.get("scenario"), obj.get("id"))
-                if None in key or "verdict" not in obj:
-                    raise InputError("%s:%d: result without scenario/id/verdict" % (path, n))
-                if key in results:
+                if None in key or obj.get("verdict") not in VERDICTS:
+                    raise InputError("%s:%d: result without scenario/id/valid verdict" % (path, n))
+                if key in log.results:
                     raise InputError("%s:%d: duplicate result %s/%s" % (path, n, key[0], key[1]))
-                results[key] = obj
+                log.results[key] = obj
+                if obj["verdict"] == "fail":
+                    log.failures.append("%s/%s" % key)
             elif kind == "summary":
-                summary = obj
-    if session is None:
+                log.summaries.append(obj)
+    if log.session is None:
         raise InputError("%s: no session record (is this a guided probe log?)" % path)
-    return session, results, summary
+    if log.sessions != 1:
+        raise InputError("%s: %d session records (exactly one expected)" % (path, log.sessions))
+    validate(log)
+    return log
+
+
+def validate(log):
+    pr = log.problems
+    if not log.summaries:
+        pr.append("pas d'enregistrement summary (journal tronque)")
+    elif len(log.summaries) > 1:
+        pr.append("%d enregistrements summary (un seul attendu)" % len(log.summaries))
+    elif log.last_type != "summary":
+        pr.append("le summary n'est pas le dernier enregistrement")
+    if log.summaries:
+        sm = log.summaries[-1]
+        for flag in SUMMARY_BAD_FLAGS:
+            if sm.get(flag) is True:
+                pr.append("summary.%s = true" % flag)
+        tally = {v: sum(1 for r in log.results.values() if r["verdict"] == v) for v in VERDICTS}
+        for v in VERDICTS:
+            if v in sm and sm.get(v) != tally[v]:
+                pr.append("compteur summary.%s=%r incoherent avec les resultats (%d)" % (v, sm.get(v), tally[v]))
+        if not all(v in sm for v in VERDICTS) and len(log.summaries) == 1:
+            pr.append("summary sans compteurs pass/fail/skip/info")
+    if log.is_v1:
+        ss = log.session
+        if not (isinstance(ss.get("dll_sha256"), str) and SHA_RE.match(ss["dll_sha256"])):
+            pr.append("session.dll_sha256 absent ou invalide")
+        if ss.get("process_bits") not in (32, 64) or isinstance(ss.get("process_bits"), bool):
+            pr.append("session.process_bits doit valoir 32 ou 64")
+        for key in ("sdk_package", "probe_version"):
+            if not (isinstance(ss.get(key), str) and ss[key]):
+                pr.append("session.%s absent ou vide" % key)
+        if ss.get("expect") not in ("device", "no_device", "unknown"):
+            pr.append("session.expect absent ou invalide")
+        if not (isinstance(ss.get("wait_ms"), int) and not isinstance(ss.get("wait_ms"), bool)):
+            pr.append("session.wait_ms absent ou non entier")
+        if not isinstance(ss.get("rumble_requested"), bool):
+            pr.append("session.rumble_requested absent ou non booleen")
+        load_res = log.results.get(("v1", "load"))
+        required = ["load"] if (load_res and load_res["verdict"] == "fail") else V1_REQUIRED
+        for rid in required:
+            if ("v1", rid) not in log.results:
+                pr.append("etape v1 obligatoire absente : %s" % rid)
 
 
 def differ(field, a, b):
@@ -105,13 +184,38 @@ def fields_for(key):
     return COMPARED.get(key[0], [])
 
 
-def has_evidence(results):
-    for (scenario, ident), obj in results.items():
-        if obj.get("verdict") != "pass":
-            continue
-        if (scenario, ident) in EVIDENCE_V1 or (scenario, None) in EVIDENCE_V0:
-            return True
-    return False
+def hr_ok(value):
+    return isinstance(value, str) and re.match(r"^0x[0-9A-Fa-f]{8}$", value) and int(value, 16) < 0x80000000
+
+
+def evidence_kind(log):
+    """'device' = a really positive reading; 'absence' = expected-absence proof; None otherwise."""
+    if log.is_v1:
+        r = log.results
+        cb, fr, gp = r.get(("v1", "device_callback")), r.get(("v1", "first_reading")), r.get(("v1", "gamepad_state"))
+        ident = r.get(("v1", "loaded_module_identity"))
+        if not ident or ident.get("verdict") != "pass":
+            return None
+        if cb and fr and gp and cb["verdict"] == fr["verdict"] == gp["verdict"] == "pass":
+            if (isinstance(cb.get("arrival_count"), int) and cb["arrival_count"] >= 1
+                    and hr_ok(fr.get("hr")) and fr.get("reading_nonnull") is True
+                    and gp.get("gamepad_state_returned_bool") is True
+                    and isinstance(gp.get("reading_timestamp"), int) and gp["reading_timestamp"] > 0
+                    and "buttons" in gp):
+                return "device"
+        if (cb and cb["verdict"] == "pass" and cb.get("reason") == "absence_expected"
+                and cb.get("arrival_count") == 0 and fr and fr["verdict"] == "skip"):
+            return "absence"
+        return None
+    for (scenario, _), obj in log.results.items():
+        if scenario in EVIDENCE_V0_SCENARIOS and obj["verdict"] == "pass":
+            return "device"
+    return None
+
+
+def write_new(path, text):
+    with open(path, "x", encoding="utf-8") as fh:   # exclusive: never overwrites
+        fh.write(text)
 
 
 def main(argv):
@@ -136,9 +240,17 @@ def main(argv):
     if len(files) != 2 or mode not in ("reference", "same-dll"):
         print(__doc__)
         return 2
+    if md:
+        out_real = os.path.realpath(md)
+        if any(out_real == os.path.realpath(f) for f in files):
+            print("Erreur : --md designe un journal d'entree ; refus d'ecraser.")
+            return 2
+        if os.path.exists(md):
+            print("Erreur : --md existe deja ; refus d'ecraser.")
+            return 2
     try:
-        sa, ra, suma = load(files[0])
-        sb, rb, sumb = load(files[1])
+        la = load(files[0])
+        lb = load(files[1])
     except InputError as exc:
         print("Erreur : %s" % exc)
         return 2
@@ -147,34 +259,49 @@ def main(argv):
     out = lines.append
     out("# Comparaison de journaux de sonde guidee\n")
     out("| | Reference | Candidat |\n|---|---|---|")
-    for key in ("probe", "dll_name", "dll_sha256", "process_bits", "os_build", "wine", "sdk_package", "expect"):
+    sa, sb = la.session, lb.session
+    for key in ("probe", "probe_version", "dll_name", "dll_sha256", "process_bits", "os_build", "wine",
+                "sdk_package", "expect", "wait_ms", "rumble_requested"):
         out("| %s | %s | %s |" % (key, sa.get(key, "?"), sb.get(key, "?")))
     out("")
 
-    problems = []
-    for key in (META_SAME_DLL if mode == "same-dll" else META_ALWAYS):
+    incompatible = []
+    meta = list(META_ALWAYS)
+    if mode == "same-dll":
+        meta = list(META_SAME_DLL)
+        if la.is_v1 and lb.is_v1:
+            meta += ["wait_ms", "rumble_requested"]
+    for key in meta:
         if sa.get(key) != sb.get(key):
-            problems.append("metadonnee incompatible `%s` : %r / %r" % (key, sa.get(key), sb.get(key)))
-    truncated = [n for n, sm in (("reference", suma), ("candidat", sumb)) if sm is None]
-    if truncated:
-        msg = "journal incomplet (pas d'enregistrement summary) : %s" % ", ".join(truncated)
-        if strict:
-            problems.append(msg)
-        else:
-            out("**Attention : %s. Resultat non exploitable comme preuve.**\n" % msg)
-    if problems:
-        out("## Entrees incompatibles\n")
-        for p in problems:
+            incompatible.append("metadonnee incompatible `%s` : %r / %r" % (key, sa.get(key), sb.get(key)))
+    validity = ["%s : %s" % (n, p) for n, lg in (("reference", la), ("candidat", lb)) for p in lg.problems]
+    if strict:
+        incompatible += validity
+    if incompatible:
+        out("## Entrees refusees\n")
+        for p in incompatible:
             out("- %s" % p)
         text = "\n".join(lines) + "\n"
         print(text)
         if md:
-            with open(md, "w", encoding="utf-8") as fh:
-                fh.write(text)
+            write_new(md, text)
         return 2
+
+    unsuccessful = []        # reasons the result can never be exit 0
+    if validity:
+        out("## Journaux invalides ou incomplets (non exploitables comme preuve)\n")
+        for p in validity:
+            out("- %s" % p)
+        out("")
+        unsuccessful.append("invalid")
+    for name, lg in (("reference", la), ("candidat", lb)):
+        if lg.failures:
+            out("**%s : echecs enregistres** : %s\n" % (name, ", ".join(sorted(lg.failures))))
+            unsuccessful.append("failures")
 
     diffs = 0
     out("## Differences\n")
+    ra, rb = la.results, lb.results
     for key in sorted(set(ra) | set(rb), key=lambda k: (str(k[0]), str(k[1]))):
         a, b = ra.get(key), rb.get(key)
         name = "%s/%s" % key
@@ -198,21 +325,20 @@ def main(argv):
                     diffs += 1
     if diffs == 0:
         out("Aucune difference relevee sur les champs compares.")
-    conclusive = has_evidence(ra) and has_evidence(rb)
-    if not conclusive:
-        out("\n**Resultat non concluant : aucune preuve avec manette dans l'un des journaux "
-            "(etapes dependantes de l'appareil ignorees ou en echec). Cette comparaison ne demontre "
-            "aucune compatibilite.**")
-    out("\nRappel : un ecart n'indique pas quelle implementation a raison ; "
-        "la reference (runtime Microsoft) fait foi seulement pour ce qu'elle a effectivement fait.")
+    ka, kb = evidence_kind(la), evidence_kind(lb)
+    if not ka or ka != kb:
+        out("\n**Resultat non concluant : preuve avec manette absente ou de nature differente "
+            "(reference : %s, candidat : %s). Cette comparaison ne demontre aucune compatibilite.**" % (ka, kb))
+        unsuccessful.append("inconclusive")
+    out("\nRappel : une difference n'indique pas quelle implementation a raison ; "
+        "deux echecs identiques ne sont pas un succes de compatibilite.")
     text = "\n".join(lines) + "\n"
     print(text)
     if md:
-        with open(md, "w", encoding="utf-8") as fh:
-            fh.write(text)
-    if diffs:
-        return 1
-    return 0 if conclusive else 3
+        write_new(md, text)
+    if unsuccessful:
+        return 3
+    return 1 if diffs else 0
 
 
 if __name__ == "__main__":

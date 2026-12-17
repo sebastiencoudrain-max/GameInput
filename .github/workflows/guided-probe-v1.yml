@@ -133,6 +133,22 @@ jobs:
           if ($LASTEXITCODE -ne 2) { throw 'missing DLL not refused' }
           & $probe (Join-Path $dir 'neg_qi_fail.dll') --expect-device --expect-no-device | Out-Null
           if ($LASTEXITCODE -ne 2) { throw 'contradictory expectations accepted' }
+          # strict numeric validation (a non-number must never become 0)
+          foreach ($bad in @('abc', '', '12x', '-1', '60001')) {
+            & $probe (Join-Path $dir 'neg_qi_fail.dll') --wait-ms $bad | Out-Null
+            if ($LASTEXITCODE -ne 2) { throw "invalid --wait-ms '$bad' accepted (exit $LASTEXITCODE)" }
+          }
+          & $probe (Join-Path $dir 'neg_qi_fail.dll') --out | Out-Null
+          if ($LASTEXITCODE -ne 2) { throw 'missing --out value accepted' }
+          # watchdog: forced termination (exit 4) after a flushed log, no normal cleanup
+          $wlog = Join-Path $dir 'watchdog.jsonl'
+          $sw = [Diagnostics.Stopwatch]::StartNew()
+          & $probe --selftest-watchdog 1 --out $wlog | Out-Null
+          $sw.Stop()
+          if ($LASTEXITCODE -ne 4) { throw "watchdog exit $LASTEXITCODE, expected 4" }
+          if ($sw.Elapsed.TotalSeconds -gt 20) { throw 'watchdog too slow' }
+          $last = (Get-Content $wlog | Select-Object -Last 1) | ConvertFrom-Json
+          if ($last.type -ne 'summary' -or $last.teardown_blocked -ne $true) { throw 'watchdog did not flush the blocked-teardown summary' }
           # every assertion above passed; the last native exit code (2) must not become the step's status
           $global:LASTEXITCODE = 0
           exit 0
