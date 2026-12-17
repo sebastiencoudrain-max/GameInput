@@ -1,10 +1,10 @@
-# GameInput unified — 0.1.0-rc.1
+# GameInput unified — 0.1.0-rc.2
 
 **Release candidate for physical testing, not a production release.** Common GameInput v0/v1 COM facade, XInput and pinned SDL3 3.4.22. The independently maintained stable GameInput2XInput 1.5.0 and specialized SDL3 0.7 remain unchanged. The beta.4 conservative hybrid is the previously tested baseline; RC1 adds observation and opt-in experimental adaptive ownership. Simulation/CI acceptance is not physical certification.
 
 ## Installation
 
-Use the archive matching the actual game EXE architecture (x64/x86). Back up the preceding game-local DLL and INI. Copy gameinput.dll, SDL3.dll and gameinput.ini beside the game EXE, preserve the Wine/Proton gameinput=n,b override when needed. Never install to System32. See [French physical acceptance checklist](TEST_RC1_FR.md).
+Use the archive matching the actual game EXE architecture (x64/x86). Back up the preceding game-local DLL and INI. Copy gameinput.dll, SDL3.dll and gameinput.ini beside the game EXE, preserve the Wine/Proton gameinput=n,b override when needed. Never install to System32. See [French physical acceptance checklist](TEST_RC2_FR.md).
 
 ## Configuration
 
@@ -23,15 +23,18 @@ PrimaryExclude=none
 SecondaryInclude=none
 
 [SDL3]
-ShareSDL=0
+ShareSDL=false
 
 [Logging]
-Enabled=1
+Enabled=true
+
+[Rumble]
+PulseMs=250
 ```
 
 - **Hybrid**: both providers initialize and poll on the same owner thread; both are required. The first entry in Priority is the default visible owner. Fallback is ignored for Hybrid. All secondary inventory that has no explicitly admitted route is hidden from the game.
 - **Auto**: exclusive first-success startup selection; a healthy empty inventory does not cause fallback. Only startup failure and Fallback=true permits trying the second. No hot-switch in Auto.
-- **XInput / SDL3**: force the selected provider. Missing INI defaults to XInput. XInput alone needs no SDL3.dll; SDL3 and Hybrid need the matching local DLL. ShareSDL=1 is an experimental same-module SDL owner option. Configuration is immutable for a process; restart between changes.
+- **XInput / SDL3**: force the selected provider. Missing INI defaults to XInput. XInput alone needs no SDL3.dll; SDL3 and Hybrid need the matching local DLL. ShareSDL=true (or 1) is an experimental same-module SDL owner option. Configuration is immutable for a process; restart between changes.
 
 ### Correlation (Hybrid)
 
@@ -53,10 +56,17 @@ Adaptive can hand off a provisionally matched pair to secondary only after both 
 
 ManualOwnership=true, PrimaryExclude and SecondaryInclude accept decimal nonzero native IDs unique within each list (max 16, none empty). At least one included secondary required, exclusions may not outnumber inclusions. This is a session-local external assertion, not a mapping inferred by the DLL. Incomplete initial inventory or missing IDs rejects it; any observed topology or completeness change revokes it for the process. Do not copy fixture IDs into actual hardware INIs without independent current evidence.
 
+## RC2 — targeted hardening
+
+- XInput samples active slots and transient failures every owner tick (8 ms); only slots confirmed disconnected are backed off for 100 ms. First full probe is immediate; reconnect is observed at the next eligible tick. This is a reduced number of calls, not a measured physical CPU/latency gain.
+- In exclusive XInput and conservative hybrid with XInput primary (Off/Observe, no manual ownership), an incomplete scan can publish an already committed lease's **successfully sampled current** reading. An unavailable or observed-disconnected lease cannot return a cached current sample. New arrivals/departures wait for a complete inventory. History retains real previous samples; no synthetic releases or fabricated frames. No new motor start during incomplete inventory; explicit stop remains allowed on a valid lease. A failed motor stop, manual or adaptive ownership retains the fail-closed barrier. No SDL3 per-device partial freshness claim.
+- `Logging.Enabled` and `SDL3.ShareSDL` accept true/false or 1/0, case-insensitive; missing/invalid logging defaults enabled, missing/invalid sharing defaults disabled. `Rumble.PulseMs` accepts 1–1000; invalid/missing values use 250. No automatic rearm or unbounded held vibration; changing pulse length requires restart.
+- SDL3 pin, both backend selection policies, correlation thresholds, manual/adaptive transfer barriers and ABI are unchanged.
+
 ## Diagnostics
 
-gameinput-unified-PID.log records inventories, routes, partition, adaptive planned count and stop_pending, correlation candidates (native ID/epoch, matches, distinct, confirmed), temporal topology hints and heartbeat. Correlation reports rate-limited to one per second. Candidate statistics are bounded; absence of a log entry is not proof of no input. Heartbeat errors excludes no_reading (normal absent new reading); legacy_errors is errors + no_reading; old_reference, missing_device, stale_frame, other remain distinct. API return values unchanged. GetBackend diagnostic returns 1 XInput, 2 SDL3, 3 Hybrid. Explicit diagnostic pump/shutdown remain.
+gameinput-unified-PID.log records inventories, routes, partition, adaptive planned count and stop_pending, correlation candidates (native ID/epoch, matches, distinct, confirmed), temporal topology hints and heartbeat. Correlation reports rate-limited to one per second. Candidate statistics are bounded; absence of a log entry is not proof of no input. Heartbeat errors excludes no_reading (normal absent new reading); legacy_errors is errors + no_reading; old_reference, missing_device, stale_frame, other remain distinct; partial_frames counts incomplete polls. API return values unchanged. GetBackend diagnostic returns 1 XInput, 2 SDL3, 3 Hybrid. Explicit diagnostic pump/shutdown remain.
 
 ## Limitations and CI
 
-One common facade, owner poll 8 ms; pulses bounded 250 ms, XInput four-to-two output mix and SDL distinct four channels where supported. No guaranteed output stop after process kill; native slot reassignment invisible to backend remains a limitation. No full Microsoft GameInput conformance, DirectInput, other games or physical validation implied. No dependency on private service mechanisms. CI uses portable deterministic simulated clocks and independent archived SDK probes; Windows hybrid tests use actual SDL virtual gamepads and isolated synthetic XInput DLL fixture (never shipped). No release tag or stable promotion is automated by this branch.
+One common facade, owner poll 8 ms; pulses bounded to configured 1–1000 ms (default 250), XInput four-to-two output mix and SDL distinct four channels where supported. No guaranteed output stop after process kill; native slot reassignment invisible to backend remains a limitation. No full Microsoft GameInput conformance, DirectInput, other games or physical validation implied. No dependency on private service mechanisms. CI uses portable deterministic simulated clocks and independent archived SDK probes; Windows hybrid tests use actual SDL virtual gamepads and isolated synthetic XInput DLL fixture (never shipped). No release tag or stable promotion is automated by this branch.

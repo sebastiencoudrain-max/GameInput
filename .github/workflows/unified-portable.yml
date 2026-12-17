@@ -1,4 +1,4 @@
-name: Gameinput unified rc.1 - portable contract and correlation policy
+name: Gameinput unified rc.2 - portable contract and correlation policy
 on:
   push:
     branches: [Gameinput]

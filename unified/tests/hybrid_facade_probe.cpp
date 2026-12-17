@@ -72,7 +72,7 @@ int main(int argc,char** argv){
     CHECK(length&&length<MAX_PATH);
     CHECK(WritePrivateProfileStringW(L"Backend",L"Mode",L"Hybrid",ini));
     CHECK(WritePrivateProfileStringW(L"Backend",L"Priority",reverse?L"SDL3,XInput":L"XInput,SDL3",ini));
-    CHECK(WritePrivateProfileStringW(L"SDL3",L"ShareSDL",L"1",ini));
+    CHECK(WritePrivateProfileStringW(L"SDL3",L"ShareSDL",L"true",ini));
     if(adaptive){
         CHECK(WritePrivateProfileStringW(L"Hybrid",L"Correlation",L"Adaptive",ini));
         CHECK(WritePrivateProfileStringW(L"Hybrid",L"PairedOwner",L"Secondary",ini));

@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <array>
 #include <optional>
 #include <string_view>
@@ -41,6 +42,21 @@ constexpr std::optional<bool> parseFallback(std::wstring_view value)noexcept{
     if(same(value,L"true")||same(value,L"1"))return true;
     if(same(value,L"false")||same(value,L"0"))return false;
     return std::nullopt;
+}
+// Shared parser for optional INI switches. Invalid values never enable a
+// permission such as ShareSDL; caller selects the explicit default.
+constexpr bool boolOr(std::wstring_view value,bool fallback)noexcept{
+    return parseFallback(value).value_or(fallback);
+}
+constexpr std::uint32_t parsePulseMs(std::wstring_view value)noexcept{
+    value=trim(value);
+    if(value.empty()||value.size()>4)return 250;
+    std::uint32_t ms=0;
+    for(const auto c:value){
+        if(c<L'0'||c>L'9')return 250;
+        ms=ms*10u+static_cast<std::uint32_t>(c-L'0');
+    }
+    return ms>=1&&ms<=1000?ms:250;
 }
 struct Plan {
     std::array<Mode,2> modes{Mode::invalid,Mode::invalid};

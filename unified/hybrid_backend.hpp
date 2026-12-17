@@ -110,6 +110,15 @@ class HybridBackend final : public InputBackend {
     std::vector<HybridRoute>::iterator findRoute(Connection c){
         return std::find_if(routes_.begin(),routes_.end(),[&](const auto& r){return r.logical.connection==c;});
     }
+    std::optional<Snapshot> commitSample(HybridRoute& route,const Snapshot& native){
+        auto& last=route.snapshot;
+        if(last&&equal(last->state,native.state))return std::nullopt;
+        const auto logical=route.logical.connection;
+        lastTimestamp_=std::max(lastTimestamp_,native.timestamp);
+        last=Snapshot{logical.id,logical.epoch,last?last->sequence+1:1,++nextOrder_,
+            lastTimestamp_,native.state};
+        return last;
+    }
 public:
     HybridBackend(InputBackend& x,InputBackend& s,HybridConfig config)
         :xinput_(x),sdl_(s),config_(std::move(config)),correlation_(config_.primary){}
@@ -188,16 +197,8 @@ public:
                     route=std::prev(routes_.end());
                     batch.arrivals.push_back(route->logical.connection);
                 }
-                if(auto native=provider(c.key.provider).latest(c.key.connection)){
-                    auto& last=route->snapshot;
-                    if(!last||!equal(last->state,native->state)){
-                        const auto logical=route->logical.connection;
-                        lastTimestamp_=std::max(lastTimestamp_,native->timestamp);
-                        last=Snapshot{logical.id,logical.epoch,last?last->sequence+1:1,++nextOrder_,
-                            lastTimestamp_,native->state};
-                        batch.changes.push_back(*last);
-                    }
-                }
+                if(auto native=provider(c.key.provider).latest(c.key.connection))
+                    if(auto changed=commitSample(*route,*native))batch.changes.push_back(*changed);
             }
         }
         for(const auto& r:routes_)batch.controllers.push_back(r.logical);
@@ -210,6 +211,23 @@ public:
     }
     std::optional<Snapshot> latest(Connection c)override{
         auto r=findRoute(c);return r==routes_.end()?std::nullopt:r->snapshot;
+    }
+    // Only the already committed conservative XInput routes may publish
+    // successful per-slot observations during an incomplete primary scan.
+    // The supplied reader MUST prove a successful sample in this poll, not
+    // simply expose a cached value. No route changes, no new output starts.
+    template<class FreshReader>
+    std::optional<Snapshot> partialLatest(Connection c,FreshReader&& fresh){
+        if(complete_||config_.primary!=Mode::xinput||config_.manual||
+            config_.correlation==CorrelationMode::adaptive||status_.stopPending||
+            status_.partition!=Partition::conservative)return std::nullopt;
+        auto route=findRoute(c);
+        if(route==routes_.end()||route->source.provider!=Mode::xinput)return std::nullopt;
+        const auto native=fresh(route->source.connection);
+        if(!native||native->id!=route->source.connection.id||
+            native->epoch!=route->source.connection.epoch)return std::nullopt;
+        commitSample(*route,*native);
+        return route->snapshot;
     }
     RumbleResult output(Connection c,Motors value,std::uint32_t duration)override{
         auto r=findRoute(c);

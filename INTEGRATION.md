@@ -1,6 +1,6 @@
 # Gameinput — integration branch / branche d'intégration
 
-**GameInput unified 0.1.0-rc.1 — candidate for physical testing, conservative hybrid plus correlation and opt-in controlled handoff.** Specialized engines still build separately. Do not mix or overwrite their standalone DLLs. No production release is created from this branch.
+**GameInput unified 0.1.0-rc.2 — candidate for physical testing, conservative hybrid plus correlation and opt-in controlled handoff.** Specialized engines still build separately. Do not mix or overwrite their standalone DLLs. No production release is created from this branch.
 
 This branch is the shared development laboratory for the future multi-backend GameInput runtime. The specialized branches remain independently maintained:
 
@@ -58,3 +58,7 @@ Both providers initialize and poll in the common facade. Default hybrid publishe
 ## 0.1.0-rc.1 — correlation and controlled handoff
 
 The planned beta.5–beta.8 work is consolidated in this candidate, without separate intermediate production artifacts. Observation-only by default; optional adaptive ownership makes a provisional one-to-one correlation, neutral handoff, stop barrier and fresh generation explicit. Revocation restores conservative ownership; no orphan secondary takeover after primary disappearance. Confidence depends on time and distinctive inputs, never model or slot identity. Tests simulate ambiguous/identical devices, temporal jitter, analog signals, generation revocation, stop failure, requalification, mixed rumble routing and stress. See [configuration and limits](unified/README.md) and [physical acceptance](unified/TEST_RC1_FR.md) before promotion. Source pins unchanged.
+
+## 0.1.0-rc.2 — reviewed hardening
+
+Audit findings retained: idle XInput probe throttling, conservative per-lease current-reading fault isolation, consistent optional INI booleans and bounded configurable rumble pulse. Physical acceptance pending; RC1 and independent 1.5.0 stable remain reference builds. No changes to the pinned SDL3 subtree or adaptive/manual barriers. CI artifacts only, no stable promotion. See [RC2 checklist](unified/TEST_RC2_FR.md).

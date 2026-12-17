@@ -1,4 +1,4 @@
-name: Gameinput unified rc.1 - correlation and adaptive runtime
+name: Gameinput unified rc.2 - fault isolation and adaptive runtime
 on:
   push:
     branches: [Gameinput]
@@ -98,6 +98,8 @@ jobs:
           cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT unified\tests\correlation_tests.cpp /Fe:correlation_tests.exe
           if errorlevel 1 exit /b 1
           correlation_tests.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%GAMEINPUT_SDK_INCLUDE%" unified\tests\partial_facade_probe.cpp /Fe:partial_facade_probe.exe
           if errorlevel 1 exit /b 1
           dumpbin /exports package\gameinput.dll > package\EXPORTS.txt
           if errorlevel 1 exit /b 1
@@ -232,16 +234,33 @@ jobs:
               Remove-Item Env:GAMEINPUT_UNIFIED_TEST_XINPUT -ErrorAction SilentlyContinue
             }
           }
+      - name: Verify per-device partial inventory isolation in exclusive and conservative hybrid modes
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $log = Join-Path $PWD 'package/PARTIAL_INVENTORY_TESTS.txt'
+          foreach ($mode in @('XInput','Hybrid')) {
+            $dir = Join-Path $PWD "partial-$mode"
+            New-Item -ItemType Directory -Path $dir | Out-Null
+            Copy-Item fixtures/gameinput.dll,partial_facade_probe.exe $dir
+            if ($mode -eq 'Hybrid') { Copy-Item -LiteralPath $env:SDL_DLL -Destination "$dir/SDL3.dll" }
+            @('[Backend]',"Mode=$mode",'Priority=XInput,SDL3','[Hybrid]','Correlation=Observe','[SDL3]','ShareSDL=false','[Logging]','Enabled=true') | Set-Content -Encoding ascii "$dir/gameinput.ini"
+            Push-Location $dir
+            try {
+              & .\partial_facade_probe.exe 2>&1 | Tee-Object -FilePath $log -Append
+              if ($LASTEXITCODE -ne 0) { throw "Partial inventory $mode failed: $LASTEXITCODE" }
+            } finally { Pop-Location }
+          }
       - name: Package verified unified runtime only
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $info = (Get-Item package/gameinput.dll).VersionInfo
-          if ($info.FileVersion -ne '0.1.0-rc.1' -or !$info.IsPreRelease) { throw 'Wrong RC metadata' }
-          Copy-Item unified/gameinput.ini,unified/README.md,unified/TEST_RC1_FR.md,unified/VERSION,LICENSE,THIRD_PARTY_NOTICES.md package
+          if ($info.FileVersion -ne '0.1.0-rc.2' -or !$info.IsPreRelease) { throw 'Wrong RC metadata' }
+          Copy-Item unified/gameinput.ini,unified/README.md,unified/TEST_RC2_FR.md,unified/VERSION,LICENSE,THIRD_PARTY_NOTICES.md package
           Copy-Item -LiteralPath $env:SDL_DLL -Destination package/SDL3.dll
           Copy-Item -LiteralPath $env:SDL_LICENSE -Destination package/SDL3-LICENSE.txt
-          @("Source: $env:GITHUB_SHA","Version: 0.1.0-rc.1","Architecture: ${{ matrix.arch }}","Provided INI: Hybrid, XInput primary, correlation observation only; missing INI defaults to XInput") | Set-Content -Encoding ascii package/BUILD_INFO.txt
+          @("Source: $env:GITHUB_SHA","Version: 0.1.0-rc.2","Architecture: ${{ matrix.arch }}","Provided INI: Hybrid, XInput primary, correlation observation only; missing INI defaults to XInput") | Set-Content -Encoding ascii package/BUILD_INFO.txt
           Push-Location package
           try {
             Get-ChildItem -File | Sort-Object Name | ForEach-Object {
@@ -250,6 +269,6 @@ jobs:
           } finally { Pop-Location }
       - uses: actions/upload-artifact@v4
         with:
-          name: gameinput-unified-0.1.0-rc.1-${{ matrix.arch }}
+          name: gameinput-unified-0.1.0-rc.2-${{ matrix.arch }}
           path: package/
           if-no-files-found: error

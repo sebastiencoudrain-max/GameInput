@@ -20,6 +20,7 @@ struct Config {
     bool fallback=true;
     HybridConfig hybrid;
     bool share=false,logging=false;
+    std::uint32_t rumblePulseMs=250;
 };
 inline std::wstring modulePath(HMODULE module) {
     std::wstring name(32768,L'\0');
@@ -37,7 +38,15 @@ inline Config loadConfig(const void* anchor) {
     if(slash==std::wstring::npos)return cfg;
     cfg.directory=path.substr(0,slash+1);
     const auto ini=cfg.directory+L"gameinput.ini";
-    cfg.logging=GetPrivateProfileIntW(L"Logging",L"Enabled",1,ini.c_str())==1;
+    const auto readBool=[&](const wchar_t* section,const wchar_t* key,bool fallback){
+        wchar_t value[32]{};
+        const auto n=GetPrivateProfileStringW(section,key,fallback?L"true":L"false",value,32,ini.c_str());
+        return n<31?boolOr(std::wstring_view(value,n),fallback):fallback;
+    };
+    cfg.logging=readBool(L"Logging",L"Enabled",true);
+    wchar_t pulse[32]{};
+    const auto pulseLength=GetPrivateProfileStringW(L"Rumble",L"PulseMs",L"250",pulse,32,ini.c_str());
+    if(pulseLength<31)cfg.rumblePulseMs=parsePulseMs(std::wstring_view(pulse,pulseLength));
     wchar_t mode[64]{};
     const auto n=GetPrivateProfileStringW(L"Backend",L"Mode",L"xinput",mode,
         static_cast<DWORD>(sizeof(mode)/sizeof(mode[0])),ini.c_str());
@@ -81,7 +90,7 @@ inline Config loadConfig(const void* anchor) {
             if(!validHybrid(cfg.hybrid)){cfg.mode=Mode::invalid;return cfg;}
         }
     }
-    cfg.share=GetPrivateProfileIntW(L"SDL3",L"ShareSDL",0,ini.c_str())==1;
+    cfg.share=readBool(L"SDL3",L"ShareSDL",false);
     return cfg;
 }
 template<class T> T getProc(HMODULE module,const char* name) noexcept {
@@ -123,6 +132,20 @@ inline DWORD WINAPI fixtureControlledGet(DWORD slot,XINPUT_STATE* sample) {
     }
     return ERROR_SUCCESS;
 }
+// Partial inventory fault injection; only the isolated test DLL can use it.
+inline DWORD WINAPI fixturePartialGet(DWORD slot,XINPUT_STATE* sample) {
+    if(slot>=2)return ERROR_DEVICE_NOT_CONNECTED;
+    wchar_t status[8]{};
+    const auto key=slot==0?L"GAMEINPUT_UNIFIED_TEST_SLOT0":L"GAMEINPUT_UNIFIED_TEST_SLOT1";
+    const auto n=GetEnvironmentVariableW(key,status,8);
+    const auto value=n<8?std::wstring_view(status,n):std::wstring_view{};
+    if(value==L"error")return ERROR_GEN_FAILURE;
+    if(value==L"off")return ERROR_DEVICE_NOT_CONNECTED;
+    const auto result=fixtureGet(slot,sample);
+    if(value==L"x")sample->Gamepad.wButtons=XINPUT_GAMEPAD_X;
+    if(value==L"y")sample->Gamepad.wButtons=XINPUT_GAMEPAD_Y;
+    return result;
+}
 inline DWORD WINAPI fixtureSet(DWORD slot,XINPUT_VIBRATION*) {
     return slot<2?ERROR_SUCCESS:ERROR_DEVICE_NOT_CONNECTED;
 }
@@ -135,6 +158,7 @@ inline XInputBinding loadXInput() noexcept {
     if(n==7&&std::wstring_view(kind,n)==L"missing")return {};
     if(n==5&&std::wstring_view(kind,n)==L"empty")return {nullptr,fixtureEmpty,fixtureSet};
     if(n==10&&std::wstring_view(kind,n)==L"controlled")return {nullptr,fixtureControlledGet,fixtureSet};
+    if(n==7&&std::wstring_view(kind,n)==L"partial")return {nullptr,fixturePartialGet,fixtureSet};
     return {nullptr,fixtureGet,fixtureSet};
 #else
     for(const auto* name:{L"xinput1_4.dll",L"xinput1_3.dll",L"xinput9_1_0.dll"}) {

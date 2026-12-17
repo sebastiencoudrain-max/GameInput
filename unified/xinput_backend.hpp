@@ -49,6 +49,11 @@ class XInputBackend final : public gameinput_backend::InputBackend {
     XInputTransport& transport_;
     gameinput_backend::Ledger ledger_;
     std::array<Slot,4> slots_{};
+    // Keep probe timing separate from motor leases (stop() resets Slot).
+    struct Probe { bool empty=false, confirmed=false; std::uint64_t last=0; };
+    std::array<Probe,4> probes_{};
+    bool stopFailed_=false;
+    static constexpr std::uint64_t emptyProbeUs=100000;
     bool complete_=false;
     std::uint64_t now_=0;
     static constexpr unsigned slotCount=4;
@@ -69,12 +74,18 @@ public:
         gameinput_backend::BackendBatch batch;
         complete_=false;
         batch.complete=true;
+        stopFailed_=false;
         const auto now=clock();
         for(unsigned i=0;i<slotCount;++i) {
             const std::uint32_t id=i+1;
+            auto& probe=probes_[i];
+            probe.confirmed=false;
+            if(probe.empty&&now-probe.last<emptyProbeUs)continue;
+            probe.last=now;
             XInputSample sample{};
             switch(transport_.read(i,sample)) {
             case SampleStatus::disconnected: {
+                probe.empty=true;
                 const auto epoch=ledger_.epoch(id);
                 if(epoch)batch.departures.push_back({id,epoch});
                 ledger_.disconnect(id);
@@ -83,19 +94,23 @@ public:
                 continue;
             }
             case SampleStatus::unavailable:
+                probe.empty=false;
                 batch.complete=false;
                 break; // retain last confirmed connection and immutable sample
             case SampleStatus::connected:
+                probe.empty=false;
                 if(!ledger_.epoch(id)) {
                     if(!ledger_.connect(id)){batch.complete=false;continue;}
                     batch.arrivals.push_back({id,ledger_.epoch(id)});
                 }
+                probe.confirmed=true;
                 if(auto value=ledger_.record(id,convert(sample),now))
                     batch.changes.push_back(*value);
                 break;
             }
-            if(slots_[i].active&&now>=slots_[i].expires&&!stop(i))
-                batch.complete=false; // retry next poll or explicit close
+            if(slots_[i].active&&now>=slots_[i].expires&&!stop(i)){
+                batch.complete=false;stopFailed_=true; // retry next poll or explicit close
+            }
             const auto epoch=ledger_.epoch(id);
             if(epoch)batch.controllers.push_back({{id,epoch},
                 "XInput slot "+std::to_string(i),0,0,0,transport_.outputAvailable(),false});
@@ -106,6 +121,12 @@ public:
     std::optional<gameinput_backend::Snapshot> latest(Connection c) override {
         if(!validId(c.id)||!ledger_.accepts(c.id,c.epoch))return std::nullopt;
         return ledger_.latest(c.id);
+    }
+    // Separate fresh observation from change timestamp. A held button can
+    // have an old journal timestamp but was successfully sampled this poll.
+    std::optional<gameinput_backend::Snapshot> confirmedLatest(Connection c) {
+        if(stopFailed_||!validId(c.id)||!probes_[c.id-1].confirmed)return std::nullopt;
+        return latest(c);
     }
     gameinput_backend::RumbleResult output(Connection c,Motors m,std::uint32_t ms) override {
         gameinput_backend::RumbleResult result;
@@ -139,3 +160,4 @@ public:
     }
 };
 }
+

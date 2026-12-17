@@ -24,6 +24,11 @@ int main() {
     static_assert(parseFallback(L"1").value());
     static_assert(!parseFallback(L"0").value());
     static_assert(!parseFallback(L"maybe").has_value());
+    static_assert(boolOr(L" TRUE ",false)&&!boolOr(L"false",true));
+    static_assert(!boolOr(L"maybe",false)&&boolOr(L"",true));
+    static_assert(parsePulseMs(L" 1000 ")==1000&&parsePulseMs(L"1")==1);
+    static_assert(parsePulseMs(L"0")==250&&parsePulseMs(L"1001")==250);
+    static_assert(parsePulseMs(L"-10")==250&&parsePulseMs(L"foo")==250);
     for(const auto requested:{Mode::invalid,Mode::xinput,Mode::sdl3,Mode::automatic})
         for(const auto priority:{Priority{},Priority{Mode::xinput,Mode::sdl3},Priority{Mode::sdl3,Mode::xinput}})
             for(bool fallback:{false,true})

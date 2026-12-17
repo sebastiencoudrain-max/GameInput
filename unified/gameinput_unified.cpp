@@ -251,10 +251,11 @@ struct Runtime {
     Worker* const worker;
     const bool gameMode;
     const unified::Mode mode;
+    const uint32_t rumblePulseMs;
     std::mutex stateLock;
     std::atomic<uint64_t> lastFrame{0},readCount{0},readErrors{0};
     std::atomic<uint64_t> noReading{0},oldReference{0},missingDevice{0},staleFrame{0},otherErrors{0};
-    uint64_t lastReport=0,hybridRevision=0,correlationRevision=0,lastCorrelationReport=0;
+    uint64_t partialFrames=0,lastReport=0,hybridRevision=0,correlationRevision=0,lastCorrelationReport=0;
     const unified::Mode hybridPrimary;
     struct PendingMotor {Lease lease;Motors value;uint32_t duration;uint64_t issued;};
     std::map<uint64_t,PendingMotor> pendingMotors;
@@ -268,13 +269,14 @@ struct Runtime {
     std::unique_ptr<InputSession> session;
     std::map<uint64_t,std::shared_ptr<Device>> devices;
     std::map<uint64_t,std::shared_ptr<Reading>> latest;
+    std::vector<uint64_t> readable; // successful observations in the last published poll
     History<std::shared_ptr<Reading>> history;
     Callbacks callbacks;
     std::map<uint64_t,std::vector<Event>> deferredEnumeration;
     std::atomic<bool> closed{false};
     bool refreshing=false;
-    explicit Runtime(Worker* w,unified::Mode selected,unified::XInputBinding binding,const unified::HybridConfig& hybrid)
-        :worker(w),gameMode(true),mode(selected),hybridPrimary(hybrid.primary) {
+    explicit Runtime(Worker* w,unified::Mode selected,unified::XInputBinding binding,const unified::HybridConfig& hybrid,uint32_t pulseMs)
+        :worker(w),gameMode(true),mode(selected),rumblePulseMs(pulseMs),hybridPrimary(hybrid.primary) {
         if(mode==unified::Mode::sdl3||mode==unified::Mode::hybrid){
             backend=std::make_unique<Backend>(false);
             sdlPort=std::make_unique<SdlPort>(*backend);
@@ -380,34 +382,49 @@ struct Runtime {
                     unified::modeName(h.secondary.provider),static_cast<unsigned>(h.secondary.connection.id),static_cast<unsigned long long>(h.secondary.connection.epoch),static_cast<unsigned long long>(h.delay));
             }
         }
-        if(frame.access!=Access::ok){lastFrame=0;return E_FAIL;}
+        const bool complete=frame.access==Access::ok;
+        const bool partial=frame.access==Access::incomplete;
+        if(partial)++partialFrames;
         std::vector<Event> events;
         {std::lock_guard<std::mutex> guardState(stateLock);
-        for(auto it=devices.begin();it!=devices.end();) {
-            const auto token=it->second->lease().connection;
-            const auto found=std::find_if(frame.batch.controllers.begin(),frame.batch.controllers.end(),[token](const auto& c){return c.connection==token;});
-            if(found==frame.batch.controllers.end()){
-                it->second->disconnect();
-                if(gameMode)trace("disconnect epoch=%llu",static_cast<unsigned long long>(it->first));
-                pendingMotors.erase(it->first);
-                events.push_back({it->second,{},micros(),GameInputDeviceNoStatus,connectedStatus});
-                latest.erase(it->first);it=devices.erase(it);
-            }else ++it;
-        }
-        for(const auto& c:frame.batch.controllers)if(!devices.count(c.connection.epoch)){
-            auto d=adopt(new Device(*this,c,session->lease(c.connection)));
-            devices.emplace(c.connection.epoch,d);
-            if(gameMode)trace("connect id=%u epoch=%llu VID=%04x PID=%04x rumble=%u trigger=%u",static_cast<unsigned>(c.connection.id),static_cast<unsigned long long>(c.connection.epoch),static_cast<unsigned>(c.vendor),static_cast<unsigned>(c.product),static_cast<unsigned>(c.mainRumble),static_cast<unsigned>(c.triggerRumble));
-            events.push_back({d,{},micros(),connectedStatus,GameInputDeviceNoStatus});
-        }
+        readable.clear();
+        if(complete){
+            for(auto it=devices.begin();it!=devices.end();) {
+                const auto token=it->second->lease().connection;
+                const auto found=std::find_if(frame.batch.controllers.begin(),frame.batch.controllers.end(),[token](const auto& c){return c.connection==token;});
+                if(found==frame.batch.controllers.end()){
+                    it->second->disconnect();
+                    if(gameMode)trace("disconnect epoch=%llu",static_cast<unsigned long long>(it->first));
+                    pendingMotors.erase(it->first);
+                    events.push_back({it->second,{},micros(),GameInputDeviceNoStatus,connectedStatus});
+                    latest.erase(it->first);it=devices.erase(it);
+                }else ++it;
+            }
+            for(const auto& c:frame.batch.controllers)if(!devices.count(c.connection.epoch)){
+                auto d=adopt(new Device(*this,c,session->lease(c.connection)));
+                devices.emplace(c.connection.epoch,d);
+                if(gameMode)trace("connect id=%u epoch=%llu VID=%04x PID=%04x rumble=%u trigger=%u",static_cast<unsigned>(c.connection.id),static_cast<unsigned long long>(c.connection.epoch),static_cast<unsigned>(c.vendor),static_cast<unsigned>(c.product),static_cast<unsigned>(c.mainRumble),static_cast<unsigned>(c.triggerRumble));
+                events.push_back({d,{},micros(),connectedStatus,GameInputDeviceNoStatus});
+            }
+        } // never publish topology from an incomplete inventory
         // Read latest values rather than trusting only the delta list. This
         // recovers the latest observation after an incomplete scan.
         std::vector<Snapshot> changes;
         for(const auto& item:devices){
-            auto reply=session->read(item.second->lease());
-            if(reply.access!=Access::ok||!reply.snapshot)continue;
+            std::optional<Snapshot> sample;
+            const auto lease=item.second->lease();
+            if(complete){
+                auto reply=session->read(lease);
+                if(reply.access==Access::ok)sample=reply.snapshot;
+            }else if(partial&&xPort){
+                if(mode==unified::Mode::xinput)sample=xPort->confirmedLatest(lease.connection);
+                else if(hybridPort)sample=hybridPort->partialLatest(lease.connection,
+                    [this](Connection c){return xPort->confirmedLatest(c);});
+            }
+            if(!sample)continue;
+            readable.push_back(item.first);
             auto prev=latest.find(item.first);
-            if(prev==latest.end()||prev->second->snapshot().order!=reply.snapshot->order)changes.push_back(*reply.snapshot);
+            if(prev==latest.end()||prev->second->snapshot().order!=sample->order)changes.push_back(*sample);
         }
         std::sort(changes.begin(),changes.end(),[](const Snapshot& a,const Snapshot& b){return a.order<b.order;});
         for(const auto& s:changes){
@@ -416,7 +433,7 @@ struct Runtime {
             latest[s.epoch]=reading;
             if(history.append(s,reading))events.push_back({d,reading,s.timestamp,connectedStatus,connectedStatus});
         }
-        lastFrame=micros();
+        lastFrame=(complete||!readable.empty())?micros():0;
         }
         // Game callbacks run after releasing the published-state lock.
         // Drain coalesced motor requests on owner, outside that lock.
@@ -431,23 +448,23 @@ struct Runtime {
             }
             if(micros()-lastReport>=5000000u){
                 lastReport=micros();
-                trace("heartbeat devices=%u history=%u reads=%llu errors=%llu no_reading=%llu legacy_errors=%llu old_reference=%llu missing_device=%llu stale_frame=%llu other=%llu",
+                trace("heartbeat devices=%u history=%u reads=%llu errors=%llu no_reading=%llu legacy_errors=%llu old_reference=%llu missing_device=%llu stale_frame=%llu other=%llu partial_frames=%llu",
                     static_cast<unsigned>(devices.size()),static_cast<unsigned>(history.entries().size()),
                     static_cast<unsigned long long>(readCount.load()),static_cast<unsigned long long>(readErrors.load()),
                     static_cast<unsigned long long>(noReading.load()),static_cast<unsigned long long>(readErrors.load()+noReading.load()),static_cast<unsigned long long>(oldReference.load()),
                     static_cast<unsigned long long>(missingDevice.load()),static_cast<unsigned long long>(staleFrame.load()),
-                    static_cast<unsigned long long>(otherErrors.load()));
+                    static_cast<unsigned long long>(otherErrors.load()),static_cast<unsigned long long>(partialFrames));
             }
         }
         for(const auto& event:events)if(!callbacks.deliver(event))callbackOk=false;
-        return callbackOk?S_OK:E_FAIL;
+        return complete&&callbackOk?S_OK:E_FAIL;
     }
     HRESULT getCurrent(IGameInputDevice* device,IGameInputReading** out) {
         if(!gameMode){const auto hr=refresh();if(FAILED(hr))return hr;}
         const auto epoch=epochFor(device);
         if(epoch==UINT64_MAX)return GAMEINPUT_E_DEVICE_DISCONNECTED;
         Reading* result=nullptr;
-        for(const auto& item:latest)if(!epoch||item.first==epoch){
+        for(const auto& item:latest)if((!epoch||item.first==epoch)&&std::find(readable.begin(),readable.end(),item.first)!=readable.end()){
             if(!result||item.second->snapshot().order>result->snapshot().order)result=item.second.get();
         }
         if(!result)return GAMEINPUT_E_READING_NOT_FOUND;
@@ -565,7 +582,7 @@ struct Runtime {
         callbacks.clear();deferredEnumeration.clear();
         {std::lock_guard<std::mutex> guard(stateLock);
         for(auto& d:devices)d.second->disconnect();
-        latest.clear();history.clear();devices.clear();pendingMotors.clear();}
+        latest.clear();readable.clear();history.clear();devices.clear();pendingMotors.clear();}
         if(result!=Access::ok&&port)port->stopOutputs(); // best-effort retry on owner
         session.reset();port.reset();hybridPort=nullptr;xPort.reset();sdlPort.reset();backend.reset();xtransport.reset();
         if(gameMode)trace("explicit shutdown completed");
@@ -581,7 +598,7 @@ void Device::SetRumbleState(const GameInputRumbleParams* p) noexcept {
         const auto classic=input_math::ClassicRumble(p->lowFrequency,p->highFrequency,p->leftTrigger,p->rightTrigger);
         value={classic.low,classic.high,0,0}; // legacy XInput four-to-two policy
     }
-    const auto duration=p?250u:0u;
+    const auto duration=p?runtime_.rumblePulseMs:0u;
     // Both starts and stops are serialized and generation-checked. A stop
     // waits for mailbox admission instead of being silently dropped if full.
     guarded([&]{if(runtime_.gameMode)return runtime_.queueMotor(lease_,value,duration);return runtime_.dispatch([&]{return runtime_.rumble(lease_,value,duration);},duration==0||!(value.low||value.high||value.left||value.right));});
@@ -721,8 +738,8 @@ HRESULT startBackend(const unified::Config& cfg,unified::Mode selected) {
         auto w=std::make_unique<Worker>();
         auto slot=std::make_shared<Runtime*>(nullptr);
         Worker* raw=w.get();
-        if(!w->start(std::chrono::milliseconds(8),[raw,slot,selected,binding,hybrid=cfg.hybrid]{
-            auto candidate=std::make_unique<Runtime>(raw,selected,binding,hybrid);
+        if(!w->start(std::chrono::milliseconds(8),[raw,slot,selected,binding,hybrid=cfg.hybrid,pulseMs=cfg.rumblePulseMs]{
+            auto candidate=std::make_unique<Runtime>(raw,selected,binding,hybrid,pulseMs);
             // Prime the latest frame before publishing the facade. An empty
             // complete inventory is valid; a transient failure can recover.
             const auto initial=candidate->refresh();
@@ -768,7 +785,7 @@ extern "C" __declspec(dllexport) HRESULT WINAPI GameInputCreate(IGameInput** out
             if(log->valid())gameTrace.store(log.release());
         }
         if(cfg.mode==unified::Mode::invalid){trace("invalid Backend/Hybrid configuration");return E_INVALIDARG;}
-        trace("GameInput unified 0.1.0-rc.1 requested=%s priority=%s,%s fallback=%u",
+        trace("GameInput unified 0.1.0-rc.2 requested=%s priority=%s,%s fallback=%u",
             unified::modeName(cfg.mode),unified::modeName(cfg.priority.first),unified::modeName(cfg.priority.second),
             static_cast<unsigned>(cfg.fallback));
         HMODULE module=nullptr;
