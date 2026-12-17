@@ -1,0 +1,87 @@
+name: Guided probe v1 (tools/) - build only
+# Builds tools/guided_probe_v1 (x86 + x64) against the pinned official SDK v1
+# header. Build and CI artifacts only: no release, no DLL change, no promotion.
+# Real-controller and Wine/Proton behavior is NOT verified by this workflow.
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'tools/guided_probe_v1/**'
+      - 'tools/guided_probe/guided_probe_core.h'
+      - 'tests/tools/guided_probe_v1/**'
+      - 'scripts/prepare-gameinput-sdk.ps1'
+      - '.github/workflows/guided-probe-v1.yml'
+  pull_request:
+    paths:
+      - 'tools/guided_probe_v1/**'
+      - 'tools/guided_probe/guided_probe_core.h'
+      - 'tests/tools/guided_probe_v1/**'
+      - '.github/workflows/guided-probe-v1.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  portable:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verdict policy tests (sanitizers)
+        env:
+          UBSAN_OPTIONS: halt_on_error=1
+          ASAN_OPTIONS: halt_on_error=1:detect_leaks=1
+        run: |
+          set -euo pipefail
+          g++ -std=c++14 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-sanitize-recover=all tests/tools/guided_probe_v1/probe_v1_logic_tests.cpp -o v1-logic-tests
+          ./v1-logic-tests
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        arch: [x86, x64]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Acquire pinned official GameInput SDK headers (build only, never committed)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $include = & scripts\prepare-gameinput-sdk.ps1 -Destination (Join-Path $env:RUNNER_TEMP 'gameinput-sdk')
+          $include = @($include)[-1]
+          if (-not (Test-Path (Join-Path $include 'v1\GameInput.h'))) { throw 'Missing v1 header' }
+          "GAMEINPUT_SDK_INCLUDE=$include" >> $env:GITHUB_ENV
+      - name: Build
+        shell: cmd
+        run: |
+          call "%ProgramFiles%\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat" ${{ matrix.arch }}
+          if errorlevel 1 exit /b 1
+          cl /nologo /I"%GAMEINPUT_SDK_INCLUDE%" /EHsc /std:c++17 /MT /W4 /DGAMEINPUT_SDK_PACKAGE_VERSION=\"4.1.324\" tools\guided_probe_v1\gameinput_guided_probe_v1.cpp /Fe:gameinput_guided_probe_v1_${{ matrix.arch }}.exe
+          if errorlevel 1 exit /b 1
+      - name: Smoke test (no controller, no DLL)
+        shell: cmd
+        run: |
+          gameinput_guided_probe_v1_${{ matrix.arch }}.exe --help
+          if errorlevel 1 exit /b 1
+          gameinput_guided_probe_v1_${{ matrix.arch }}.exe --selftest
+          if errorlevel 1 exit /b 1
+      - name: Stage package with SHA-256
+        shell: pwsh
+        run: |
+          $dir = "guided-probe-v1-${{ matrix.arch }}"
+          New-Item -ItemType Directory $dir | Out-Null
+          Copy-Item "gameinput_guided_probe_v1_${{ matrix.arch }}.exe" $dir
+          Copy-Item tools\guided_probe_v1\GUIDED_PROBE_V1_FR.md $dir
+          Get-ChildItem $dir -File | ForEach-Object {
+            "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
+          } | Set-Content "$dir\SHA256SUMS.txt" -Encoding ascii
+          Get-Content "$dir\SHA256SUMS.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: guided-probe-v1-${{ matrix.arch }}
+          path: guided-probe-v1-${{ matrix.arch }}
+          if-no-files-found: error
