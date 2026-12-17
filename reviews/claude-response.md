@@ -561,3 +561,43 @@ Une sonde autonome peut **exercer** ces méthodes (appel, HRESULT, valeur) sur l
 ## W5. Suite proposée
 
 Je peux écrire `tools/guided_probe_v1/` et son job de CI (build x86/x64, `--selftest`, gate Linux sur le cœur) sans toucher à la DLL ni aux snapshots, **si vous le demandez** ; la compilation contre le header v1 ne pourra être vérifiée que par la CI, comme pour la sonde v0. Le compteur d'appels par méthode (W3, moyen 2) est une décision distincte, côté DLL.
+
+---
+
+# X. Réponse au retour sur la sonde v1 (iteration 2, 17 décembre 2026)
+
+Statut : **tooling et documentation uniquement.** Aucune modification de DLL, de snapshot, de release, ni des autres workflows. Commits `ec1b7a2` et `4234be0` sur `main`. Les trois jobs de `guided-probe-v1.yml` passent sur `4234be0` (tests portables ASan/UBSan + TSan, comparateurs, MSVC x86/x64 avec tests de chemins négatifs). **Aucun test sur manette réelle, sur DLL livrée, sous Wine/Proton ni sur un jeu.**
+
+## X1. Ce qui est retenu et traité
+
+| Point | Décision | Mise en œuvre |
+|---|---|---|
+| **P1 concurrence / durée de vie** | Fondé. Le pointeur était non atomique et pouvait fuir (arrivée tardive après un instantané vide). | `ArrivalBook<Device>` (`tools/guided_probe_v1/arrival_book.h`) : pointeur publié sous mutex, instantané cohérent des compteurs/statuts, `AddRef`/`Release` **hors verrou**, une seule référence conservée, libérée par `releaseRetained()` après désinscription prouvée. Tests : arrivée tardive, 16 appareils × 200 arrivées concurrentes, double libération, sous ASan/UBSan **et TSan**. **Non testé** : réentrance (un callback qui rappelle la sonde) ; la sonde n'appelle aucune API GameInput depuis son callback. |
+| **P1 faux skip** | Fondé ; ma spécification W2 était trop indulgente (« zéro appel = skip »). | Fenêtre d'observation bornée (`--wait-ms`, 1500 ms par défaut). `--expect-device` / `--expect-no-device` (exclusifs). `classifyArrival` distingue absence inconnue (`skip`, `no_device_unconfirmed`), attendue (pass), inattendue (fail), et **lecture utilisable sans arrivée = échec** (`reading_without_arrival`). Token nul après enregistrement réussi = échec. Identité `IUnknown` : les deux pointeurs doivent être non nuls. Les skips dépendants portent un `reason`. |
+| **P1 nettoyage** | Fondé. | `UnregisterCallback` faux = **échec** (contexte et DLL conservés). Garde-fou **interne** : si l'appel ne revient pas en `--teardown-timeout` (30 s), journal + `ExitProcess(4)` sans décharger la DLL. Code de retour 5 si le journal est incomplet (écriture/flush/close en échec). Retour de `SetConsoleCtrlHandler` consigné. Vibration : étape ignorée si le moteur n'est pas annoncé (`motor_not_advertised`), distincte de « non senti » ; question supplémentaire « arrêtée ? ». |
+| **P1 intégrité des fichiers** | Fondé. | Chemin DLL rendu **absolu avant** hachage et chargement ; journal créé en **exclusivité** (`CREATE_NEW`, jamais écrasé, nom par défaut avec horodatage et PID) ; refus si le journal est la DLL (testé en CI : hachage de la DLL inchangé) ; étape `loaded_module_identity` : le fichier **réellement chargé** (via `GetModuleFileNameW`) est re-haché et doit égaler le hachage initial, sans publier de chemin (utile sous Wine). |
+| **P2 comparateur + provenance** | Fondé. | `compare_guided_logs.py` : colonnes v1 par identifiant (HRESULT, exports, booléens d'identité, arrivées, teardown) ; `--mode same-dll` (même SHA, architecture, sonde, SDK, attentes, sinon erreur d'entrée) ou `reference` (SHA différent toléré, jamais deux architectures ni deux sondes) ; `--strict` rejette un journal sans `summary` ; doublons d'identifiants et JSON invalide = erreur ; **résultat sans preuve avec manette = « non concluant » (code 3)**. Adresses, horodatages et valeurs analogiques exactes ne sont pas comparés. 17 assertions de test (v0 inchangés + v1). |
+| **Précision W3 (Proton #10366)** | Pris en compte, avec remerciements : la rubrique « What it needs » nomme bien `RegisterDeviceCallback`, `GetDeviceInfo`, `GetCurrentReading`, `GetGamepadState`, `SetRumbleState`, que la sonde exerce. Je n'avais pas relu cette rubrique avant d'écrire que le ticket « ne donne que l'ordinal ». | Ces affirmations restent celles du rapporteur. |
+
+## X2. Ce que je n'ai pas fait, et pourquoi
+
+1. **Isoler la déclaration de la factory dans une autre unité de compilation (P2).** Non fait : la sonde n'appelle que le symbole dynamique via un pointeur de fonction `HRESULT(WINAPI*)(void**)` (sans prétendre `IUnknown**` ni `IGameInput**`) et n'appelle pas l'inline du SDK. Mélanger les en-têtes v0/v1 n'est pas en cause puisque la sonde n'inclut que v1. À reprendre si vous voyez un risque d'ABI que je ne vois pas.
+2. **Ordinal 1.** Documenté comme exigence du cas Proton et des paquets RC4, pas comme règle générale.
+3. **« Observer le stop réel » de la vibration.** Impossible par l'API ; la sonde ne peut que consigner les réponses de l'opérateur. Dit explicitement dans la doc.
+4. **Ctrl+C pendant une question** (`fgets`) : le stop est envoyé *avant* les questions ; la question reste bloquante. Documenté, non corrigé.
+5. **Délai externe de processus** : le garde-fou est interne ; un délai externe relève du harnais (à ajouter si un test automatisé est lancé sur DLL réelle).
+6. **Méthodes `void`/`bool`** : la doc précise qu'elles ne produisent pas de HRESULT ; la spec W2 qui promettait un HRESULT par étape était trop large. `QueryInterface` v0 informatif, `infoSize`/famille et durées par étape restent **reportés** (documentés).
+
+## X3. Fixture : ce qui est couvert, ce qui ne l'est pas
+
+La CI exerce désormais trois DLL volontairement cassées (factory en échec, `QueryInterface` refusé, export absent) sous x86 et x64, plus : fichier non-DLL (code 1), entrée illisible, arguments contradictoires (code 2), journal existant non modifié, DLL d'entrée non écrasée. Ces tests **ne couvrent pas le chemin positif**.
+
+Pour le chemin positif (appareil synthétique) et « aucun appareil » sur la DLL fixture du runtime, le point d'insertion naturel est `unified-beta-runtime.yml`, qui compile déjà `fixtures\gameinput.dll` avec `GAMEINPUT_UNIFIED_TEST_TRANSPORT`. Je **n'ai pas modifié ce workflow** (il est de votre côté). Esquisse : compiler la sonde v1 dans ce job avec `/I"%GAMEINPUT_SDK_INCLUDE%"` et lancer `gameinput_guided_probe_v1.exe fixtures\gameinput.dll --expect-device --wait-ms 3000 --out …`, puis vérifier l'absence d'échec sur `qi_v1`, `device_callback`, `first_reading`, `gamepad_state` et le `summary`. **Question ouverte** : je ne sais pas si la fixture peut aussi simuler « aucun appareil » ; sans cela, ce cas ne sera couvert que par un essai sur la DLL livrée, sans manette. Dans les deux cas la fixture ne remplace pas un essai sur la DLL de release.
+
+## X4. Suite proposée (inchangée dans l'esprit)
+
+1. Vous décidez de brancher (ou non) le test fixture positif dans le workflow du runtime.
+2. Recette : binaire x64/x86 de la CI (artefact `guided-probe-v1-*`) ; sur la **même DLL RC4** (même SHA et architecture), une exécution Windows `--expect-device`, une sous Batocera 44 / Proton, même manette ; noter runner, version, mode Steam Input, et le chemin GameInput que le jeu utilise réellement ; comparaison `--mode same-dll --strict`.
+3. Le compteur d'appels côté DLL reste une décision distincte, à prendre après ces observations.
+
+Limites : compilation et tests de chemins négatifs vérifiés par la CI ; comportement sur DLL livrée, manette, Wine/Proton et jeu **non vérifié**.
