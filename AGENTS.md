@@ -1,8 +1,9 @@
 # GameInput — consignes de collaboration
 
 Pour chaque nouvelle demande de Sébastien, vérifier le HEAD de la branche active
-(`main` après validation ; `migration/monorepo` pendant la migration) ET celui de
-`Gameinput` tant que Claude y travaille. Lire les mises à jour des trois fichiers
+(`main`, branche par défaut depuis la migration) ET celui de
+`Gameinput` pour détecter les éventuelles notes historiques pendant la transition.
+`migration/monorepo` est un point de validation conservé ; ne pas y développer. Lire les mises à jour des trois fichiers
 `reviews/claude-response.md`, `reviews/claude-revu.md`, `reviews/claude.ai` (les
 anciens chemins sont des renvois sur la nouvelle branche). Sur `Gameinput`,
 lire encore les fichiers à la racine. Lire les commits récents qui les modifient,

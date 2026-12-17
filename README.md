@@ -1,5 +1,7 @@
 # GameInput — unified compatibility project
 
+**Community compatibility project, not the Microsoft GameInput runtime.** / Projet communautaire de compatibilité, non affilié à Microsoft.
+
 **GameInput unified 0.1.0-rc.4 — release candidate, physical acceptance pending.** This is the multi-backend laboratory, not the stable XInput distribution. / Candidate de recette, pas une version stable.
 
 The unified game-local DLL implements a partial GameInput v0/v1 compatibility layer for Windows games, including selected Wine/Proton runners. It supports XInput, SDL3, automatic startup selection and conservative Hybrid; adaptive handoff is opt-in research. It is not Microsoft's runtime and does not claim full API conformance.
@@ -8,12 +10,12 @@ The unified game-local DLL implements a partial GameInput v0/v1 compatibility la
 
 | Build | Status | Where to get it |
 |---|---|---|
-| GameInput2XInput stable (1.5.0 on 2026-12-17) | Stable, dedicated XInput branch; scoped RENNSPORT acceptance | [Latest stable](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/latest) |
-| GameInput2XInput 1.6.0 RC1 | Independent XInput candidate | [Pre-release](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.6.0-rc1) |
-| GameInput2SDL3 POC 0.7.0 | Independent SDL3 experiment | [Pre-release](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/sdl3-poc-0.7.0) |
-| GameInput unified | Published pre-release, physical acceptance pending | [Unified RC4](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/gameinput-unified-0.1.0-rc.4) — choose actual EXE architecture |
+| GameInput2XInput stable (1.5.0 on 2026-12-17) | Stable, dedicated XInput branch; scoped RENNSPORT acceptance | [Latest stable](https://github.com/sebastiencoudrain-max/GameInput/releases/latest) |
+| GameInput2XInput 1.6.0 RC1 | Independent XInput candidate | [Pre-release](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/v1.6.0-rc1) |
+| GameInput2SDL3 POC 0.7.0 | Independent SDL3 experiment | [Pre-release](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/sdl3-poc-0.7.0) |
+| GameInput unified | Published pre-release, physical acceptance pending | [Unified RC4](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/gameinput-unified-0.1.0-rc.4) — choose actual EXE architecture |
 
-Do not mix DLLs and INIs from different engines or install in a system directory. For stable XInput installation, use the [stable branch README](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/master). For this unified candidate, follow the instructions below.
+Do not mix DLLs and INIs from different engines or install in a system directory. For stable XInput installation, use the [stable branch README](https://github.com/sebastiencoudrain-max/GameInput/tree/master). For this unified candidate, follow the instructions below.
 
 ## Documentation / Quel document lire ?
 
@@ -38,4 +40,4 @@ The relocated [XInput integration baseline](backends/xinput/integration/README.m
 - [reviews/](reviews/README.md) — public technical discussions.
 - [tests/](tests/README.md) — active automated tests.
 
-The historical branches and releases remain unchanged; the migration itself is not a new binary release. This is a community compatibility project, not the Microsoft GameInput runtime.
+`main` is the active source of truth; `Gameinput` and `migration/monorepo` are preserved checkpoints. The historical branches and releases remain unchanged; the migration itself is not a new binary release. To build a previously released tag, use its own repository tree and instructions. This is a community compatibility project, not the Microsoft GameInput runtime.

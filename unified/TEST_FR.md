@@ -70,6 +70,17 @@ En configuration habituelle, lancer puis fermer le jeu plusieurs fois, tester la
 
 **Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :
 
+## I — compatibilité GameInput v1 sous Wine/Proton (cas externe, non testé)
+
+Piste prioritaire distincte de RENNSPORT : [Proton #10366, DreamWorks Shrek 2 Remastered](https://github.com/ValveSoftware/Proton/issues/10366). Le rapporteur attribue le plantage au démarrage à un import de `GameInputCreate` par ordinal 1 et à une interface GameInput v1 manquante dans son environnement. Ce diagnostic et le contournement du rapporteur ne démontrent pas la compatibilité de notre DLL. Les fichiers `EXPORTS.txt` des deux distributions RC4 vérifiées montrent `GameInputCreate` à l'ordinal 1 ; la CI vérifie aussi la QueryInterface v1 et les lectures/callbacks sur transport synthétique.
+
+- Si ce jeu est disponible légalement, ou sur un autre titre exigeant explicitement v1, relever version du jeu, architecture de l'EXE, runner et version, mode Steam Input, manette et transport. Conserver un préfixe et les fichiers du jeu sauvegardés. Comparer à configuration identique le lancement sans DLL de remplacement puis avec RC4 et l'override local `WINEDLLOVERRIDES="gameinput=n,b"` (sur Steam, ajouter `%command%` ; sous Batocera, adapter au lanceur). Commencer avec XInput exclusif, Pulse et une seule manette ; ne pas installer dans un dossier système.
+- Vérifier lancement, menu et commandes, axes/gâchettes, vibration/arrêt, hotplug et fermeture normale. Relever les erreurs du jeu et du runtime, et le comportement de la version de référence. Aucun résultat de jeu n'est supposé.
+- Pour démontrer le contrat ABI, prévoir une **sonde distincte v1** compilée contre les en-têtes SDK v1 épinglés, en séparant les retours du chargement, de la factory nom/ordinal (même adresse attendue), de `QueryInterface(IGameInput v1)`, du callback d'arrivée, de `GetDeviceInfo`, de la première `GetCurrentReading` et de `GetGamepadState`, puis une commande de vibration bornée et un arrêt zéro. Distinguer une lecture absente sans manette d'une erreur de factory/QI. Comparer Windows et le même runner Proton sur la DLL exacte ; le test CI `tests/unified/facade_probe_v1.cpp` couvre déjà une partie du contrat sur fixture.
+- La sonde guidée actuelle utilise l'en-tête GameInput v0 local : son résultat est utile pour la comparaison de périphériques mais ne suffit pas à valider v1. Ne pas annoncer la compatibilité du jeu sur sa seule réussite. Conserver les traces réelles dans le journal privé.
+
+**Résultat réel :** ☐ OK ☐ KO ☒ Non testé — notes : sonde v1 physique à préparer.
+
 ## Sections à rejouer selon la candidate
 
 | Version | Changements associés | Sections |
@@ -77,6 +88,6 @@ En configuration habituelle, lancer puis fermer le jeu plusieurs fois, tester la
 | RC1 | Corrélation, routage conservateur/adaptatif | A–C |
 | RC2 | Lectures partielles, polling, impulsions | A–D |
 | RC3 | Annulation callbacks, fraîcheur temporelle, arrêt moteur prioritaire et diagnostics | A–G |
-| RC4 | Hints SDL, environnement, Held XInput opt-in | A–H |
+| RC4 | Hints SDL, environnement, Held XInput opt-in | A–H ; I pour un jeu exigeant v1 |
 
 Pour la RC4, suivre toutes les sections applicables. Un succès des simulations CI n’est pas une recette physique. Ne pas promouvoir sans décision explicite.

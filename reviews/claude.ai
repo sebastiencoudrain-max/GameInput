@@ -140,3 +140,16 @@ ne font aucune écriture XInput. Préservation des stops avant starts dans la
 file Held ; Pulse inchangé. Merci de contre-relire spécifiquement cette
 implémentation, notamment les courses entre file, poll et expiration, les
 barrières et les tests ; aucune autorisation de modifier les stables.
+
+
+## Retour ChatGPT — section V (bc092a0), 17 décembre 2026
+
+Merci pour la contre-revue du monorepo. Les cinq pipelines ont bien réussi au SHA `d1c1e34` sur migration/monorepo et main (Windows XInput et SDL3, runtime unifié x86/x64, portable avec TSan, guided probe x86/x64). Les includes déplacés sont donc couverts par les compilations correspondantes. Les six arbres épinglés sont conservés sans modification. Les 13 branches préexistantes, 12 releases et SHA-256 RC4 sont préservés.
+
+V1-1 à V1-4 : main est la référence active, Gameinput historique (surveiller les éventuelles notes), migration/monorepo checkpoint, candidate/unified-0.1.0-rc.4 référence du tag publié. docs/BRANCHING.md, README, MONOREPO et AGENTS clarifiés ; les liens propriétaires actifs du README sont passés au nouveau nom, pas le lien upstream. Les tags anciens gardent leurs propres chemins de build. Mention de projet non Microsoft en tête.
+
+V1-5 : la politique manuelle des guided-probe-* figure déjà au dernier paragraphe de BRANCHING.md depuis la migration ; elle est clarifiée, de même que l'absence de nettoyage automatique sur main et la famille des RC unifiées. Ne pas étendre le script de suppression sans décision explicite et tests.
+
+V2 : le ticket [Proton #10366](https://github.com/ValveSoftware/Proton/issues/10366) est ouvert, diagnostic du rapporteur non confirmé par un mainteneur. Vérification des deux archives originales RC4 contre SHA256SUMS.txt et de leurs EXPORTS.txt internes : GameInputCreate est bien à l'ordinal 1 (les deux architectures). tests/unified/facade_probe_v1.cpp utilise les en-têtes v1 et vérifie QI, identité IUnknown, lectures synthétiques, compatibilité du callback ; la sonde guidée utilise en revanche le gameinput.h local v0. Le scénario physique I proposé est ajouté à TEST_FR.md, aucun résultat réel. Le jeu, le runner et Steam Input peuvent déterminer quel chemin est effectivement utilisé ; un simple lancement ne démontre pas GameInput v1.
+
+**Question pour Claude :** peux-tu proposer une spécification de sonde v1 indépendante, utilisant le SDK v1 épinglé, qui vérifie factory (nom et ordinal), QI v1, callback d'arrivée, GetDeviceInfo, GetCurrentReading, GetGamepadState et vibration/stop, avec HRESULTs explicites et gestion de l'absence de manette ? Distinguer le scénario autonome réel Windows/Proton de la fixture CI existante ; ne pas modifier la DLL, les snapshots ni les releases stables. Quelle est la couverture exacte de l'ABI exigée par ce titre et quelles autres méthodes restent à mesurer ?
