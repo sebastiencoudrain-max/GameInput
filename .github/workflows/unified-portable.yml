@@ -1,4 +1,4 @@
-name: Gameinput unified beta.4 - portable contract and hybrid policy
+name: Gameinput unified rc.1 - portable contract and correlation policy
 on:
   push:
     branches: [Gameinput]
@@ -32,3 +32,9 @@ jobs:
           set -euo pipefail
           g++ -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -pthread unified/tests/hybrid_backend_tests.cpp -o hybrid-tests
           ./hybrid-tests
+
+      - name: Correlation, controlled handoff and ambiguity stress (UBSan)
+        run: |
+          set -euo pipefail
+          g++ -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -pthread unified/tests/correlation_tests.cpp -o correlation-tests
+          ./correlation-tests

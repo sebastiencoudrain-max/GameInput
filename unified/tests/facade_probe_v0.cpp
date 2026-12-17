@@ -25,7 +25,7 @@ int wmain(int argc,wchar_t** argv){
     const std::wstring kind=argv[2];
     const bool synthetic=kind==L"synthetic";
     const bool empty=kind==L"auto-empty";
-    const bool invalid=kind==L"invalid"||kind==L"auto-invalid-priority"||kind==L"auto-invalid-fallback"||kind==L"hybrid-invalid";
+    const bool invalid=kind==L"invalid"||kind==L"auto-invalid-priority"||kind==L"auto-invalid-fallback"||kind==L"hybrid-invalid"||kind==L"hybrid-invalid-options";
     const bool missing=kind==L"missing"||kind==L"auto-no-fallback"||kind==L"auto-both-fail"||kind==L"auto-xinput-no-fallback"||kind==L"hybrid-missing";
     CHECK(!GetModuleHandleW(L"SDL3.dll"));
     auto dll=LoadLibraryW(argv[1]);CHECK(dll&&!GetModuleHandleW(L"SDL3.dll"));

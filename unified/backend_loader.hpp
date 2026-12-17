@@ -72,6 +72,12 @@ inline Config loadConfig(const void* anchor) {
                 cfg.mode=Mode::invalid;return cfg;
             }
             cfg.hybrid.manual=*enabled;
+            wchar_t correlation[32]{},pairedOwner[32]{};
+            const auto cn=GetPrivateProfileStringW(L"Hybrid",L"Correlation",L"observe",correlation,32,ini.c_str());
+            const auto on=GetPrivateProfileStringW(L"Hybrid",L"PairedOwner",L"primary",pairedOwner,32,ini.c_str());
+            if(cn>=31||on>=31){cfg.mode=Mode::invalid;return cfg;}
+            cfg.hybrid.correlation=parseCorrelation(std::wstring_view(correlation,cn));
+            cfg.hybrid.pairedOwner=parsePairedOwner(std::wstring_view(pairedOwner,on));
             if(!validHybrid(cfg.hybrid)){cfg.mode=Mode::invalid;return cfg;}
         }
     }
@@ -100,6 +106,23 @@ inline DWORD WINAPI fixtureGet(DWORD slot,XINPUT_STATE* sample) {
     sample->Gamepad.bLeftTrigger=255;
     return ERROR_SUCCESS;
 }
+inline DWORD WINAPI fixtureControlledGet(DWORD slot,XINPUT_STATE* sample) {
+    if(slot>=2)return ERROR_DEVICE_NOT_CONNECTED;
+    *sample={};
+    if(slot==0){
+        wchar_t value[4]{};
+        if(GetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_BUTTONS",value,4)==1){
+            switch(value[0]){
+            case L'A':sample->Gamepad.wButtons=XINPUT_GAMEPAD_A;break;
+            case L'B':sample->Gamepad.wButtons=XINPUT_GAMEPAD_B;break;
+            case L'X':sample->Gamepad.wButtons=XINPUT_GAMEPAD_X;break;
+            case L'Y':sample->Gamepad.wButtons=XINPUT_GAMEPAD_Y;break;
+            default:break;
+            }
+        }
+    }
+    return ERROR_SUCCESS;
+}
 inline DWORD WINAPI fixtureSet(DWORD slot,XINPUT_VIBRATION*) {
     return slot<2?ERROR_SUCCESS:ERROR_DEVICE_NOT_CONNECTED;
 }
@@ -111,6 +134,7 @@ inline XInputBinding loadXInput() noexcept {
     const auto n=GetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_XINPUT",kind,16);
     if(n==7&&std::wstring_view(kind,n)==L"missing")return {};
     if(n==5&&std::wstring_view(kind,n)==L"empty")return {nullptr,fixtureEmpty,fixtureSet};
+    if(n==10&&std::wstring_view(kind,n)==L"controlled")return {nullptr,fixtureControlledGet,fixtureSet};
     return {nullptr,fixtureGet,fixtureSet};
 #else
     for(const auto* name:{L"xinput1_4.dll",L"xinput1_3.dll",L"xinput9_1_0.dll"}) {

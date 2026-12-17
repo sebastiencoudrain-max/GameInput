@@ -254,7 +254,7 @@ struct Runtime {
     std::mutex stateLock;
     std::atomic<uint64_t> lastFrame{0},readCount{0},readErrors{0};
     std::atomic<uint64_t> noReading{0},oldReference{0},missingDevice{0},staleFrame{0},otherErrors{0};
-    uint64_t lastReport=0,hybridRevision=0;
+    uint64_t lastReport=0,hybridRevision=0,correlationRevision=0,lastCorrelationReport=0;
     const unified::Mode hybridPrimary;
     struct PendingMotor {Lease lease;Motors value;uint32_t duration;uint64_t issued;};
     std::map<uint64_t,PendingMotor> pendingMotors;
@@ -311,11 +311,13 @@ struct Runtime {
         const auto result=std::forward<F>(f)();
         if(SUCCEEDED(result))++readCount;
         else {
-            ++readErrors;
             if(result==GAMEINPUT_E_READING_NOT_FOUND)++noReading;
-            else if(result==GAMEINPUT_E_REFERENCE_READING_TOO_OLD)++oldReference;
-            else if(result==GAMEINPUT_E_DEVICE_NOT_FOUND||result==GAMEINPUT_E_DEVICE_DISCONNECTED)++missingDevice;
-            else ++otherErrors;
+            else {
+                ++readErrors;
+                if(result==GAMEINPUT_E_REFERENCE_READING_TOO_OLD)++oldReference;
+                else if(result==GAMEINPUT_E_DEVICE_NOT_FOUND||result==GAMEINPUT_E_DEVICE_DISCONNECTED)++missingDevice;
+                else ++otherErrors;
+            }
         }
         return result;
     }
@@ -344,10 +346,10 @@ struct Runtime {
         auto frame=session->poll();
         if(hybridPort&&hybridRevision!=hybridPort->status().revision){
             const auto& status=hybridPort->status();hybridRevision=status.revision;
-            trace("hybrid primary=%s primary_count=%u secondary_count=%u visible=%u complete=%u,%u partition=%s stop_pending=%u",
+            trace("hybrid primary=%s primary_count=%u secondary_count=%u visible=%u complete=%u,%u partition=%s stop_pending=%u adaptive=%u",
                 unified::modeName(hybridPrimary),static_cast<unsigned>(status.primaryCount),static_cast<unsigned>(status.secondaryCount),
                 static_cast<unsigned>(status.visible),static_cast<unsigned>(status.primaryComplete),static_cast<unsigned>(status.secondaryComplete),
-                unified::partitionName(status.partition),static_cast<unsigned>(status.stopPending));
+                unified::partitionName(status.partition),static_cast<unsigned>(status.stopPending),static_cast<unsigned>(status.adaptiveCount));
             for(const auto& item:hybridPort->candidates())
                 trace("hybrid candidate provider=%s native_id=%u epoch=%llu VID=%04x PID=%04x",unified::modeName(item.key.provider),
                     static_cast<unsigned>(item.key.connection.id),static_cast<unsigned long long>(item.key.connection.epoch),
@@ -356,6 +358,27 @@ struct Runtime {
                 trace("hybrid route owner=%s native_id=%u logical_id=%u epoch=%llu",unified::modeName(item.source.provider),
                     static_cast<unsigned>(item.source.connection.id),static_cast<unsigned>(item.logical.connection.id),
                     static_cast<unsigned long long>(item.logical.connection.epoch));
+        }
+        if(hybridPort&&correlationRevision!=hybridPort->correlation().revision()&&
+            (!lastCorrelationReport||micros()-lastCorrelationReport>=1000000u)){
+            lastCorrelationReport=micros();
+            const auto& correlation=hybridPort->correlation();correlationRevision=correlation.revision();
+            unsigned confirmed=0;
+            for(const auto& e:correlation.evidence())if(e.confirmed())++confirmed;
+            trace("correlation mode=%s candidates=%u confirmed=%u revision=%llu",
+                unified::correlationName(hybridPort->correlationMode()),static_cast<unsigned>(correlation.evidence().size()),
+                confirmed,static_cast<unsigned long long>(correlationRevision));
+            for(const auto& e:correlation.evidence())
+                trace("correlation pair primary=%s:%u/%llu secondary=%s:%u/%llu matches=%u distinct=%u confirmed=%u",
+                    unified::modeName(e.primary.provider),static_cast<unsigned>(e.primary.connection.id),static_cast<unsigned long long>(e.primary.connection.epoch),
+                    unified::modeName(e.secondary.provider),static_cast<unsigned>(e.secondary.connection.id),static_cast<unsigned long long>(e.secondary.connection.epoch),
+                    e.matches,e.distinct,static_cast<unsigned>(e.confirmed()));
+            if(!correlation.hints().empty()){
+                const auto& h=correlation.hints().back();
+                trace("correlation topology_hint event=%s primary=%s:%u/%llu secondary=%s:%u/%llu delta_us=%llu evidence_only=1",
+                    h.arrival?"arrival":"departure",unified::modeName(h.primary.provider),static_cast<unsigned>(h.primary.connection.id),static_cast<unsigned long long>(h.primary.connection.epoch),
+                    unified::modeName(h.secondary.provider),static_cast<unsigned>(h.secondary.connection.id),static_cast<unsigned long long>(h.secondary.connection.epoch),static_cast<unsigned long long>(h.delay));
+            }
         }
         if(frame.access!=Access::ok){lastFrame=0;return E_FAIL;}
         std::vector<Event> events;
@@ -408,10 +431,10 @@ struct Runtime {
             }
             if(micros()-lastReport>=5000000u){
                 lastReport=micros();
-                trace("heartbeat devices=%u history=%u reads=%llu errors=%llu no_reading=%llu old_reference=%llu missing_device=%llu stale_frame=%llu other=%llu",
+                trace("heartbeat devices=%u history=%u reads=%llu errors=%llu no_reading=%llu legacy_errors=%llu old_reference=%llu missing_device=%llu stale_frame=%llu other=%llu",
                     static_cast<unsigned>(devices.size()),static_cast<unsigned>(history.entries().size()),
                     static_cast<unsigned long long>(readCount.load()),static_cast<unsigned long long>(readErrors.load()),
-                    static_cast<unsigned long long>(noReading.load()),static_cast<unsigned long long>(oldReference.load()),
+                    static_cast<unsigned long long>(noReading.load()),static_cast<unsigned long long>(readErrors.load()+noReading.load()),static_cast<unsigned long long>(oldReference.load()),
                     static_cast<unsigned long long>(missingDevice.load()),static_cast<unsigned long long>(staleFrame.load()),
                     static_cast<unsigned long long>(otherErrors.load()));
             }
@@ -745,7 +768,7 @@ extern "C" __declspec(dllexport) HRESULT WINAPI GameInputCreate(IGameInput** out
             if(log->valid())gameTrace.store(log.release());
         }
         if(cfg.mode==unified::Mode::invalid){trace("invalid Backend/Hybrid configuration");return E_INVALIDARG;}
-        trace("GameInput unified 0.1.0-beta.4 requested=%s priority=%s,%s fallback=%u",
+        trace("GameInput unified 0.1.0-rc.1 requested=%s priority=%s,%s fallback=%u",
             unified::modeName(cfg.mode),unified::modeName(cfg.priority.first),unified::modeName(cfg.priority.second),
             static_cast<unsigned>(cfg.fallback));
         HMODULE module=nullptr;

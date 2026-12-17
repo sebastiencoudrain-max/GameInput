@@ -55,15 +55,28 @@ template<class F>bool waitFor(F&& f){for(unsigned i=0;i<500;++i){if(f())return t
 int main(int argc,char** argv){
     CHECK(argc==2);
     const bool manual=std::strcmp(argv[1],"manual")==0,reverse=std::strcmp(argv[1],"reverse")==0;
-    CHECK(manual||reverse||std::strcmp(argv[1],"conservative")==0);
+    const bool adaptive=std::strcmp(argv[1],"adaptive")==0;
+    CHECK(manual||reverse||adaptive||std::strcmp(argv[1],"conservative")==0);
     SDL_SetMainReady();CHECK(SDL_InitSubSystem(SDL_INIT_GAMEPAD));
-    Pad pad;CHECK(pad.attach());SDL_UpdateJoysticks();
+    Pad pad;CHECK(pad.attach());
+    if(adaptive){
+        CHECK(SDL_SetJoystickVirtualButton(pad.joy,SDL_GAMEPAD_BUTTON_NORTH,false));
+        CHECK(SDL_SetJoystickVirtualAxis(pad.joy,SDL_GAMEPAD_AXIS_LEFT_TRIGGER,SDL_JOYSTICK_AXIS_MIN));
+        CHECK(SDL_SetJoystickVirtualAxis(pad.joy,SDL_GAMEPAD_AXIS_RIGHT_TRIGGER,SDL_JOYSTICK_AXIS_MIN));
+        CHECK(SetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_XINPUT",L"controlled"));
+        CHECK(SetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_BUTTONS",L"0"));
+    }
+    SDL_UpdateJoysticks();
     wchar_t ini[MAX_PATH]{};
     const auto length=GetFullPathNameW(L"gameinput.ini",MAX_PATH,ini,nullptr);
     CHECK(length&&length<MAX_PATH);
     CHECK(WritePrivateProfileStringW(L"Backend",L"Mode",L"Hybrid",ini));
     CHECK(WritePrivateProfileStringW(L"Backend",L"Priority",reverse?L"SDL3,XInput":L"XInput,SDL3",ini));
     CHECK(WritePrivateProfileStringW(L"SDL3",L"ShareSDL",L"1",ini));
+    if(adaptive){
+        CHECK(WritePrivateProfileStringW(L"Hybrid",L"Correlation",L"Adaptive",ini));
+        CHECK(WritePrivateProfileStringW(L"Hybrid",L"PairedOwner",L"Secondary",ini));
+    }
     if(manual){
         CHECK(WritePrivateProfileStringW(L"Hybrid",L"ManualOwnership",L"true",ini));
         CHECK(WritePrivateProfileStringW(L"Hybrid",L"PrimaryExclude",L"2",ini));
@@ -87,7 +100,7 @@ int main(int argc,char** argv){
         else CHECK(false);
         IGameInputReading* r=nullptr;CHECK(input->GetCurrentReading(GameInputKindGamepad,device,&r)==S_OK&&r);
         GameInputGamepadState state{};CHECK(r->GetGamepadState(&state));
-        if(info->vendorId==0)CHECK(state.buttons==GameInputGamepadA||state.buttons==GameInputGamepadB);
+        if(info->vendorId==0)CHECK(adaptive?state.buttons==0:(state.buttons==GameInputGamepadA||state.buttons==GameInputGamepadB));
         IGameInputReading* next=nullptr;
         CHECK(input->GetNextReading(r,GameInputKindGamepad,device,&next)==GAMEINPUT_E_READING_NOT_FOUND&&!next);
         r->Release();
@@ -105,6 +118,44 @@ int main(int argc,char** argv){
         for(auto* d:restored.devices)CHECK(d->GetDeviceInfo()->vendorId==0);
         IGameInputReading* stale=nullptr;CHECK(input->GetCurrentReading(GameInputKindGamepad,s,&stale)==GAMEINPUT_E_DEVICE_DISCONNECTED&&!stale);
     }
+    if(adaptive){
+        // Feed the same four distinctive actions to the synthetic X slot
+        // and actual SDL virtual pad, with a known short transport delay.
+        const wchar_t* codes[]={L"A",L"B",L"X",L"Y"};
+        const int buttons[]={SDL_GAMEPAD_BUTTON_SOUTH,SDL_GAMEPAD_BUTTON_EAST,SDL_GAMEPAD_BUTTON_WEST,SDL_GAMEPAD_BUTTON_NORTH};
+        for(unsigned i=0;i<4;++i){
+            CHECK(SetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_BUTTONS",codes[i]));
+            SDL_Delay(25);
+            CHECK(SDL_SetJoystickVirtualButton(pad.joy,buttons[i],true));
+            SDL_Delay(440);
+            if(i<3){
+                CHECK(SetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_BUTTONS",L"0"));SDL_Delay(25);
+                CHECK(SDL_SetJoystickVirtualButton(pad.joy,buttons[i],false));SDL_Delay(440);
+            }
+        }
+        // While the last button is held the owners must remain primary.
+        Enumeration held;CHECK(held.collect(input)&&held.devices.size()==2);
+        for(auto* d:held.devices)CHECK(d->GetDeviceInfo()->vendorId==0);
+        CHECK(SetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_BUTTONS",L"0"));SDL_Delay(25);
+        CHECK(SDL_SetJoystickVirtualButton(pad.joy,SDL_GAMEPAD_BUTTON_NORTH,false));SDL_Delay(450);
+        Enumeration mixed;CHECK(mixed.collect(input)&&mixed.devices.size()==2);
+        IGameInputDevice* transferred=nullptr;unsigned nativeCount=0;
+        for(auto* d:mixed.devices){if(d->GetDeviceInfo()->vendorId==0x1234)transferred=d;else if(d->GetDeviceInfo()->vendorId==0)++nativeCount;}
+        CHECK(transferred&&nativeCount==1);
+        unsigned staleCount=0;
+        for(auto* d:list.devices)if(!(d->GetDeviceStatus()&GameInputDeviceConnected))++staleCount;
+        CHECK(staleCount==1);
+        GameInputRumbleParams vibration{.1f,.2f,.3f,.4f};transferred->SetRumbleState(&vibration);
+        CHECK(waitFor([&]{return pad.low==6554&&pad.high==13107&&pad.left==19661&&pad.right==26214;}));
+        transferred->SetRumbleState(nullptr);CHECK(waitFor([&]{return pad.low==0&&pad.high==0&&pad.left==0&&pad.right==0;}));
+        CHECK(pad.detach());CHECK(waitFor([&]{return !(transferred->GetDeviceStatus()&GameInputDeviceConnected);}));
+        Enumeration restored;CHECK(restored.collect(input)&&restored.devices.size()==2);
+        for(auto* d:restored.devices)CHECK(d->GetDeviceInfo()->vendorId==0);
+        IGameInputReading* stale=nullptr;CHECK(input->GetCurrentReading(GameInputKindGamepad,transferred,&stale)==GAMEINPUT_E_DEVICE_DISCONNECTED&&!stale);
+        std::puts("Adaptive correlated route, neutral handoff, rumble and revocation PASS");
+    }
+    // Let the conservative probe emit a heartbeat after expected no-new-reading calls.
+    if(!manual&&!reverse&&!adaptive)SDL_Delay(5200);
     CHECK(shutdown()==S_OK&&shutdown()==S_FALSE);
     CHECK(backend(&selected)==S_FALSE&&selected==0);
     CHECK(SDL_WasInit(SDL_INIT_GAMEPAD)&SDL_INIT_GAMEPAD);

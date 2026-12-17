@@ -1,4 +1,4 @@
-name: Gameinput unified beta.4 - hybrid runtime
+name: Gameinput unified rc.1 - correlation and adaptive runtime
 on:
   push:
     branches: [Gameinput]
@@ -95,6 +95,10 @@ jobs:
           if errorlevel 1 exit /b 1
           cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%SDL_INCLUDE%" /I"%GAMEINPUT_SDK_INCLUDE%" unified\tests\hybrid_facade_probe.cpp /Fe:hybrid_facade_probe.exe /link "%SDL_LIB%"
           if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT unified\tests\correlation_tests.cpp /Fe:correlation_tests.exe
+          if errorlevel 1 exit /b 1
+          correlation_tests.exe
+          if errorlevel 1 exit /b 1
           dumpbin /exports package\gameinput.dll > package\EXPORTS.txt
           if errorlevel 1 exit /b 1
           dumpbin /dependents package\gameinput.dll > package\DEPENDENCIES.txt
@@ -112,6 +116,7 @@ jobs:
             @{ Name='invalid'; Mode='invalid-mode'; Priority=''; Fallback=''; Fixture=''; Selected=''; Attempts=0 },
             @{ Name='synthetic'; Mode='XInput'; Priority=''; Fallback=''; Fixture='connected'; Selected='xinput'; Attempts=1 },
             @{ Name='hybrid-missing'; Mode='Hybrid'; Priority='XInput,SDL3'; Fallback='true'; Fixture=''; Selected=''; Attempts=1 },
+            @{ Name='hybrid-invalid-options'; Mode='Hybrid'; Priority='XInput,SDL3'; Fallback='true'; Fixture=''; Selected=''; Attempts=0 },
             @{ Name='hybrid-invalid'; Mode='Hybrid'; Priority='XInput,XInput'; Fallback='true'; Fixture=''; Selected=''; Attempts=0 },
             @{ Name='auto-xinput'; Mode='Auto'; Priority='XInput,SDL3'; Fallback='true'; Fixture=''; Selected='xinput'; Attempts=1 },
             @{ Name='auto-sdl-fallback'; Mode='Auto'; Priority='SDL3,XInput'; Fallback='true'; Fixture=''; Selected='xinput'; Attempts=2 },
@@ -133,6 +138,7 @@ jobs:
               $lines = @('[Backend]',"Mode=$($case.Mode)")
               if ($case.Priority) { $lines += "Priority=$($case.Priority)" }
               if ($case.Fallback) { $lines += "Fallback=$($case.Fallback)" }
+              if ($name -eq 'hybrid-invalid-options') { $lines += @('[Hybrid]','Correlation=Observe','PairedOwner=Secondary') }
               $lines += @('[Logging]','Enabled=1')
               $lines | Set-Content -Encoding ascii "$dir/gameinput.ini"
             }
@@ -202,7 +208,7 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $log = Join-Path $PWD 'package/HYBRID_TESTS.txt'
-          foreach ($case in @('conservative','manual','reverse')) {
+          foreach ($case in @('conservative','manual','reverse','adaptive')) {
             $dir = Join-Path $PWD "hybrid-$case"
             New-Item -ItemType Directory -Path $dir | Out-Null
             Copy-Item fixtures/gameinput.dll,hybrid_facade_probe.exe $dir
@@ -217,6 +223,8 @@ jobs:
               $content = Get-Content $trace.FullName
               if (!($content | Select-String -Quiet -SimpleMatch 'backend selected=hybrid attempts=1')) { throw 'Hybrid not selected' }
               if (!($content | Select-String -Quiet -SimpleMatch 'hybrid candidate provider=xinput') -or !($content | Select-String -Quiet -SimpleMatch 'hybrid candidate provider=sdl3')) { throw 'Both engines not observed' }
+              if ($case -eq 'conservative' -and !($content | Select-String -Quiet -Pattern 'heartbeat .*errors=0 no_reading=[1-9][0-9]* legacy_errors=[1-9][0-9]*')) { throw 'Expected no-reading excluded from errors' }
+              if ($case -eq 'adaptive' -and (!($content | Select-String -Quiet -SimpleMatch 'adaptive=1') -or !($content | Select-String -Quiet -SimpleMatch 'adaptive=0'))) { throw 'Adaptive handoff missing from trace' }
               if ($case -eq 'manual' -and (!($content | Select-String -Quiet -SimpleMatch 'partition=manual-active') -or !($content | Select-String -Quiet -SimpleMatch 'partition=manual-revoked'))) { throw 'Missing partition lifecycle' }
               $content | Select-String 'hybrid (primary|candidate|route)|backend selected=' | ForEach-Object { $_.Line } | Add-Content $log
             } finally {
@@ -229,11 +237,11 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $info = (Get-Item package/gameinput.dll).VersionInfo
-          if ($info.FileVersion -ne '0.1.0-beta.4' -or !$info.IsPreRelease) { throw 'Wrong beta metadata' }
-          Copy-Item unified/gameinput.ini,unified/README.md,unified/VERSION,LICENSE,THIRD_PARTY_NOTICES.md package
+          if ($info.FileVersion -ne '0.1.0-rc.1' -or !$info.IsPreRelease) { throw 'Wrong RC metadata' }
+          Copy-Item unified/gameinput.ini,unified/README.md,unified/TEST_RC1_FR.md,unified/VERSION,LICENSE,THIRD_PARTY_NOTICES.md package
           Copy-Item -LiteralPath $env:SDL_DLL -Destination package/SDL3.dll
           Copy-Item -LiteralPath $env:SDL_LICENSE -Destination package/SDL3-LICENSE.txt
-          @("Source: $env:GITHUB_SHA","Version: 0.1.0-beta.4","Architecture: ${{ matrix.arch }}","Provided INI: Hybrid, XInput primary; missing INI defaults to XInput") | Set-Content -Encoding ascii package/BUILD_INFO.txt
+          @("Source: $env:GITHUB_SHA","Version: 0.1.0-rc.1","Architecture: ${{ matrix.arch }}","Provided INI: Hybrid, XInput primary, correlation observation only; missing INI defaults to XInput") | Set-Content -Encoding ascii package/BUILD_INFO.txt
           Push-Location package
           try {
             Get-ChildItem -File | Sort-Object Name | ForEach-Object {
@@ -242,6 +250,6 @@ jobs:
           } finally { Pop-Location }
       - uses: actions/upload-artifact@v4
         with:
-          name: gameinput-unified-0.1.0-beta.4-${{ matrix.arch }}
+          name: gameinput-unified-0.1.0-rc.1-${{ matrix.arch }}
           path: package/
           if-no-files-found: error

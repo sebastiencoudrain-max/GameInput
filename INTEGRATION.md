@@ -1,6 +1,6 @@
 # Gameinput — integration branch / branche d'intégration
 
-**GameInput unified 0.1.0-beta.4 — experimental common DLL, simultaneous hybrid provider inventory and conservative ownership.** Specialized engines still build separately. Do not mix or overwrite their standalone DLLs. No production release is created from this branch.
+**GameInput unified 0.1.0-rc.1 — candidate for physical testing, conservative hybrid plus correlation and opt-in controlled handoff.** Specialized engines still build separately. Do not mix or overwrite their standalone DLLs. No production release is created from this branch.
 
 This branch is the shared development laboratory for the future multi-backend GameInput runtime. The specialized branches remain independently maintained:
 
@@ -53,3 +53,8 @@ Auto considers initialization success only: ordered XInput/SDL3 attempts, explic
 ## 0.1.0-beta.4 — hybrid ownership laboratory
 
 Both providers initialize and poll in the common facade. Default hybrid publishes only the primary provider; the secondary is diagnostic-only while physical identity is uncertain. An explicitly asserted session-local partition can exercise mixed routing in controlled fixtures. No matching by VID/PID, logical slot or name; topology or incomplete inventory revokes manual ownership and stops prior outputs before restoring primary-only publication. Per-device output routing preserves XInput two-channel mixing and SDL four-channel output. Auto/exclusive behavior remains unchanged. Physical deduplication and runtime hot switching remain future work. See [unified configuration and limitations](unified/README.md).
+
+
+## 0.1.0-rc.1 — correlation and controlled handoff
+
+The planned beta.5–beta.8 work is consolidated in this candidate, without separate intermediate production artifacts. Observation-only by default; optional adaptive ownership makes a provisional one-to-one correlation, neutral handoff, stop barrier and fresh generation explicit. Revocation restores conservative ownership; no orphan secondary takeover after primary disappearance. Confidence depends on time and distinctive inputs, never model or slot identity. Tests simulate ambiguous/identical devices, temporal jitter, analog signals, generation revocation, stop failure, requalification, mixed rumble routing and stress. See [configuration and limits](unified/README.md) and [physical acceptance](unified/TEST_RC1_FR.md) before promotion. Source pins unchanged.

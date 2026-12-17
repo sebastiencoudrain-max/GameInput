@@ -1,12 +1,12 @@
-# GameInput unified — 0.1.0-beta.4
+# GameInput unified — 0.1.0-rc.1
 
-**Experimental beta: simultaneous XInput and SDL3 inventory with conservative ownership.** One gameinput.dll, common GameInput v0/v1 COM facade. Stable GameInput2XInput 1.5.0 and specialized SDL3 POC 0.7 remain unchanged. Beta.3 Auto selected each priority successfully in maintainer-reported RENNSPORT tests. Physical beta.4 validation is pending.
+**Release candidate for physical testing, not a production release.** Common GameInput v0/v1 COM facade, XInput and pinned SDL3 3.4.22. The independently maintained stable GameInput2XInput 1.5.0 and specialized SDL3 0.7 remain unchanged. The beta.4 conservative hybrid is the previously tested baseline; RC1 adds observation and opt-in experimental adaptive ownership. Simulation/CI acceptance is not physical certification.
 
-## Installation & configuration
+## Installation
 
-Use the archive matching the game's actual EXE architecture (x64 or x86). Back up the existing game-local DLL and INI. Copy **gameinput.dll, SDL3.dll (3.4.22) and gameinput.ini** beside the game EXE; retain the usual Wine/Proton gameinput=n,b override where needed. Never install to System32.
+Use the archive matching the actual game EXE architecture (x64/x86). Back up the preceding game-local DLL and INI. Copy gameinput.dll, SDL3.dll and gameinput.ini beside the game EXE, preserve the Wine/Proton gameinput=n,b override when needed. Never install to System32. See [French physical acceptance checklist](TEST_RC1_FR.md).
 
-The supplied configuration selects Hybrid with XInput primary:
+## Configuration
 
 ```ini
 [Backend]
@@ -16,6 +16,9 @@ Fallback=true
 
 [Hybrid]
 ManualOwnership=false
+; Observe is diagnostic only. Adaptive + Secondary/Capabilities is experimental.
+Correlation=Observe
+PairedOwner=Primary
 PrimaryExclude=none
 SecondaryInclude=none
 
@@ -26,23 +29,34 @@ ShareSDL=0
 Enabled=1
 ```
 
-- **Hybrid** initializes both providers and observes both on one owner thread. Both must initialize; Fallback is ignored. The first entry in Priority is the owner of all visible controllers by default. The other provider is observed and logged, not exposed or sent vibration. Swap Priority to SDL3,XInput to test the other owner. This is intentionally conservative: equal VID/PID, names, instance IDs, slot numbers or sampled input are not physical identity evidence. Even a healthy but empty primary does not automatically expose ambiguous secondary devices.
-- **Auto** retains beta.3 behavior: tries the first backend at startup, and only if initialization fails and Fallback=true attempts the second. A healthy empty inventory is success. No simultaneous providers or runtime switching. Invalid priority/fallback fails explicitly. In Hybrid and Auto, Priority must contain the two distinct backend names; case and surrounding whitespace are ignored.
-- **XInput** or **SDL3** forces one backend. Priority, Fallback and Hybrid options are ignored. Missing INI defaults to XInput. XInput alone needs no SDL3.dll. SDL3 or Hybrid requires the matching local SDL3.dll; the DLL is delay-loaded only when required. ShareSDL=1 is experimental and requires compatible same-module SDL already initialized on the caller main thread.
-- Selection is immutable for a process. Do not edit the INI while the game is running; restart after changes.
+- **Hybrid**: both providers initialize and poll on the same owner thread; both are required. The first entry in Priority is the default visible owner. Fallback is ignored for Hybrid. All secondary inventory that has no explicitly admitted route is hidden from the game.
+- **Auto**: exclusive first-success startup selection; a healthy empty inventory does not cause fallback. Only startup failure and Fallback=true permits trying the second. No hot-switch in Auto.
+- **XInput / SDL3**: force the selected provider. Missing INI defaults to XInput. XInput alone needs no SDL3.dll; SDL3 and Hybrid need the matching local DLL. ShareSDL=1 is an experimental same-module SDL owner option. Configuration is immutable for a process; restart between changes.
 
-### Experimental manual ownership (controlled fixture / research only)
+### Correlation (Hybrid)
 
-ManualOwnership=true enables an explicitly asserted, session-local partition. PrimaryExclude lists native IDs to suppress from the first provider; SecondaryInclude lists native IDs to publish from the other provider. 'none' is empty. IDs are decimal, nonzero, unique; at most 16 per list. At least one included secondary is required; excludes may not outnumber includes. Missing IDs or incomplete initial inventory reject the partition and retain conservative primary-only visibility. These IDs are NOT persistent hardware identities and cannot safely be guessed or reused across processes. Do not enable this on real hardware without independently establishing the current mapping; there is no automatic correspondence proof. Any observed native connection, generation or inventory completeness change revokes manual ownership for the rest of the process; stops are retried before primary-only routing is restored. Undetectable native slot reassignment remains a limitation. Each published logical ID/epoch routes to exactly one backend; no cross-provider vibration broadcast.
+| Correlation | PairedOwner | Behavior |
+|---|---|---|
+| Off | Primary | beta.4 conservative inventory behavior |
+| Observe (default) | Primary | correlation diagnostics only; never switches routes |
+| Adaptive (experimental, opt-in) | Primary | observation, no transfer |
+| Adaptive (experimental, opt-in) | Secondary | prefer the secondary for provisionally correlated pairs |
+| Adaptive (experimental, opt-in) | Capabilities | prefer secondary only if it adds a supported motor channel without losing another |
+
+Invalid option combinations fail explicitly. ManualOwnership=true is incompatible with Adaptive; former manual partition is still a controlled research facility, not evidence of physical mapping.
+
+The correlator uses one owner clock, a 120 ms matching window and uniquely matched *changes* in digital/quantized analog state. It waits twice the window, requires at least four distinctive matches spanning 300 ms, at least three distinct non-neutral signatures, one-to-one pairing and no competing match. Idle readings and topology hints alone cannot confirm a pair. Ambiguous/unmatched changes invalidate evidence, as do incomplete inventories, native lease changes, clock regression, excessive event cardinality and 30 s without distinctive corroboration. Quantization is conservative; imperfect mappings or high-latency input may never correlate. Equal VID/PID, names, enumeration slots and epochs are not identity evidence. Even confirmed is a provisional statistical hypothesis, not proof.
+
+Adaptive can hand off a provisionally matched pair to secondary only after both pad states are neutral for at least 150 ms and queued edges are settled. The original owner is suppressed; other primary controllers remain visible, enabling mixed routing. Stop both providers' previously issued outputs before committing changed ownership; retry failed stops and block new nonzero output. Every changed logical route receives a new lease/identity and emits normal departure/arrival events. Revert to primary on evidence loss; incomplete primary produces no fresh frame. No automatic publication of orphan/unmatched secondary or failover after primary disappearance: physical identity cannot be guaranteed across lost native generations. Games may not follow a logical reconnect; opt in only after testing. No automatic physical deduplication claimed for all possible devices and no seamless transfer claimed.
+
+### Manual ownership (research only)
+
+ManualOwnership=true, PrimaryExclude and SecondaryInclude accept decimal nonzero native IDs unique within each list (max 16, none empty). At least one included secondary required, exclusions may not outnumber inclusions. This is a session-local external assertion, not a mapping inferred by the DLL. Incomplete initial inventory or missing IDs rejects it; any observed topology or completeness change revokes it for the process. Do not copy fixture IDs into actual hardware INIs without independent current evidence.
 
 ## Diagnostics
 
-gameinput-unified-PID.log records backend attempt/selection, hybrid inventory counts, completeness, partition and owner routes (bounded 256 KiB). Heartbeats split read failures into no_reading, old_reference, missing_device, stale_frame and other. no_reading can indicate that there is no newer reading (not necessarily a hardware error); no artificial repeated snapshots are generated. Counts describe instrumented cached read/find calls, not every unsupported API call. Diagnostic export GameInputUnifiedGetBackend(UINT32*): 0/S_FALSE = not active; 1 = XInput; 2 = SDL3; 3 = Hybrid. Pump/shutdown diagnostic exports remain.
+gameinput-unified-PID.log records inventories, routes, partition, adaptive planned count and stop_pending, correlation candidates (native ID/epoch, matches, distinct, confirmed), temporal topology hints and heartbeat. Correlation reports rate-limited to one per second. Candidate statistics are bounded; absence of a log entry is not proof of no input. Heartbeat errors excludes no_reading (normal absent new reading); legacy_errors is errors + no_reading; old_reference, missing_device, stale_frame, other remain distinct. API return values unchanged. GetBackend diagnostic returns 1 XInput, 2 SDL3, 3 Hybrid. Explicit diagnostic pump/shutdown remain.
 
-## Architecture and limitations
+## Limitations and CI
 
-Common facade derives from pinned SDL3 POC 0.7 v0/v1 runtime, with beta.1 value contract. XInput legacy four-to-two motor mixing is applied only to XInput-owned routes; SDL uses four channels where supported. Owner polls every 8 ms; pulses bounded 250 ms, explicit stop and shutdown; no guaranteed autonomous stop after process kill. XInput VID/PID unknown. No full GameInput API conformity, DirectInput, automatic physical deduplication, runtime hot switch, or new production release claimed. Generic DLL is independent of the private Batocera Bluetooth priority service.
-
-CI: portable hybrid policy tests and x86/x64 isolated Windows fixture tests with real SDL virtual input and synthetic XInput, plus all beta.3 regression probes and independent specialized builds. Fixtures are never shipped. Physical RENNSPORT/Proton testing remains separate.
-
-Next: validate both conservative primary orders on the arcade cabinet, compare heartbeat counters, and pursue independent physical identity/correlation before enabling automatic mixed ownership.
+One common facade, owner poll 8 ms; pulses bounded 250 ms, XInput four-to-two output mix and SDL distinct four channels where supported. No guaranteed output stop after process kill; native slot reassignment invisible to backend remains a limitation. No full Microsoft GameInput conformance, DirectInput, other games or physical validation implied. No dependency on private service mechanisms. CI uses portable deterministic simulated clocks and independent archived SDK probes; Windows hybrid tests use actual SDL virtual gamepads and isolated synthetic XInput DLL fixture (never shipped). No release tag or stable promotion is automated by this branch.

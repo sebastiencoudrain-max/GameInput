@@ -6,10 +6,26 @@
 #include <vector>
 
 namespace unified {
+enum class CorrelationMode { invalid, off, observe, adaptive };
+enum class PairedOwner { invalid, primary, secondary, capabilities };
+inline CorrelationMode parseCorrelation(std::wstring_view value)noexcept{
+    return same(value,L"off")?CorrelationMode::off:same(value,L"observe")?CorrelationMode::observe:
+        same(value,L"adaptive")?CorrelationMode::adaptive:CorrelationMode::invalid;
+}
+inline PairedOwner parsePairedOwner(std::wstring_view value)noexcept{
+    return same(value,L"primary")?PairedOwner::primary:same(value,L"secondary")?PairedOwner::secondary:
+        same(value,L"capabilities")?PairedOwner::capabilities:PairedOwner::invalid;
+}
+inline const char* correlationName(CorrelationMode m)noexcept{
+    return m==CorrelationMode::off?"off":m==CorrelationMode::observe?"observe":m==CorrelationMode::adaptive?"adaptive":"invalid";
+}
+
 // Manual assertion of a session-local partition, not physical identity.
 struct HybridConfig {
     Mode primary=Mode::xinput;
     bool manual=false;
+    CorrelationMode correlation=CorrelationMode::observe;
+    PairedOwner pairedOwner=PairedOwner::primary;
     std::vector<std::uint32_t> excludePrimary,includeSecondary;
 };
 inline bool parseIds(std::wstring_view value,std::vector<std::uint32_t>& out){
@@ -36,7 +52,9 @@ inline bool parseIds(std::wstring_view value,std::vector<std::uint32_t>& out){
     out=std::move(result);return true;
 }
 inline bool validHybrid(const HybridConfig& c)noexcept{
-    if(!exclusive(c.primary))return false;
+    if(!exclusive(c.primary)||c.correlation==CorrelationMode::invalid||c.pairedOwner==PairedOwner::invalid)return false;
+    if(c.manual&&c.correlation==CorrelationMode::adaptive)return false;
+    if(c.correlation!=CorrelationMode::adaptive&&c.pairedOwner!=PairedOwner::primary)return false;
     if(!c.manual)return c.excludePrimary.empty()&&c.includeSecondary.empty();
     // A partition is explicit. Never activate a secondary for an empty
     // declaration or infer pairs by equal IDs/metadata.

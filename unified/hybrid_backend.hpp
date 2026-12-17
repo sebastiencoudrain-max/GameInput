@@ -1,6 +1,8 @@
 #pragma once
 #include "backend.hpp"
 #include "hybrid_config.hpp"
+#include "correlation.hpp"
+#include <chrono>
 #include <algorithm>
 #include <memory>
 #include <iterator>
@@ -19,24 +21,13 @@ inline const char* partitionName(Partition p)noexcept{
     default:return "conservative";
     }
 }
-struct NativeKey {
-    Mode provider=Mode::invalid;
-    Connection connection{};
-};
-inline bool operator==(const NativeKey& a,const NativeKey& b)noexcept{
-    return a.provider==b.provider&&a.connection==b.connection;
-}
-struct HybridCandidate {
-    NativeKey key;
-    ControllerValue value;
-};
 struct HybridRoute {
     NativeKey source;
     ControllerValue logical;
     std::optional<Snapshot> snapshot;
 };
 struct HybridStatus {
-    std::size_t primaryCount=0,secondaryCount=0,visible=0;
+    std::size_t primaryCount=0,secondaryCount=0,visible=0,adaptiveCount=0;
     bool primaryComplete=false,secondaryComplete=false,stopPending=false;
     Partition partition=Partition::conservative;
     std::uint64_t revision=0;
@@ -51,6 +42,9 @@ class HybridBackend final : public InputBackend {
     InputBackend& xinput_;
     InputBackend& sdl_;
     const HybridConfig config_;
+    Correlator correlation_;
+    struct Transfer {NativeKey primary,secondary;};
+    std::vector<Transfer> transfers_;
     std::vector<HybridCandidate> observed_;
     std::vector<NativeKey> baseline_;
     std::vector<HybridRoute> routes_;
@@ -74,21 +68,63 @@ class HybridBackend final : public InputBackend {
             return c.key.provider==mode&&c.key.connection.id==id;});
     }
     bool selected(const NativeKey& k)const noexcept{
-        if(status_.partition!=Partition::active)return k.provider==config_.primary;
+        if(status_.partition!=Partition::active){
+            const auto transfer=std::find_if(transfers_.begin(),transfers_.end(),[&](const auto& t){
+                return t.primary==k||t.secondary==k;});
+            if(transfer!=transfers_.end())return transfer->secondary==k;
+            return k.provider==config_.primary;
+        }
         return k.provider==config_.primary
             ?!hasId(config_.excludePrimary,k.connection.id)
             :hasId(config_.includeSecondary,k.connection.id);
+    }
+    const ControllerValue* candidate(NativeKey key)const noexcept{
+        const auto found=std::find_if(observed_.begin(),observed_.end(),[&](const auto& c){return c.key==key;});
+        return found==observed_.end()?nullptr:&found->value;
+    }
+    bool preferSecondary(const Evidence& e)const noexcept{
+        if(config_.pairedOwner==PairedOwner::secondary)return true;
+        if(config_.pairedOwner!=PairedOwner::capabilities)return false;
+        const auto* p=candidate(e.primary);const auto* s=candidate(e.secondary);
+        if(!p||!s)return false;
+        // Never trade away an available motor channel to gain another.
+        return (!p->mainRumble||s->mainRumble)&&(!p->triggerRumble||s->triggerRumble)&&
+            ((!p->mainRumble&&s->mainRumble)||(!p->triggerRumble&&s->triggerRumble));
+    }
+    bool planTransfers(std::uint64_t now){
+        std::vector<Transfer> next;
+        if(!config_.manual&&config_.correlation==CorrelationMode::adaptive){
+            for(const auto& e:correlation_.evidence())if(e.confirmed()&&candidate(e.primary)&&candidate(e.secondary)&&preferSecondary(e)){
+                const bool existing=std::any_of(transfers_.begin(),transfers_.end(),[&](const auto& t){return t.primary==e.primary&&t.secondary==e.secondary;});
+                // Switching a live pair is a deliberate disconnect/connect
+                // with a fresh lease. Do not start a switch while controls
+                // are active; revoke immediately if evidence is invalid.
+                if(existing||(correlation_.quiet(e.primary,now)&&correlation_.quiet(e.secondary,now)))
+                    next.push_back({e.primary,e.secondary});
+            }
+        }
+        const bool changed=next.size()!=transfers_.size()||std::any_of(next.begin(),next.end(),[&](const auto& t){
+            return std::none_of(transfers_.begin(),transfers_.end(),[&](const auto& prev){return prev.primary==t.primary&&prev.secondary==t.secondary;});});
+        transfers_=std::move(next);status_.adaptiveCount=transfers_.size();return changed;
     }
     std::vector<HybridRoute>::iterator findRoute(Connection c){
         return std::find_if(routes_.begin(),routes_.end(),[&](const auto& r){return r.logical.connection==c;});
     }
 public:
     HybridBackend(InputBackend& x,InputBackend& s,HybridConfig config)
-        :xinput_(x),sdl_(s),config_(std::move(config)){}
+        :xinput_(x),sdl_(s),config_(std::move(config)),correlation_(config_.primary){}
     const HybridStatus& status()const noexcept{return status_;}
     const auto& candidates()const noexcept{return observed_;}
     const auto& routes()const noexcept{return routes_;}
+    const Correlator& correlation()const noexcept{return correlation_;}
+    CorrelationMode correlationMode()const noexcept{return config_.correlation;}
     BackendBatch poll()override{
+        const auto now=static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::microseconds>(
+            std::chrono::steady_clock::now().time_since_epoch()).count());
+        return pollAt(now);
+    }
+    // Deterministic owner-clock injection for portable simulation.
+    BackendBatch pollAt(std::uint64_t now){
         complete_=false;
         auto primary=provider(config_.primary).poll();
         auto other=provider(secondary()).poll();
@@ -112,6 +148,19 @@ public:
             (!primary.complete||!other.complete||!sameKeys(baseline_,nowKeys))){
             status_.partition=Partition::revoked;
             status_.stopPending=true;
+        }
+        bool transferChanged=false;
+        if(config_.correlation!=CorrelationMode::off){
+            std::vector<SignalSample> samples;
+            bool available=primary.complete&&other.complete;
+            if(available)for(const auto& c:observed_){
+                auto sample=provider(c.key.provider).latest(c.key.connection);
+                if(!sample){available=false;break;}
+                samples.push_back({c.key,sample->state});
+            }
+            correlation_.observe(samples,available,now);
+            transferChanged=planTransfers(now);
+            if(transferChanged)status_.stopPending=true;
         }
         // Both adapters track only outputs issued by us. Retry before
         // publishing the restored primary; never route a new start while
@@ -155,7 +204,7 @@ public:
         status_.visible=routes_.size();
         if(!sameKeys(oldKeys,nowKeys)||status_.primaryComplete!=previous.primaryComplete||
             status_.secondaryComplete!=previous.secondaryComplete||status_.partition!=previous.partition||
-            status_.visible!=previous.visible||status_.stopPending!=previous.stopPending||!status_.revision)
+            status_.visible!=previous.visible||status_.stopPending!=previous.stopPending||transferChanged||!status_.revision)
             ++status_.revision;
         complete_=batch.complete;return batch;
     }

@@ -17,4 +17,4 @@ if actual != entry["tree"]:
 print(f"Verified SDL3 source tree: {actual} (upstream {entry['commit']})")
 print(f"XInput baseline: {manifest['sources']['xinput']['commit']}")
 assert manifest["unifiedVersion"] == (root / "unified" / "VERSION").read_text(encoding="utf-8").strip()
-print(f"Unified {manifest['unifiedVersion']}: hybrid ownership beta; specialized engines still built independently.")
+print(f"Unified {manifest['unifiedVersion']}: correlation/adaptive release candidate; specialized engines still built independently.")
