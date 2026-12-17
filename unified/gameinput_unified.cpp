@@ -416,10 +416,14 @@ struct Runtime {
             if(complete){
                 auto reply=session->read(lease);
                 if(reply.access==Access::ok)sample=reply.snapshot;
-            }else if(partial&&xPort){
-                if(mode==unified::Mode::xinput)sample=xPort->confirmedLatest(lease.connection);
-                else if(hybridPort)sample=hybridPort->partialLatest(lease.connection,
-                    [this](Connection c){return xPort->confirmedLatest(c);});
+            }else if(partial){
+                // Exclusive mode transfers ownership of xPort into port.
+                // Hybrid keeps the native adapter separately owned.
+                if(mode==unified::Mode::xinput)
+                    sample=static_cast<unified::XInputBackend*>(port.get())->confirmedLatest(lease.connection);
+                else if(hybridPort&&xPort)
+                    sample=hybridPort->partialLatest(lease.connection,
+                        [this](Connection c){return xPort->confirmedLatest(c);});
             }
             if(!sample)continue;
             readable.push_back(item.first);
