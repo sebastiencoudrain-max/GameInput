@@ -1,0 +1,78 @@
+name: Publish a verified unified RC (manual)
+on:
+  workflow_dispatch:
+    inputs:
+      source_sha:
+        description: Exact current main commit SHA (40 lowercase hex digits)
+        required: true
+        type: string
+      runtime_run_id:
+        description: Successful unified-beta-runtime workflow run ID for this SHA
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: publish-unified-rc
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      SOURCE_SHA: ${{ inputs.source_sha }}
+      RUN_ID: ${{ inputs.runtime_run_id }}
+    steps:
+      - name: Checkout trusted publishing utility
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Verify source, all CI gates and run provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_SHA" =~ ^[0-9a-f]{40}$ && "$RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$(gh api "repos/$REPO/git/ref/heads/main" --jq .object.sha)" == "$SOURCE_SHA" ]]
+          [[ "$SOURCE_SHA" == "$GITHUB_SHA" ]]
+          version="$(cat unified/VERSION)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]
+          gh api "repos/$REPO/actions/runs/$RUN_ID" | jq -e --arg sha "$SOURCE_SHA" --arg repo "$REPO" '
+            .head_sha == $sha and .head_branch == "main" and .head_repository.full_name == $repo and
+            .path == ".github/workflows/unified-beta-runtime.yml" and .status == "completed" and .conclusion == "success"'
+          for workflow in unified-beta-runtime.yml unified-portable.yml main.yml sdl3-integration.yml guided-probe.yml; do
+            gh api "repos/$REPO/actions/workflows/$workflow/runs?head_sha=$SOURCE_SHA&branch=main&status=success&per_page=100" |
+              jq -e --arg sha "$SOURCE_SHA" '.workflow_runs | any(.head_sha == $sha and .head_branch == "main" and .conclusion == "success")' >/dev/null
+          done
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          echo "TAG=gameinput-unified-$version" >> "$GITHUB_ENV"
+      - name: Download exact x86 and x64 artifacts and validate packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for arch in x86 x64; do
+            name="gameinput-unified-$VERSION-$arch"
+            gh run download "$RUN_ID" --repo "$REPO" --name "$name" --dir "dist/$name"
+          done
+          python3 scripts/verify-unified-release.py dist "$VERSION" "$SOURCE_SHA"
+      - name: Create immutable tag and pre-release (never Latest)
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Refuse pre-existing tags; a failed publish after tag creation requires manual review.
+          gh api "repos/$REPO/git/matching-refs/tags/$TAG" |
+            jq -e --arg ref "refs/tags/$TAG" 'all(.[]; .ref != $ref)' >/dev/null
+          gh api --method POST "repos/$REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$SOURCE_SHA" >/dev/null
+          [[ "$(gh api "repos/$REPO/git/ref/tags/$TAG" --jq .object.sha)" == "$SOURCE_SHA" ]]
+          gh release create "$TAG" "dist/gameinput-unified-$VERSION-x86.zip" "dist/gameinput-unified-$VERSION-x64.zip" "dist/SHA256SUMS.txt" \
+            --repo "$REPO" --verify-tag --prerelease --latest=false \
+            --title "GameInput unified $VERSION — pre-release" \
+            --notes "Automated candidate from $SOURCE_SHA; successful CI run $RUN_ID. Verify SHA256SUMS.txt. Physical Windows, controllers and Wine/Proton require separate acceptance. This does not replace the stable release."
