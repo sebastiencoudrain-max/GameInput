@@ -32,11 +32,36 @@ namespace guided_v1
         return prerequisiteOk ? whenOk : Verdict::Skip;
     }
 
-    // 0 no failure, 1 DLL could not be loaded, 2 argument error, 3 at least one failure.
-    inline int exitCode(const Tally& t, bool loadFailed, bool argumentError)
+    // Operator expectation about the controller (never guessed by the probe).
+    enum class Expect { Unknown, Present, Absent };
+
+    struct ArrivalVerdict { Verdict verdict; const char* reason; };
+
+    // Distinguishes: unknown absence, expected absence, unexpected absence, and an
+    // inconsistent façade (a usable reading although no device was announced).
+    inline ArrivalVerdict classifyArrival(Expect expect, bool registeredOk, bool tokenNonZero,
+        bool arrived, bool readingWithoutArrival)
+    {
+        if (!registeredOk) return {Verdict::Fail, "register_failed"};
+        if (!tokenNonZero) return {Verdict::Fail, "token_zero"};
+        if (arrived)
+            return expect == Expect::Absent ? ArrivalVerdict{Verdict::Fail, "unexpected_presence"}
+                                            : ArrivalVerdict{Verdict::Pass, ""};
+        if (readingWithoutArrival) return {Verdict::Fail, "reading_without_arrival"};
+        if (expect == Expect::Present) return {Verdict::Fail, "unexpected_absence"};
+        if (expect == Expect::Absent) return {Verdict::Pass, "absence_expected"};
+        return {Verdict::Skip, "no_device_unconfirmed"};
+    }
+
+    // Exit codes: 0 no failure, 1 DLL not loaded, 2 argument error, 3 at least one
+    // failure, 4 teardown blocked (watchdog), 5 log incomplete (not usable as evidence).
+    inline int exitCode(const Tally& t, bool loadFailed, bool argumentError,
+        bool teardownBlocked = false, bool logIncomplete = false)
     {
         if (argumentError) return 2;
         if (loadFailed) return 1;
+        if (teardownBlocked) return 4;
+        if (logIncomplete) return 5;
         return t.fail ? 3 : 0;
     }
 

@@ -12,15 +12,35 @@ utilisés à la compilation par la CI, jamais versionnés). Chaque étape consig
 ## Utilisation
 
 ```text
-gameinput_guided_probe_v1.exe C:\chemin\gameinput.dll [--out journal.jsonl] [--rumble]
-gameinput_guided_probe_v1.exe --selftest | --help
+gameinput_guided_probe_v1.exe C:\chemin\gameinput.dll [options]
+  --out journal.jsonl        créé en exclusivité : un fichier existant (ou la DLL) n'est jamais écrasé
+  --expect-device            manette branchée et allumée (confirmé par vous) : son absence est un ÉCHEC
+  --expect-no-device         aucune manette branchée : sa présence est un ÉCHEC
+  --wait-ms N                fenêtre d'observation des arrivées (défaut 1500 ms, 0 à 60000)
+  --rumble                   ajoute une vibration brève (basse fréquence 30 %, 0,5 s), jamais par défaut
+  --teardown-timeout S       garde-fou si UnregisterCallback ne rend pas la main (défaut 30 s)
+  --selftest | --help
 ```
 
-- `--rumble` ajoute une vibration brève (basse fréquence 30 %, 0,5 s), jamais par défaut, et
-  seulement après une lecture valide. L'arrêt est envoyé même sur Ctrl+C.
-- Sans manette, les étapes qui en dépendent sont `skip` (raison `no_device`), **jamais en échec**.
-  Un échec de chargement, de factory ou de `QueryInterface` reste un échec.
-- Codes de retour : 0 aucun échec · 1 DLL non chargée · 2 arguments · 3 au moins un échec.
+- **Sans `--expect-*`, l'absence de manette est `skip` (`no_device_unconfirmed`) : ce n'est pas un
+  succès matériel.** Avec `--expect-device`, l'absence est un échec ; avec `--expect-no-device`,
+  la présence en est un. Les deux options sont exclusives.
+- Si **aucune arrivée** n'est annoncée alors qu'une lecture utilisable existe, c'est un **échec**
+  (`reading_without_arrival`) : la façade est incohérente, pas absente de matériel.
+- Un token nul après un enregistrement réussi est un échec. Un `UnregisterCallback` qui renvoie
+  faux est un **échec** (le contexte et la DLL sont conservés, volontairement).
+- Un `UnregisterCallback` qui ne rend pas la main au bout du garde-fou termine le processus
+  (code 4) **sans décharger la DLL**. Ce garde-fou est interne ; un délai externe de processus peut
+  s'y ajouter côté harnais.
+- Codes de retour : 0 aucun échec · 1 DLL non chargée · 2 arguments / fichier refusé ·
+  3 au moins un échec · 4 désinscription bloquée · 5 journal incomplet (inutilisable comme preuve).
+- Le chemin de la DLL est rendu absolu **avant** le hachage et le chargement ; l'étape
+  `loaded_module_identity` vérifie que le fichier réellement chargé a le même SHA-256 (sans
+  publier de chemin).
+- Les vibrations : l'arrêt est envoyé **avant** les questions. La sonde ne peut pas observer la
+  vibration physique ; elle consigne vos réponses « senti ? » puis « arrêtée ? ». Si le moteur
+  n'est pas annoncé par `GetDeviceInfo`, l'étape est `skip` (`motor_not_advertised`), à ne pas
+  confondre avec « non senti ». Ctrl+C n'interrompt pas une question en attente de réponse.
 - Architecture : l'exe x64 ne charge qu'une DLL x64, l'exe x86 qu'une DLL x86.
 
 ## Étapes
@@ -28,9 +48,10 @@ gameinput_guided_probe_v1.exe --selftest | --help
 | Id | Contrôle |
 |---|---|
 | `v1/load` | `LoadLibraryExW` du chemin explicite |
+| `v1/loaded_module_identity` | le fichier réellement chargé a le SHA-256 calculé avant chargement |
 | `v1/factory_name` | export `GameInputCreate` par nom |
-| `v1/factory_ordinal` | export par **ordinal 1** ; doit être **la même adresse** que par nom |
-| `v1/create` | appel de la factory ; HRESULT, pointeur non nul |
+| `v1/factory_ordinal` | export par **ordinal 1** ; même adresse que par nom. L'ordinal 1 est une exigence du cas Proton #10366 et des paquets RC4 ; **ne pas le généraliser** à tous les runtimes Microsoft |
+| `v1/create` | appel de l'export dynamique (jamais de l'inline `GameInputCreate` du SDK) ; HRESULT, pointeur non nul |
 | `v1/qi_v1` | `QueryInterface(IGameInput` v1`)` |
 | `v1/qi_iunknown_identity` | `IUnknown` du pointeur de base et de l'interface v1 : même pointeur |
 | `v1/timestamp` | `GetCurrentTimestamp` non nul, non décroissant |
@@ -38,8 +59,12 @@ gameinput_guided_probe_v1.exe --selftest | --help
 | `v1/device_info` | `GetDeviceInfo` : VID/PID, entrées et moteurs annoncés |
 | `v1/first_reading` | `GetCurrentReading` : HRESULT |
 | `v1/gamepad_state` | `GetGamepadState` : boutons, gâchettes, sticks |
-| `v1/rumble_bounded` | vibration brève (opt-in) + question à l'opérateur |
+| `v1/rumble_bounded`, `v1/rumble_stopped` | vibration brève (opt-in), réponses de l'opérateur |
 | `v1/callback_teardown` | `StopCallback` puis `UnregisterCallback(token)` hors de tout callback ; durée |
+
+Les méthodes qui renvoient `void` ou `bool` (`GetGamepadState`, `SetRumbleState`) ne produisent pas de
+HRESULT : le journal enregistre le booléen retourné, pas un code inventé. Non mesuré (reporté) : `infoSize`
+et famille d'appareil, durées par étape, `QueryInterface` v0 informatif.
 
 Non mesuré : `QueryInterface` v0 (nécessiterait l'en-tête v0 ; voir la sonde v0), historique des
 lectures, callbacks de lecture, hotplug, multi-manette, latence, et toute méthode que le jeu appelle
@@ -52,12 +77,31 @@ confidentialité : ni nom d'utilisateur, ni nom de machine, ni chemin complet, n
 Le paquet SDK de compilation figure (`sdk_package`). Les journaux réels restent hors du dépôt public.
 Relisez-les avant tout partage.
 
-Comparaison de deux journaux (même DLL, Windows et Proton) :
-`python tools\guided_probe\compare_guided_logs.py windows.jsonl proton.jsonl`
-(le script compare `verdict` ; les champs `v1_*` détaillés seront ajoutés si besoin).
+Comparaison de deux journaux :
+`python tools\guided_probe\compare_guided_logs.py windows.jsonl proton.jsonl --mode same-dll --strict`
+
+- `--mode same-dll` : exige la **même DLL** (SHA-256), même architecture, même version de sonde, même
+  paquet SDK et mêmes attentes ; sinon le résultat est une erreur d'entrée (code 2). Le mode par défaut,
+  `reference`, accepte un SHA différent (runtime de référence contre DLL du projet) mais jamais deux
+  architectures ni deux sondes différentes.
+- `--strict` rejette un journal tronqué (sans enregistrement `summary`). Les identifiants dupliqués sont
+  toujours une erreur.
+- Sont comparés : verdicts, HRESULT, présence des exports, identité des pointeurs (booléens), nombre
+  d'arrivées, statuts, teardown. Ne sont **pas** comparés : adresses, horodatages, valeurs analogiques
+  exactes.
+- Un résultat **sans aucune preuve avec manette** dans l'un des journaux est « non concluant » (code 3) :
+  il ne démontre jamais une compatibilité.
 
 ## Tests de l'outil
 
-`tests/tools/guided_probe_v1/probe_v1_logic_tests.cpp` : règles de verdict (absence de manette ≠ échec,
-factory nom/ordinal, code de retour) sous g++ avec ASan/UBSan. CI : compilation MSVC x86/x64 contre le
-header v1 épinglé, `--help`, `--selftest`.
+- `tests/tools/guided_probe_v1/probe_v1_logic_tests.cpp` : règles de verdict, classification des arrivées
+  (absence inconnue / attendue / inattendue, lecture sans arrivée), codes de retour, et `ArrivalBook`
+  (comptage de références, arrivée tardive, concurrence) sous ASan/UBSan et ThreadSanitizer.
+- `tests/tools/guided_probe_v1/test_compare_v1.py` : comparateur (colonnes v1, métadonnées, journal tronqué,
+  doublons, résultat non concluant).
+- CI : compilation MSVC x86/x64 contre le header v1 épinglé, `--help`, `--selftest`, et **tests de chemins
+  négatifs** sur trois DLL volontairement cassées (factory en échec, `QueryInterface` refusé, export
+  absent), fichier non-DLL, entrée illisible, journal existant non écrasé, DLL d'entrée jamais écrasée.
+- **Limite :** ces DLL cassées ne testent pas le chemin positif. Le chemin « appareil synthétique » et
+  « aucun appareil » sur la DLL fixture du runtime unifié reste à brancher dans le workflow du runtime
+  (voir `reviews/claude-response.md`, section X). La CI fixture ne remplace pas un essai de la DLL livrée.

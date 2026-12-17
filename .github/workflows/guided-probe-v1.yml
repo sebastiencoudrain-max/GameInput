@@ -9,6 +9,7 @@ on:
       - 'tools/guided_probe_v1/**'
       - 'tools/guided_probe/guided_probe_core.h'
       - 'tests/tools/guided_probe_v1/**'
+      - 'tools/guided_probe/compare_guided_logs.py'
       - 'scripts/prepare-gameinput-sdk.ps1'
       - '.github/workflows/guided-probe-v1.yml'
   pull_request:
@@ -16,6 +17,7 @@ on:
       - 'tools/guided_probe_v1/**'
       - 'tools/guided_probe/guided_probe_core.h'
       - 'tests/tools/guided_probe_v1/**'
+      - 'tools/guided_probe/compare_guided_logs.py'
       - '.github/workflows/guided-probe-v1.yml'
   workflow_dispatch:
 permissions:
@@ -36,6 +38,15 @@ jobs:
           set -euo pipefail
           g++ -std=c++14 -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-sanitize-recover=all tests/tools/guided_probe_v1/probe_v1_logic_tests.cpp -o v1-logic-tests
           ./v1-logic-tests
+      - name: Arrival book and policy tests (ThreadSanitizer)
+        run: |
+          set -euo pipefail
+          g++ -std=c++14 -O1 -g -fsanitize=thread -pthread tests/tools/guided_probe_v1/probe_v1_logic_tests.cpp -o v1-logic-tests-tsan
+          TSAN_OPTIONS=halt_on_error=1 ./v1-logic-tests-tsan
+      - name: Comparator tests (v0 and v1 logs)
+        run: |
+          python3 -I tests/tools/guided_probe/test_compare_guided_logs.py
+          python3 -I tests/tools/guided_probe_v1/test_compare_v1.py
   build:
     runs-on: windows-2022
     timeout-minutes: 15
@@ -69,6 +80,59 @@ jobs:
           if errorlevel 1 exit /b 1
           gameinput_guided_probe_v1_${{ matrix.arch }}.exe --selftest
           if errorlevel 1 exit /b 1
+      - name: Negative-path smoke tests (broken DLLs, exit codes, exclusive log)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $arch = '${{ matrix.arch }}'
+          $probe = ".\gameinput_guided_probe_v1_$arch.exe"
+          $vc = "$env:ProgramFiles\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvarsall.bat"
+          $dir = Join-Path $env:RUNNER_TEMP "neg-$arch"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          $src = (Resolve-Path tests\tools\guided_probe_v1\neg_gameinput.cpp).Path
+          $defs = (Resolve-Path tests\tools\guided_probe_v1).Path
+          cmd /c "call `"$vc`" $arch && cd /d `"$dir`" && cl /nologo /LD /DNEG_FACTORY_FAIL `"$src`" /Fe:neg_factory_fail.dll /link /DEF:`"$defs\neg_create.def`" && cl /nologo /LD /DNEG_QI_FAIL `"$src`" /Fe:neg_qi_fail.dll /link /DEF:`"$defs\neg_create.def`" && cl /nologo /LD /DNEG_NOEXPORT `"$src`" /Fe:neg_noexport.dll /link /DEF:`"$defs\neg_other.def`""
+          if ($LASTEXITCODE -ne 0) { throw 'negative DLL build failed' }
+          function Run($name, $expected, $extra) {
+            $log = Join-Path $dir "$name.jsonl"
+            if (Test-Path $log) { Remove-Item $log }
+            $argList = @((Join-Path $dir "$name.dll"), '--out', $log, '--wait-ms', '0') + $extra
+            & $probe @argList | Out-Null
+            if ($LASTEXITCODE -ne $expected) { throw "$name : exit $LASTEXITCODE, expected $expected" }
+            return $log
+          }
+          function Verdict($log, $id) {
+            $rec = Get-Content $log | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.type -eq 'result' -and $_.id -eq $id }
+            if (-not $rec) { throw "$id missing in $log" }
+            return $rec.verdict
+          }
+          function HasSummary($log) { return [bool](Get-Content $log | Where-Object { $_ -match '"type":"summary"' }) }
+          $log = Run 'neg_factory_fail' 3 @()
+          if ((Verdict $log 'create') -ne 'fail') { throw 'factory failure not reported' }
+          if ((Verdict $log 'device_callback') -ne 'skip') { throw 'dependent step not skipped' }
+          if (-not (HasSummary $log)) { throw 'summary missing' }
+          $log = Run 'neg_qi_fail' 3 @()
+          if ((Verdict $log 'qi_v1') -ne 'fail') { throw 'QI failure not reported' }
+          if ((Verdict $log 'factory_ordinal') -ne 'pass') { throw 'ordinal 1 export not detected' }
+          $log = Run 'neg_noexport' 3 @()
+          if ((Verdict $log 'factory_name') -ne 'fail' -or (Verdict $log 'factory_ordinal') -ne 'fail') { throw 'missing export not reported' }
+          # exclusive log creation: a second run with the same --out must refuse and not overwrite
+          $before = (Get-FileHash $log).Hash
+          & $probe (Join-Path $dir 'neg_noexport.dll') --out $log | Out-Null
+          if ($LASTEXITCODE -ne 2) { throw "existing log not refused (exit $LASTEXITCODE)" }
+          if ((Get-FileHash $log).Hash -ne $before) { throw 'existing log was modified' }
+          # never overwrite the DLL passed as input
+          $dllBefore = (Get-FileHash (Join-Path $dir 'neg_qi_fail.dll')).Hash
+          & $probe (Join-Path $dir 'neg_qi_fail.dll') --out (Join-Path $dir 'neg_qi_fail.dll') | Out-Null
+          if ($LASTEXITCODE -ne 2 -or (Get-FileHash (Join-Path $dir 'neg_qi_fail.dll')).Hash -ne $dllBefore) { throw 'input DLL protection failed' }
+          # not a PE file named .dll -> load failure, exit 1
+          Set-Content (Join-Path $dir 'not_a_dll.dll') 'plain text'
+          $null = Run 'not_a_dll' 1 @()
+          # unreadable input and invalid arguments
+          & $probe (Join-Path $dir 'missing.dll') | Out-Null
+          if ($LASTEXITCODE -ne 2) { throw 'missing DLL not refused' }
+          & $probe (Join-Path $dir 'neg_qi_fail.dll') --expect-device --expect-no-device | Out-Null
+          if ($LASTEXITCODE -ne 2) { throw 'contradictory expectations accepted' }
       - name: Stage package with SHA-256
         shell: pwsh
         run: |
