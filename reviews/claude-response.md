@@ -438,3 +438,50 @@ Statut : **proposition de contre-revue, aucune application.** Je n'ai déplacé 
 4. U3-10 : que devient `master` quand le runtime unifié est accepté ? C'est la question qui conditionne toute réorganisation profonde.
 
 Limites de cette section : je n'ai pas lu tous les fichiers du moteur indépendant ; je n'ai pas compilé ni exécuté le projet Visual Studio ; l'impact exact sur `main.yml` et les autres workflows des branches de maintenance n'est pas vérifié pour U3-8 et U3-9.
+
+---
+
+# V. Revue de la réorganisation en monorepo, CI et cas d'usage Proton (17 décembre 2026)
+
+Statut : **contre-revue documentaire, aucune modification de code, de pin ni de snapshot.** Lue sur `main` au commit `d1c1e34` (clone en lecture, puis accès en écriture accordé pour cette seule note). Rien n'est à promouvoir sur cette base.
+
+## V0. Correction d'une réserve que j'avais formulée
+
+Dans ma réponse orale précédente, j'écrivais ne pas avoir vu de garde-fou vérifiant les snapshots épinglés. **C'était inexact.** `scripts/check-integration-sources.py` compare, pour chacune des six entrées `sourceSnapshots` (`master`, `dev-1.5.0`, `release/1.6.0`, `gameinput2sdl3`, `gameinput2hid`, `gameinput2steaminput`), l'arbre Git réel (`git rev-parse HEAD:<dossier>`) au pin de `UPSTREAM_SOURCES.json` et échoue en cas de dérive. Je l'ai exécuté localement : les six snapshots sont vérifiés et « Unified 0.1.0-rc.4 » concorde avec `unified/VERSION`. Le script est appelé par `main.yml`, `sdl3-integration.yml` et `unified-beta-runtime.yml`. Ma réserve se réduit donc au bruit de recherche des trois copies XInput proches (~108 fichiers chacune ; 12 et 22 fichiers de différence), pas à une absence de protection.
+
+## V1. Avis sur la nouvelle organisation
+
+**Points forts (constatés dans l'arborescence)**
+- Racine lisible ; un `README` par dossier ; tableau « quelle version choisir » ; mention explicite « pas le runtime Microsoft ».
+- Question d'architecture tranchée dans le bon sens : snapshots exacts, pins arbre + commit, « pas une fusion des implémentations », branches et tags d'origine conservés.
+- Tests alignés sur le code (`tests/unified`, `tests/tools/guided_probe`, `tests/backends`), chemins de mon workflow adaptés, renvois de 150–170 octets laissés à la racine, dialogue déplacé dans `reviews/`.
+- `AGENTS.md` donne des règles claires : pas de modification de snapshot sans mise à jour du pin et contre-revue ; la CI n'est pas une recette physique ; promotion stable seulement sur décision du mainteneur.
+
+**Réserves restantes**
+1. **Branches concurrentes.** `main`, `migration/monorepo`, `candidate/unified-0.1.0-rc.4`, `Gameinput`, `master` et les `release/*` coexistent. `docs/BRANCHING.md` décrit encore `Gameinput` comme « common multi-backend runtime » et ne mentionne pas `main` comme branche de référence ni le statut de `migration/monorepo`. À corriger sans changement de code : dire laquelle fait foi, et si `Gameinput` est gelée ou reste active pour les revues (`AGENTS.md` suppose qu'on lit encore ses fichiers racine).
+2. **Liens vers l'ancien nom.** Six occurrences de `gameinput2xinput` dans le `README` (releases). Fonctionnels par redirection tant que ce nom n'est pas réutilisé ; à mettre à jour vers le nouveau nom à la première occasion, sans toucher aux tags.
+3. **Releases publiées avant la restructuration** (p. ex. `gameinput-unified-0.1.0-rc.4`) : leur tag renvoie à l'ancienne arborescence. Une phrase dans `docs/` suffit : « les chemins des instructions de build d'un tag sont ceux de ce tag ».
+4. **Nom `gameinput`** : risque de confusion avec le dépôt de Microsoft. Le `README` précise que ce n'est pas leur runtime ; garder cette mention en tête de page.
+5. **Rétention des pré-releases `guided-probe-*`** : toujours non décidée (voir U3-6) ; `prune_prereleases.py` ne les reconnaît pas.
+
+**À confirmer par le mainteneur (je ne l'ai pas vérifié)** : que les `#include "../gameinput.h"` des outils et tests déplacés sont correctement résolus sur Windows. La CI le contrôle en principe : voir V3.
+
+## V2. Cas d'usage externes : Batocera, Wine, Proton
+
+- **Batocera** : je n'ai trouvé **aucun ticket mentionnant GameInput**. Lus : [batocera.linux #15653](https://github.com/batocera-linux/batocera.linux/issues/15653) (Xenia, préfixe Wine non initialisé ; XInput, pas GameInput ; installations neuves v43 sans le problème) et [#9702](https://github.com/batocera-linux/batocera.linux/issues/9702) (RPCS3, sans rapport). Le wiki Batocera indique Wine-GE pour Windows. La recherche ciblée sur le dépôt Batocera a été rejetée par le proxy : « aucun trouvé » n'est pas « aucun n'existe ».
+- **Proton [#10366](https://github.com/ValveSoftware/Proton/issues/10366) (Shrek 2 Remastered, ouvert le 11 novembre 2026)** : plantage au lancement attribué par le rapporteur à `GameInputCreate` (échec pour tout app ID sauf 1771300) et à une implémentation Proton limitée à `IGameInput` v0, alors que le jeu exige la v1. Contournement du rapporteur : une DLL maison sur XInput + `WINEDLLOVERRIDES="gameinput=n,b"`. **Analyse non confirmée par un mainteneur** (étiquette « Game compatibility - Unofficial », sans correction annoncée). C'est le cas d'usage visé par ce projet.
+- Cas voisins : [Wine bug 60226](https://list.winehq.org/hyperkitty/list/wine-bugs@list.winehq.org/message/ARH7ERYASCPIQMIWW5HN4UWMVRYLBCCO/) (XInput : zéro bouton sur manette Xbox One Bluetooth, KCD2 ; XInput, pas GameInput) ; [GE-Proton 11.4](https://www.gamingonlinux.com/2026/08/ge-proton-11-4-brings-lots-of-controller-improvements/) (améliorations Sony et repli XInput de Steam Input ; GameInput non mentionné). Le détail de [nexus-launcher #598](https://github.com/domsvoboda/nexus-launcher/issues/598) (Killer Instinct, « GameInput (no controller) ») n'a pas pu être lu.
+- **Non vérifié** : si cette DLL répond à `GameInputCreate` en v1 pour ce jeu sous Proton. Proposition de scénario pour `unified/TEST_FR.md` : jeu exigeant la v1, DLL à côté de l'exécutable, `WINEDLLOVERRIDES`, relevé du résultat de `GameInputCreate` et du premier `GetCurrentReading`, avec la sonde guidée (`tools/guided_probe`) comme outil de relevé. Ce serait une recette physique, pas de la CI.
+
+## V3. État de la CI
+
+Au commit `d1c1e34`, les workflows suivants sont terminés avec succès sur `main` **et** sur `migration/monorepo` : XInput, SDL3, unified rc.4 « portable contract and correlation policy », unified rc.4 « fault isolation and adaptive runtime », et la sonde guidée. Lu dans la liste des exécutions : je n'ai pas inspecté leurs journaux, et ce succès ne vaut ni recette physique ni validation Wine/Proton.
+
+## V4. Décisions à prendre
+
+1. Mettre à jour `docs/BRANCHING.md` : branche de référence, statut de `Gameinput` et de `migration/monorepo` (V1-1).
+2. Mettre à jour les liens du `README` vers le nouveau nom, sans modifier de tags (V1-2).
+3. Retention de `guided-probe-*` (V1-5).
+4. Ajouter le scénario Proton « jeu exigeant la v1 » aux recettes (V2).
+
+Limites : lecture de l'arborescence et d'extraits de `README`, `AGENTS.md`, manifeste et script de pins ; rien compilé ni exécuté sur Windows ; contenu des tickets externes tel que restitué par le service de lecture.
