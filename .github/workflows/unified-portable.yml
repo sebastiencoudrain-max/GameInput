@@ -34,7 +34,10 @@ jobs:
             timeout 60s "./${test}-tests"
           done
   callback-thread-sanitizer:
-    runs-on: ubuntu-22.04
+    # Use the current compiler/runtime for timed condition_variable waits.
+    # GCC 11/libtsan on 22.04 reported a mutex double-lock in the pre-existing wait test.
+    # No sanitizer warning is suppressed; the full gate remains mandatory.
+    runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
@@ -43,5 +46,6 @@ jobs:
       - name: Verify the concurrent callback registry (TSan, NDEBUG)
         run: |
           set -euo pipefail
+          g++ --version
           g++ -std=c++17 -DNDEBUG -O1 -g -Wall -Wextra -Werror -pedantic -fsanitize=thread -pthread unified/tests/callback_registry_tests.cpp -o callback-tsan
           TSAN_OPTIONS=halt_on_error=1 timeout 60s ./callback-tsan
