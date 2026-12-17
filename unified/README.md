@@ -89,6 +89,12 @@ gameinput-unified-PID.log records inventories, routes, partition, adaptive plann
 
 Additional diagnostics: `observation unavailable` once per logical generation and gap reaching 2 s; `observation recovered` on the next successful publication; `uncertain_ms` measures that publication gap, not proven physical absence. `callback quota reached` is logged once per full-registry episode; a slow v1 unregister logs after 5 s and then at 30 s intervals while still blocked; final scope cancellation with an admitted invocation is logged. Diagnostics do not change SDK return values, cancellation behavior or route ownership.
 
+With logging enabled, cumulative `xinput probes` and `xinput result` report raw XInputGetState codes per logical slot, count, first/last monotonic probe time and the longest observed consecutive run (sample count and span, independently maximized). Two normal codes are reserved and up to eight unexpected codes tracked per slot; further codes are counted in `overflow_samples`. A missing function is a separate counter. Snapshots at startup, every 60 s, on new anomalies (at most once per second), and explicit shutdown; the existing 256 KiB log cap can suppress later snapshots. No new allocation or log I/O per probe, no change to status classification. Logging disabled skips collection. A slot is not a physical identity; the times do not prove continuous failure between probes. The Hybrid stop barrier logs once after 2 s observed pending and on recovery without relaxing any stop or routing rule.
+
+The Windows synthetic SDK probe also releases an independent COM scope during an admitted async enumeration, holds its callback context until owner completion, and checks no new callback is admitted. This is a facade regression test, not a comparison with the native Microsoft runtime.
+
+Held rumble remains [an isolated research specification](research/HELD_RUMBLE.md), not a supported option of this candidate.
+
 ## Candidate history
 
 RC1 introduced observation and opt-in adaptive ownership; RC2 hardened per-lease partial frames, polling and configurable pulses; RC3 hardened callback lifecycle, temporal observation, motor-stop priority and review diagnostics. Detailed [changelog](https://github.com/sebastiencoudrain-max/gameinput2xinput/blob/Gameinput/CHANGELOG.md) and [integration history](https://github.com/sebastiencoudrain-max/gameinput2xinput/blob/Gameinput/INTEGRATION.md). Historical acceptance checklists remain in the repository; use `TEST_FR.md` for current testing.

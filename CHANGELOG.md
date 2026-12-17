@@ -2,7 +2,7 @@
 
 ## GameInput unified (branch Gameinput)
 
-- **0.1.0-rc.3** — separate Stop from Unregister, respect v0 timeout and v1 completion barrier, reject reentrant unregistration without mutation, guard temporal reads per generation, prioritize failed motor stops and retry on the next poll. Review follow-up: prolonged observation-loss, callback quota and slow-unregister diagnostics; expanded sanitizer gates, current recipe and version-checked documentation. No physical acceptance or stable publication implied.
+- **0.1.0-rc.3** — separate Stop from Unregister, respect v0 timeout and v1 completion barrier, reject reentrant unregistration without mutation, guard temporal reads per generation, prioritize failed motor stops and retry on the next poll. Review follow-up: prolonged observation-loss, callback quota and slow-unregister diagnostics; expanded sanitizer gates, current recipe and version-checked documentation. Bounded raw XInput probe diagnostics, sustained Hybrid stop-barrier warnings and a synthetic final-Release facade gate. Held rumble specification isolated from runtime. No physical acceptance or stable publication implied.
 - **0.1.0-rc.2** — per-lease partial reading isolation, 100 ms empty-slot probe backoff, configurable bounded `PulseMs`, consistent INI boolean parsing.
 - **0.1.0-rc.1** — conservative observation, opt-in adaptive ownership, provisional correlation and neutral handoff with stop barriers.
 - Earlier beta milestones: [integration history](INTEGRATION.md).

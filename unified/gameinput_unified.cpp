@@ -264,6 +264,8 @@ struct Runtime {
     std::atomic<uint64_t> noReading{0},oldReference{0},missingDevice{0},staleFrame{0},otherErrors{0};
     uint64_t partialFrames=0,lastReport=0,hybridRevision=0,correlationRevision=0,lastCorrelationReport=0;
     const unified::Mode hybridPrimary;
+    uint64_t lastXInputReport=0,hybridStopSince=0;
+    bool hybridStopWarned=false;
     struct PendingMotor {Lease lease;Motors value;uint32_t duration;uint64_t issued;};
     std::map<uint64_t,PendingMotor> pendingMotors;
     // Never destroyed from loader lock. The module is pinned; owner explicitly closes.
@@ -289,7 +291,7 @@ struct Runtime {
             sdlPort=std::make_unique<SdlPort>(*backend);
         }
         if(mode==unified::Mode::xinput||mode==unified::Mode::hybrid){
-            xtransport=std::make_unique<unified::Win32XInputTransport>(binding.get,binding.set);
+            xtransport=std::make_unique<unified::Win32XInputTransport>(binding.get,binding.set,gameTrace.load()!=nullptr);
             xPort=std::make_unique<unified::XInputBackend>(*xtransport);
         }
         if(mode==unified::Mode::hybrid){
@@ -339,6 +341,25 @@ struct Runtime {
         }
         return UINT64_MAX;
     }
+    void reportXInput(bool final=false) noexcept {
+        if(!xtransport||!gameTrace.load())return;
+        auto& diagnostic=xtransport->diagnostics();
+        const auto now=micros();
+        if(!final&&lastXInputReport&&now-lastXInputReport<60000000u&&
+            (!diagnostic.newAnomaly()||now-lastXInputReport<1000000u))return;
+        lastXInputReport=now;diagnostic.reported();
+        unsigned index=0;
+        for(const auto& slot:diagnostic.slots()){
+            trace("xinput probes slot=%u missing_function=%llu overflow_samples=%llu final=%u",index,
+                static_cast<unsigned long long>(slot.missing),static_cast<unsigned long long>(slot.overflow),static_cast<unsigned>(final));
+            for(const auto& e:slot.entries)if(e.count)trace(
+                "xinput result slot=%u code=%lu count=%llu first_probe_ms=%llu last_probe_ms=%llu longest_run=%llu longest_span_ms=%llu",
+                index,static_cast<unsigned long>(e.code),static_cast<unsigned long long>(e.count),
+                static_cast<unsigned long long>(e.firstUs/1000u),static_cast<unsigned long long>(e.lastUs/1000u),
+                static_cast<unsigned long long>(e.longestRun),static_cast<unsigned long long>(e.longestSpanUs/1000u));
+            ++index;
+        }
+    }
     HRESULT refresh() {
         if(!owns())return RPC_E_WRONG_THREAD;
         if(closed)return GAMEINPUT_E_DEVICE_DISCONNECTED;
@@ -353,6 +374,20 @@ struct Runtime {
         for(const auto& item:pending)for(const auto& event:item.second)
             if(!callbacks.enumerate(item.first,event))callbackOk=false;
         auto frame=session->poll();
+        reportXInput();
+        if(hybridPort){
+            const auto now=micros();
+            if(hybridPort->status().stopPending){
+                if(!hybridStopSince)hybridStopSince=now;
+                if(!hybridStopWarned&&now-hybridStopSince>=2000000u){
+                    hybridStopWarned=true;
+                    trace("hybrid stop barrier pending observed_ms=%llu",static_cast<unsigned long long>((now-hybridStopSince)/1000u));
+                }
+            }else if(hybridStopSince){
+                if(hybridStopWarned)trace("hybrid stop barrier recovered observed_ms=%llu",static_cast<unsigned long long>((now-hybridStopSince)/1000u));
+                hybridStopSince=0;hybridStopWarned=false;
+            }
+        }
         if(hybridPort&&hybridRevision!=hybridPort->status().revision){
             const auto& status=hybridPort->status();hybridRevision=status.revision;
             trace("hybrid primary=%s primary_count=%u secondary_count=%u visible=%u complete=%u,%u partition=%s stop_pending=%u adaptive=%u",
@@ -618,6 +653,7 @@ struct Runtime {
         for(auto& d:devices)d.second->disconnect();
         latest.clear();readable.clear();history.clear();devices.clear();pendingMotors.clear();}
         if(result!=Access::ok&&port)port->stopOutputs(); // best-effort retry on owner
+        reportXInput(true);
         session.reset();port.reset();hybridPort=nullptr;xPort.reset();sdlPort.reset();backend.reset();xtransport.reset();
         if(gameMode)trace("explicit shutdown completed");
         return result==Access::ok?S_OK:E_FAIL;

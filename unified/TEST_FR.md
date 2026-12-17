@@ -51,12 +51,21 @@ En configuration habituelle, lancer puis fermer le jeu plusieurs fois, tester la
 
 **Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :
 
+## G — diagnostic XInput et Release (complément de revue RC3)
+
+- Sous XInput puis Hybrid, garder le journal activé ; reproduire une anomalie USB/BT et consulter `xinput result` (code numérique natif, slot logique, nombre de sondes, plage monotone et longest_run/longest_span_ms). Conserver le journal dès la reproduction : le plafond de 256 Kio peut masquer les derniers rapports. Les codes 0 et 1167 sont distincts, les autres restent des erreurs incertaines. Aucun seuil ne transforme une erreur en déconnexion. Les sondes intermittentes ne prouvent pas une panne continue.
+- Si `hybrid stop barrier pending` apparaît après 2 s observées, vérifier que les nouveaux démarrages de moteur restent refusés jusqu'à récupération ; noter `hybrid stop barrier recovered` et les conditions réelles. Ne pas forcer de vibration en défaut.
+- La sonde Windows synthétique enregistre une énumération asynchrone, bloque volontairement son premier callback, libère la dernière référence COM d'un scope indépendant depuis un autre thread, attend un retour non bloquant, puis libère le callback avec contexte encore valide. Le test exige une seule invocation et la trace de Release en vol. Comparaison avec la DLL Microsoft native : non réalisée.
+- Held reste une [spécification de recherche](research/HELD_RUMBLE.md), sans option runtime RC3.
+
+**Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :
+
 ## Sections à rejouer selon la candidate
 
 | Version | Changements associés | Sections |
 |---|---|---|
 | RC1 | Corrélation, routage conservateur/adaptatif | A–C |
 | RC2 | Lectures partielles, polling, impulsions | A–D |
-| RC3 | Annulation callbacks, fraîcheur temporelle, arrêt moteur prioritaire et diagnostics | A–F |
+| RC3 | Annulation callbacks, fraîcheur temporelle, arrêt moteur prioritaire et diagnostics | A–G |
 
 Pour la RC3, suivre toutes les sections applicables. Un succès des simulations CI n’est pas une recette physique. Ne pas promouvoir sans décision explicite.

@@ -80,6 +80,28 @@ int wmain(int argc,wchar_t** argv){
           [&](std::uint64_t t){return input->UnregisterCallback(t,5000000);}));
         CHECK(pump()==S_OK);
         std::puts("Unified SDK v0 callback timeout barrier PASS");
+        // An independent COM scope is released after async registration returns,
+        // never while a method on the same COM object is still executing.
+        IGameInput* scoped=nullptr;
+        CHECK(factory(&scoped)==S_OK&&scoped);
+        CallbackGate releaseGate;auto entered=releaseGate.entered.get_future();
+        GameInputCallbackToken scopedToken=0;
+        CHECK(scoped->RegisterDeviceCallback(nullptr,GameInputKindGamepad,GameInputDeviceConnected,
+            GameInputAsyncEnumeration,&releaseGate,gatedV0,&scopedToken)==S_OK&&scopedToken);
+        using namespace std::chrono_literals;
+        if(entered.wait_for(5s)!=std::future_status::ready){
+            releaseGate.release.set_value();
+            std::fputs("Async enumeration did not enter\n",stderr);std::exit(1);
+        }
+        CHECK(entered.get()==scopedToken);
+        auto releasing=std::async(std::launch::async,[scoped]{return scoped->Release();});
+        const bool returned=releasing.wait_for(2s)==std::future_status::ready;
+        // Keep the game-owned context alive until the admitted call returns.
+        releaseGate.release.set_value();
+        CHECK(releasing.get()==0&&returned);
+        CHECK(pump()==S_OK&&releaseGate.calls==1);
+        std::puts("Unified final COM Release nonblocking with admitted callback PASS");
+
         Enumeration enumeration;
         GameInputCallbackToken token=0;
         CHECK(input->RegisterDeviceCallback(nullptr,GameInputKindGamepad,

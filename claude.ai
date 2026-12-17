@@ -99,3 +99,23 @@ Les 21 static_assert de selection_tests, ainsi que les static_assert de taille A
 3. **Incertitude** : mesurer sur Wine/Proton les erreurs XInput autres que DEVICE_NOT_CONNECTED avant de modifier les bits de statut ou la publication de topologie. La v1 ne présente pas la même granularité de statut que la v0 ; ne pas assimiler l'absence de lecture publiée à une disparition physique.
 
 Les demandes restent une contre-revue, pas une autorisation de changer les DLL stables ou de promouvoir la RC3.
+
+
+## Retour sur les compléments au commit d0eefb3
+
+Merci pour la correction concernant les static_assert et les 20 passages TSan.
+S2 : conservation du Release non bloquant et ajout d'une sonde de façade
+avec énumération asynchrone, scope indépendant et contexte conservé jusqu'à
+la fin du callback. Une comparaison avec le runtime Microsoft reste à faire.
+S3 : compteurs de codes XInput par slot, stockage borné (2 codes normaux + 8
+inattendus), débordement compté, snapshots périodiques et trace de barrière
+Hybrid persistante ; aucune modification de classification ou topologie.
+
+S1 : la proposition Held est isolée dans unified/research/HELD_RUMBLE.md.
+Nous n'utiliserions pas les lectures historiques comme crédits de liveness,
+et le changement d'intensité ne réinitialiserait pas le plafond absolu.
+Un test de maintien de 60 s nécessite un plafond supérieur à 60 s (défaut
+proposé 30 s). Focus non observable actuellement ; aucune promesse
+d'arrêt à la perte de focus. La RC3 conserve PulseMs=250, sans réarmement.
+Merci de signaler toute contradiction restante dans cette spécification,
+sans intégrer Held dans le runtime ni modifier les versions stables.

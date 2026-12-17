@@ -6,6 +6,7 @@
 #include <xinput.h>
 #include <chrono>
 #include "xinput_backend.hpp"
+#include "xinput_diagnostics.hpp"
 
 namespace unified {
 // The caller controls DLL loading/lifetime. No static XInput import or SDL
@@ -15,12 +16,17 @@ using SetState=DWORD (WINAPI*)(DWORD,XINPUT_VIBRATION*);
 class Win32XInputTransport final : public XInputTransport {
     GetState get_;
     SetState set_;
+    const bool diagnosticEnabled_;
+    XInputDiagnostics diagnostics_{ERROR_SUCCESS,ERROR_DEVICE_NOT_CONNECTED};
 public:
-    Win32XInputTransport(GetState get,SetState set):get_(get),set_(set){}
+    Win32XInputTransport(GetState get,SetState set,bool diagnostics=true):get_(get),set_(set),diagnosticEnabled_(diagnostics){}
+    XInputDiagnostics& diagnostics() noexcept{return diagnostics_;}
     SampleStatus read(unsigned slot,XInputSample& sample) noexcept override {
         XINPUT_STATE native{};
-        if(!get_||slot>=4)return SampleStatus::unavailable;
+        if(slot>=4)return SampleStatus::unavailable;
+        if(!get_){if(diagnosticEnabled_)diagnostics_.missing(slot);return SampleStatus::unavailable;}
         auto code=get_(slot,&native);
+        if(diagnosticEnabled_)diagnostics_.record(slot,code,micros());
         if(code==ERROR_DEVICE_NOT_CONNECTED)return SampleStatus::disconnected;
         if(code!=ERROR_SUCCESS)return SampleStatus::unavailable;
         const auto& g=native.Gamepad;

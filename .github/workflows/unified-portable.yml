@@ -21,14 +21,14 @@ jobs:
           persist-credentials: false
       - run: python3 scripts/check-integration-sources.py
       - run: python3 scripts/check-unified-docs.py
-      - name: Build and verify all six portable suites (NDEBUG, sanitizers)
+      - name: Build and verify all seven portable suites (NDEBUG, sanitizers)
         env:
           SANITIZER: ${{ matrix.sanitizer }}
           UBSAN_OPTIONS: halt_on_error=1
           ASAN_OPTIONS: halt_on_error=1:detect_leaks=1
         run: |
           set -euo pipefail
-          for test in xinput_backend selection hybrid_backend correlation callback_registry observation; do
+          for test in xinput_backend selection hybrid_backend correlation callback_registry observation xinput_diagnostics; do
             echo "=== $test ($SANITIZER) ==="
             g++ -std=c++17 -DNDEBUG -O1 -g -Wall -Wextra -Werror -pedantic -fsanitize="$SANITIZER" -fno-sanitize-recover=all -pthread "unified/tests/${test}_tests.cpp" -o "${test}-tests"
             timeout 60s "./${test}-tests"

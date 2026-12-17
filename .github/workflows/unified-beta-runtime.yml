@@ -113,6 +113,15 @@ jobs:
           observation_tests.exe > package\OBSERVATION_TESTS.txt
           if errorlevel 1 exit /b 1
           type package\OBSERVATION_TESTS.txt
+          cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT unified\tests\xinput_diagnostics_tests.cpp /Fe:xinput_diagnostics_tests.exe
+          if errorlevel 1 exit /b 1
+          xinput_diagnostics_tests.exe > package\XINPUT_DIAGNOSTICS_TESTS.txt
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT unified\tests\xinput_win32_tests.cpp /Fe:xinput_win32_tests.exe
+          if errorlevel 1 exit /b 1
+          xinput_win32_tests.exe >> package\XINPUT_DIAGNOSTICS_TESTS.txt
+          if errorlevel 1 exit /b 1
+          type package\XINPUT_DIAGNOSTICS_TESTS.txt
           dumpbin /exports package\gameinput.dll > package\EXPORTS.txt
           if errorlevel 1 exit /b 1
           dumpbin /dependents package\gameinput.dll > package\DEPENDENCIES.txt
@@ -173,6 +182,10 @@ jobs:
               if ($attempts.Count -ne $case.Attempts) { throw "Incorrect attempts for $name" }
               if ($case.Selected -and !($content | Select-String -Quiet -SimpleMatch "backend selected=$($case.Selected) attempts=$($case.Attempts)")) {
                 throw "Incorrect selected backend for $name"
+              }
+              if ($name -eq 'synthetic') {
+                if (!($content | Select-String -Quiet -SimpleMatch 'callback scope released with invocation in flight')) { throw 'Final Release diagnostic missing' }
+                if (!($content | Select-String -Quiet -SimpleMatch 'xinput result slot=0 code=0 count=')) { throw 'XInput probe diagnostic missing' }
               }
               $content | Select-String 'backend (attempt|failed|selected|selection failed)=' | ForEach-Object { $_.Line } | Add-Content $log
             }
