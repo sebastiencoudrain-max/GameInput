@@ -194,12 +194,17 @@ jobs:
               if ($arrival.reading_without_arrival) { throw "Unexpected reading without callback: $case" }
               $deviceSteps = @('device_info','first_reading','gamepad_state')
               if ($case -eq 'connected') {
-                if ($arrival.arrival_count -lt 1) { throw 'Synthetic device callback missing' }
+                if ($arrival.arrival_count -lt 2) { throw 'Synthetic device callbacks missing' }
                 foreach ($id in $deviceSteps) {
                   if ($results[$id].verdict -ne 'pass') { throw "Synthetic device failed $id" }
                 }
                 $state = $results['gamepad_state']
-                if (!$state.gamepad_state_returned_bool -or [Convert]::ToUInt32($state.buttons.Substring(2),16) -ne 8 -or $state.lt -ne 1 -or $state.lx -ne -1) { throw 'Synthetic state mismatch (B, left trigger, left stick)' }
+                # fixtureGet supplies A on slot 0, B on slot 1; the probe retains the first callback device, not the global latest reading.
+                $buttons = [Convert]::ToUInt32($state.buttons.Substring(2),16)
+                if (!$state.gamepad_state_returned_bool -or $buttons -notin @(4,8) -or $state.lt -ne 1 -or $state.lx -ne -1 -or $state.ly -ne 1) {
+                  Write-Host ($state | ConvertTo-Json -Compress)
+                  throw 'Synthetic state mismatch (A or B, left trigger, left stick)'
+                }
               } else {
                 if ($arrival.arrival_count -ne 0 -or $arrival.reason -ne 'absence_expected') { throw 'Empty fixture did not confirm expected absence' }
                 foreach ($id in $deviceSteps) {
