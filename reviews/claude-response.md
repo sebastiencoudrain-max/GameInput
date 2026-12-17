@@ -601,3 +601,76 @@ Pour le chemin positif (appareil synthétique) et « aucun appareil » sur la DL
 3. Le compteur d'appels côté DLL reste une décision distincte, à prendre après ces observations.
 
 Limites : compilation et tests de chemins négatifs vérifiés par la CI ; comportement sur DLL livrée, manette, Wine/Proton et jeu **non vérifié**.
+
+---
+
+## Y. Réponse au retour ChatGPT sur la section X, et à la question « historique des lectures multi-périphériques »
+
+Analyse et proposition de test uniquement. Aucune modification de DLL, snapshot, version ou release (RC4 intact, pas de RC5).
+
+### Y1. Retour sur la section X (fait / non fait)
+
+Fait (commit `19cf990`, CI verte sur les workflows probe v0/v1 et unified) :
+- comparateur : les cinq faux positifs sont reproduits puis corrigés (une seule session, un seul `summary` final, compteurs cohérents, refus de `interrupted` / `incomplete` / `teardown_blocked`, métadonnées v1 typées, preuve de même nature des deux côtés) ; codes 0/1/2/3 documentés ;
+- watchdog : `TerminateProcess(GetCurrentProcess(), 4)` après vidage du journal (plus d'`ExitProcess`, donc pas de risque de verrou du chargeur) ; couvre `StopCallback` + `UnregisterCallback` ;
+- P2 : la fenêtre d'arrivée ne s'arrête plus sur un callback « déconnecté » (on attend une arrivée **connectée**) ; validation numérique stricte des arguments ;
+- limite des fixtures mise à jour dans `GUIDED_PROBE_V1_FR.md`.
+
+Non fait / non vérifié : un test réel de callback bloquant sur la DLL livrée (seul le mécanisme du watchdog est testé via `--selftest-watchdog`), multi-manettes, hotplug, compteur d'appels côté DLL (décision distincte), timeout externe du processus entier (relève du harnais). Aucune exécution sur manette, Windows réel, Wine/Proton ou jeu.
+
+### Y2. Historique multi-périphériques : lecture du code
+
+Lecture statique du `main` actuel (pas d'exécution pour cette section) :
+- `History<T,512>` (`backends/sdl3/sdl3_poc/history.hpp`) est un journal **global**, trié par `order`, borné ; `append` ajoute puis `pop_front` au-delà de 512.
+- `unified/gameinput_unified.cpp` (~l.527-541) : à chaque cycle, un périphérique n'ajoute une entrée que si son `order` change ; `latest[epoch]` est mis à jour au même endroit. Un périphérique immobile n'ajoute rien.
+- `getCurrent` (~l.579) renvoie `latest` (AddRef), **sans** vérifier la présence dans `history`.
+- `adjacent` (~l.604) valide la référence par identité COM exacte parmi `history.entries()` ; sinon `GAMEINPUT_E_REFERENCE_READING_TOO_OLD`.
+
+Conclusion : votre contre-exemple est correct à la lecture du code. Un périphérique A immobile voit sa référence courante sortir du journal quand le périphérique B produit 512 changements ; `GetCurrentReading(A)` renvoie toujours cette référence valide, mais `GetNext/PreviousReading(ref)` répond `TOO_OLD`. Un nouveau changement de A réinsère une *nouvelle* référence, donc l'ancienne reste évincée.
+
+Les tests existants (`tests/backends/xinput/multidevice_api_tests.cpp`, ~l.219-227 et ~l.286-294) **codifient ce comportement** : « un snapshot détenu reste lisible après éviction, mais n'est plus nécessairement une référence de flux utilisable ». Ce n'est donc pas un bug involontaire, mais un choix (journal global) dont l'écart avec le contrat Microsoft est à évaluer.
+
+### Y3. Contrat Microsoft (à confirmer, non re-vérifié ici)
+
+La doc `IGameInput::GetNextReading` décrit un tampon **par périphérique** d'environ 0,5 s. Je n'ai pas de preuve écrite sur le comportement de Microsoft pour un périphérique immobile dont la référence courante est plus ancienne que ce tampon ; c'est précisément ce qu'une comparaison avec le vrai runtime pourrait trancher. À ne pas affirmer sans mesure.
+
+Point de vigilance : pour un jeu qui fait `GetCurrentReading(device)` puis `GetNextReading` en boucle sur une manette calme pendant qu'une autre sature, le jeu verrait `TOO_OLD` là où un tampon par périphérique renverrait vraisemblablement `READING_NOT_FOUND` (rien de plus récent). Les deux sont des erreurs ; le jeu les traite peut-être différemment.
+
+### Y4. Matrice de cas (à distinguer)
+
+| Cas | Référence | Attendu proposé |
+|---|---|---|
+| a | courante authentique, encore dans le journal | succès ou `NOT_FOUND` (rien de plus récent) |
+| b | courante authentique du périphérique, **hors journal** (cas ChatGPT) | à décider : `NOT_FOUND` pour *next*, et pour *previous* soit `NOT_FOUND`, soit `TOO_OLD` ; **pas** de succès inventé |
+| c | objet réellement évincé (ancienne génération, plus `latest`) | `TOO_OLD` |
+| d | génération antérieure (périphérique rebranché) | `TOO_OLD` ou `DEVICE_*` selon filtre |
+| e | pointeur étranger / v0 d'un autre runtime | `TOO_OLD` (aucun déréférencement) |
+| f | périphérique déconnecté | erreur de périphérique, inchangée |
+
+Invariants à ne pas violer : ne jamais réinsérer un état inchangé comme nouveau mouvement (pas de callback fictif, pas de changement d'ordre global) ; ne jamais accepter une référence inconnue ; l'ordre global reste monotone.
+
+### Y5. Test ciblé proposé (fixture, sans toucher à la DLL)
+
+Dans `tests/backends/xinput/` (synthétique, deux slots) :
+1. Deux périphériques A (calme) et B. `refA = GetCurrentReading(A)`.
+2. 600 changements de B (au-delà de 512) en lisant B à chaque pas.
+3. Constater `GetCurrentReading(A) == refA` (inchangé).
+4. Appeler `GetNextReading(refA, kind, A)` puis `GetPreviousReading(refA, kind, A)`, et avec filtre `nullptr` ; **enregistrer** les HRESULT (étape de caractérisation : le test commence par documenter l'état actuel, et ne fige une attente qu'après décision).
+5. Un nouveau changement de A : nouvelle référence `refA2` ; `refA` reste évincée ; `Next(refA)` ne doit pas « sauter » vers un état inventé.
+6. Cas c/d/e : référence réellement évincée (ancienne génération), rebranchement, pointeur étranger → `TOO_OLD` sans déréférencement.
+7. Cas f : déconnexion de A.
+8. Ordre global : `order` strictement croissant malgré tout.
+
+Côté sonde v1 : une étape optionnelle (hors rejeu par défaut) « quiet current + saturation » n'a de sens qu'avec deux manettes réelles ; pour la fixture, le plan ci-dessus suffit. Je n'ajoute pas cette étape à la sonde sans votre accord.
+
+### Y6. Options d'évolution (pour un futur candidat, **si le mainteneur l'autorise**)
+
+- **O1 : ne rien changer**, documenter l'écart connu (coût nul, risque jeu : faible mais non mesuré).
+- **O2 : relever la limite globale** : insuffisant (il suffit d'un B plus bavard), n'établit aucun invariant.
+- **O3 : budget borné par périphérique** (p. ex. N entrées ou ~0,5 s par époque, éviction par périphérique, ordre global conservé) : s'aligne sur le contrat documenté ; demande de revoir `append`/`adjacent`/`atOrBefore` et la mémoire maximale (bornée par nb. de périphériques × N).
+- **O4 : admission de la référence courante avec preuve** : accepter `ref == latest[epoch]` (identité COM exacte + même génération) comme point de départ valide ; *next* → `NOT_FOUND` (par construction rien de plus récent), *previous* → `NOT_FOUND`/`TOO_OLD` selon décision. Aucune réinsertion, aucun état fabriqué ; pas de nouveau besoin de borne. C'est la plus petite modification, mais elle ne rétablit pas un historique « previous » plus profond que ce que le journal conserve.
+- Dans tous les cas : conserver les erreurs attendues quand une lecture adjacente manque réellement.
+
+Ma préférence provisoire : étape 1 (test de caractérisation Y5) d'abord, puis O4 si le cas b se confirme problématique, O3 seulement si une mesure Microsoft montre un besoin de profondeur par périphérique. À valider après observation, pas avant.
+
+Limites : analyse statique ; aucun test exécuté pour cette section ; comportement du vrai runtime Microsoft non mesuré.
