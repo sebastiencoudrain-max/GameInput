@@ -1,0 +1,132 @@
+# Settings (`gameinput.ini`)
+
+🇫🇷 [Version française](../REGLAGES.md)
+
+**For most players, there is nothing to set.** The provided `gameinput.ini` file is already configured with the recommended settings. Only change it if a guide or the [Troubleshooting](TROUBLESHOOTING.md) page tells you to.
+
+## How to edit the file
+
+1. **Close the game.** Settings are only read at launch.
+2. Open `gameinput.ini` (in the game folder) with a **plain text editor**: Kate, Gedit, Notepad, Notepad++…
+3. Change **one value at a time**, save, relaunch the game.
+4. If in doubt, copy the original `gameinput.ini` from the downloaded archive again.
+
+A line starting with `;` is a comment: it is ignored.
+
+> ⚠️ Never add an explanation **on the same line** as a setting (for example `Mode=XInput ; test`): the value would be misread, and our file would refuse to start.
+
+## Settings players may need
+
+### 1. How the controller is read — `[Backend]` `Mode=`
+
+| Value | In plain words | When to use it |
+|---|---|---|
+| `Hybrid` | **Provided setting.** The controller is provided to the game by **XInput**. SDL3 starts alongside it, but **only to observe** and enrich the log. Requires `SDL3.dll`. | Default. |
+| `XInput` | XInput only, the most proven method under Proton/Wine. The game sees the same controllers as in Hybrid, but **without needing `SDL3.dll`**. | If the game already ships its own `SDL3.dll`, or if the log reports a problem with SDL3. |
+| `SDL3` | SDL3 only: **SDL3 provides the controller** to the game. It recognizes many models. Requires `SDL3.dll`. | If your controller **isn't detected** with the provided setting (see [Troubleshooting](TROUBLESHOOTING.md#loaded-no-controller)). |
+| `Auto` | Tries the first method on the `Priority=` line, then the second one if the first **fails to start** (not if it starts but finds no controller). | Rarely useful for a player. |
+
+Example, to switch to SDL3 only:
+
+```ini
+[Backend]
+Mode=SDL3
+```
+
+> **Steam tip, without touching the file:** to try a method for one session, add `GAMEINPUT_BACKEND=SDL3` (or `XInput`, `Hybrid`, `Auto`) at the start of the launch options:
+> `GAMEINPUT_BACKEND=SDL3 WINEDLLOVERRIDES="gameinput=n,b" %command%`
+> As long as it's there, this value overrides the one in the file. A misspelled value is **silently ignored**: the file's setting then stays in effect.
+
+<a id="vibration"></a>
+### 2. Vibration length — `[Rumble]` `PulseMs=`
+
+By default, each vibration request from the game lasts **250 milliseconds** (a quarter of a second). If vibrations seem cut off too early, increase the value:
+
+```ini
+[Rumble]
+PulseMs=500
+```
+
+Accepted values: `1` to `1000`. Try `500`, then `1000`. An invalid value is replaced with 250.
+
+### 3. The log — `[Logging]`
+
+```ini
+[Logging]
+Enabled=true
+MaxFileMiB=64
+HeartbeatMs=5000
+```
+
+- `Enabled=true` (**provided**, and the default value): a log can be created when the DLL is called, if the folder is writable. It's what lets you check that our file is loaded, and it helps troubleshooting. `false`: no log.
+- `MaxFileMiB`: maximum size **of each log**, in mebibytes (MiB) (`16` to `1024`, **64** by default).
+- `HeartbeatMs`: how often summaries are written to the log, in milliseconds (`1000` to `60000`, **5000** by default). Only change it if the team asks you to.
+
+Old logs are **never deleted automatically**. You can delete them yourself. See [Troubleshooting → disk space](TROUBLESHOOTING.md#disk-space).
+
+Steam tip: `GAMEINPUT_LOGGING=0` (or `1`) in the launch options overrides `Enabled`.
+
+## The other settings: leave them alone
+
+The `[Hybrid]` and `[SDL3]` sections and the other `[Rumble]` keys (`Mode=Held`, `HoldLivenessMs`, `HoldCapMs`) are for **developer experiments**. `ShareSDL=false` forbids deliberately sharing an already-loaded SDL module; `true` attempts experimental sharing of that same already-loaded SDL module, under strict conditions, and is not a universal fix. Some options enable **experimental** features that can cut vibrations or change how controllers are presented to the game.
+
+Don't change them unless the team explicitly asks you to. They are documented in the [technical reference](../../unified/README.md). `Adaptive` can change routing and is not enabled by default; `Held` is experimental and only applies to exclusive XInput. No standalone HID or Steam Input backend is included in the unified engine.
+
+## The provided file, explained
+
+Here is the content of the provided file (version 1.0.0). The comments starting with `;` are added here to explain it. The real file contains a few English comments of its own instead.
+
+```ini
+[Backend]
+; How the controller is read (see above)
+Mode=Hybrid
+; Order of preference between the two methods
+Priority=XInput,SDL3
+; In Auto mode: try the second method if the first one fails to start
+Fallback=true
+
+; Advanced settings: don't change
+[Hybrid]
+ManualOwnership=false
+Correlation=Observe
+PairedOwner=Primary
+PrimaryExclude=none
+SecondaryInclude=none
+
+; Experimental: don't change
+[SDL3]
+ShareSDL=false
+
+[Logging]
+; Log (see above)
+Enabled=true
+MaxFileMiB=64
+HeartbeatMs=5000
+
+[Rumble]
+; Leave Pulse
+Mode=Pulse
+; Length of each vibration, in milliseconds (1 to 1000)
+PulseMs=250
+; The next two lines only apply to the experimental Held mode
+HoldLivenessMs=300
+HoldCapMs=30000
+```
+
+Without a `gameinput.ini` file, our file uses `Mode=XInput` with logging enabled by default.
+
+<a id="advanced-diagnostics"></a>
+## Long sessions and advanced diagnostics (1.0.0)
+
+For a targeted test, keep your controller settings and change only:
+
+```ini
+[Logging]
+Enabled=true
+MaxFileMiB=256
+HeartbeatMs=1000
+```
+
+Check free disk space before launching the game: no old log is purged automatically. The final summary may be missing if the process is killed abruptly. Among other things, the log contains `runtime_info` (architecture, Wine flag, commit), `session_poll`, `session_topology`, `session_output`, `api_gap`, `correlation rejections` and `trace_health`. These counters measure neither controller-to-screen latency nor the vibration strength actually felt. A call to a partially supported API is not necessarily a failure of the game. The Wine flag doesn't identify the distribution or Proton.
+
+Keep the raw log private and, if you like, use the [offline filtered report](SHARE_YOUR_RESULT.md). To return to the normal level, restore 64 and 5000. See the [technical details](../../unified/README.md#advanced-10-diagnostics-backward-compatible-extension-of-rc5).

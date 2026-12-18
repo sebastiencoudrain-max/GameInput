@@ -1,5 +1,7 @@
 # Installer avec Lutris, Heroic, Bottles ou Wine
 
+🇬🇧 [English version](../en/install/OTHER_LAUNCHERS.md)
+
 Ce guide concerne les jeux Windows lancés **hors de Steam** : jeux Epic, GOG, Amazon (souvent via **Heroic**), jeux installés avec **Lutris** ou **Bottles**, ou lancés directement avec **Wine**.
 
 Le principe est le même que pour Steam : **copier les fichiers nécessaires à côté du vrai exécutable**, puis définir **une variable** pour ce jeu :

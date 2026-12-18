@@ -1,5 +1,7 @@
 # Installer avec Steam sous Linux
 
+🇬🇧 [English version](../en/install/STEAM_LINUX.md)
+
 Ce guide vaut pour **tous les systèmes Linux où le jeu est lancé par Steam avec Proton** : Steam Deck / SteamOS, Bazzite, CachyOS, Nobara, ChimeraOS, Linux Mint, Ubuntu, Pop!_OS, Fedora, Arch… Le principe est commun ; les menus et le runner peuvent varier selon les versions. Seule la façon d'accéder au bureau change : voir les [encadrés par système](#systemes) en bas de page.
 
 Dans le parcours normal, aucun terminal ni changement système n'est nécessaire. Les libellés de menus ci-dessous sont indicatifs.
@@ -13,7 +15,7 @@ Dans le parcours normal, aucun terminal ni changement système n'est nécessaire
 
 - **Passer en mode bureau :** bouton **Steam** → **Alimentation** (ou Marche/Arrêt) → **Passer au bureau**.
 - **Gestionnaire de fichiers :** *Dolphin* (il s'ouvre tout seul avec « Parcourir les fichiers locaux »).
-- **Décompresser le ZIP :** clic droit (gâchette gauche) sur le fichier → **Extraire → Extraire l'archive ici**.
+- **Décompresser le ZIP :** clic droit (gâchette gauche) sur le fichier → **Extraire → Extraire l'archive ici, détecter le sous-dossier automatiquement** (voir [Préparer](PREPARER.md#telecharger)).
 - **Clavier virtuel en mode bureau :** **Steam + X**.
 - **Revenir en mode jeu :** icône **« Retour au mode jeu »** sur le bureau.
 - Les options de lancement réglées en mode bureau **restent actives** en mode jeu.

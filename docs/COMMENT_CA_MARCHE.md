@@ -1,5 +1,7 @@
 # Comment ça marche ? (sans jargon)
 
+🇬🇧 [English version](en/HOW_IT_WORKS.md)
+
 Cette page explique, sans connaissances techniques, **pourquoi votre manette ne fonctionne pas dans certains jeux Windows sous Linux**, et **ce que fait notre petit fichier** pour corriger ça. Comptez 5 minutes de lecture. Vous n'avez rien à installer pour la lire.
 
 > Pressé ? Passez directement à l'[installation](installer/README.md). Vous pourrez revenir ici plus tard.
@@ -108,7 +110,7 @@ veut simplement dire, en français : **« Pour gameinput, préfère une DLL Wind
 
 ## 6. Est-ce que ça marchera avec mon jeu ?
 
-Honnêtement : **on ne peut pas le promettre**. À ce jour, le mainteneur a validé la logique de lecture des manettes sur **un jeu** (RENNSPORT), sur **un système** (Batocera 44 avec Proton), avec une et deux manettes : c'était la RC5, dont la logique a été conservée dans la stable 0.1.0 (jeu à un seul joueur). La version 1.0.0 conserve cette logique et ajoute surtout des diagnostics. Elle n'a pas encore été essayée sur du vrai matériel. Tout le reste (Steam Deck, Bazzite, Mint, autres jeux…) est **à découvrir, avec votre aide**.
+Honnêtement : **on ne peut pas le promettre**. À ce jour, le mainteneur a validé la logique de lecture des manettes sur **un jeu** (RENNSPORT, jeu à un seul joueur), sur **un système** (Batocera 44 avec Proton), avec une et deux manettes : c'était la RC5, dont la logique a été conservée dans la stable 0.1.0. La version 1.0.0 conserve cette logique et ajoute surtout des diagnostics. Elle n'a pas encore été essayée sur du vrai matériel. Tout le reste (Steam Deck, Bazzite, Mint, autres jeux…) est **à découvrir, avec votre aide**.
 
 Votre jeu peut être concerné si :
 

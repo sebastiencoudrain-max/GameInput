@@ -1,6 +1,8 @@
 # Installer sur Batocera
 
-Batocera est **le seul système ayant fait l'objet d'une recette matérielle historique du runtime unifié** par le mainteneur : jeu RENNSPORT, Batocera 44 avec Proton, une puis deux manettes, avec la RC5 (logique conservée dans 0.1.0, jeu à un seul joueur). **La 1.0.0 reste à tester sur matériel.** Le principe ci-dessous est celui de l'override par jeu ; les chemins, menus et la syntaxe d'`autorun.cmd` sont indicatifs et dépendent du runner et de la version de Batocera.
+🇬🇧 [English version](../en/install/BATOCERA.md)
+
+Batocera est **le seul système ayant fait l'objet d'une recette matérielle historique du runtime unifié** par le mainteneur : jeu RENNSPORT (à un seul joueur), Batocera 44 avec Proton, une puis deux manettes, avec la RC5 (logique conservée dans 0.1.0). **La 1.0.0 reste à tester sur matériel.** Le principe ci-dessous est celui de l'override par jeu ; les chemins, menus et la syntaxe d'`autorun.cmd` sont indicatifs et dépendent du runner et de la version de Batocera.
 
 **Vous aurez besoin :** de votre machine Batocera allumée et connectée au réseau, et d'un **autre ordinateur** (Windows, Mac ou Linux) sur le même réseau, pour copier les fichiers confortablement. Aucun terminal n'est nécessaire.
 

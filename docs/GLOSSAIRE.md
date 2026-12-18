@@ -1,5 +1,7 @@
 # Petit lexique
 
+🇬🇧 [English version](en/GLOSSARY.md)
+
 Les mots techniques que vous croiserez dans cette documentation, expliqués simplement.
 
 | Mot | Explication |

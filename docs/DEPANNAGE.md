@@ -1,5 +1,7 @@
 # Dépannage
 
+🇬🇧 [English version](en/TROUBLESHOOTING.md)
+
 Les problèmes sont classés **par ce que vous constatez**. Commencez toujours par la section 1 : elle dit si notre fichier est réellement utilisé par le jeu.
 
 **Sommaire :**
@@ -40,7 +42,7 @@ Vérifiez dans l'ordre :
 3. **Bonne version, 64 ou 32 bits ?** <a id="mauvaise-architecture"></a>Vérifiez l'architecture réelle de l'exécutable avant de changer d'archive. Une mauvaise architecture peut provoquer un échec de chargement, un repli vers builtin ou empêcher le démarrage. Voir [Préparer → 64 ou 32 bits](installer/PREPARER.md#architecture).
 4. **Les fichiers ont-ils été renommés ?** Ils doivent s'appeler exactement `gameinput.dll`, `SDL3.dll`, `gameinput.ini`. Attention à Windows qui peut masquer les extensions : un fichier affiché `gameinput.dll` peut en réalité s'appeler `gameinput.dll.dll`.
 5. **Le dossier est-il accessible en écriture ?** Sur certains formats (jeu compressé en lecture seule sur Batocera, dossier protégé), le journal ne peut pas être créé. Le fichier peut alors fonctionner sans journal : testez la manette.
-6. **Le jeu utilise-t-il vraiment GameInput ?** Si la manette ne fonctionnait pas déjà pour une autre raison, notre fichier n'y peut rien. Sous Windows, certains jeux ignorent volontairement un fichier posé dans leur dossier (voir [Windows](installer/WINDOWS.md#verifier)).
+6. **Le jeu utilise-t-il vraiment GameInput ?** Si la manette ne fonctionnait pas déjà pour une autre raison, notre fichier n'y peut rien. Sous Windows, un jeu peut charger GameInput depuis le système et ignorer un fichier posé dans son dossier (voir [Windows](installer/WINDOWS.md#verifier)).
 
 <a id="chargee-sans-manette"></a>
 ## 3. Le journal existe, mais la manette ne répond pas

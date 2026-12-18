@@ -1,5 +1,7 @@
 # Utiliser GameInput unifié sous Windows
 
+🇬🇧 [English version](../en/install/WINDOWS.md)
+
 ## D'abord : en avez-vous besoin ?
 
 **Probablement pas.** Sous Windows, Microsoft fournit déjà GameInput, et les jeux s'en servent directement. Notre projet est surtout utile **sous Linux** (voir [Comment ça marche ?](../COMMENT_CA_MARCHE.md)).
@@ -32,7 +34,7 @@ Si le jeu **ne démarre plus**, vérifiez d'abord la version 64/32 bits : sous W
 
 ## Antivirus et Windows Defender
 
-Notre fichier n'est pas signé numériquement . Un antivirus peut donc s'en méfier. Pour être sûr que votre fichier est bien l'original, vérifiez son empreinte (voir la partie « Vérifier que le téléchargement est intact » dans [Préparer](PREPARER.md#telecharger)). Ne désactivez pas votre antivirus pour l'installer.
+Notre fichier n'est pas signé numériquement : un antivirus peut donc s'en méfier. Pour être sûr que votre fichier est bien l'original, vérifiez son empreinte (voir la partie « Vérifier que le téléchargement est intact » dans [Préparer](PREPARER.md#telecharger)). Ne désactivez pas votre antivirus pour l'installer.
 
 ## Revenir en arrière
 

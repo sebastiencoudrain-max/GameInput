@@ -1,5 +1,7 @@
 # Documentation
 
+🇬🇧 [English version](en/README.md)
+
 Choisissez selon ce que vous voulez faire.
 
 ## 🎮 Je veux jouer
@@ -36,6 +38,6 @@ Choisissez selon ce que vous voulez faire.
 
 ---
 
-**English:** [Installation](../unified/INSTALL.md) · [Runtime reference](../unified/README.md) · [Community compatibility](compatibility/COMMUNITY_COMPATIBILITY.md). Une traduction complète des nouvelles pages est souhaitable, mais n'est pas encore publiée.
+**English:** [complete player documentation](en/README.md) · [Short technical install guide](../unified/INSTALL.md) · [Runtime reference](../unified/README.md).
 
 [Registre communautaire et méthode de revue](compatibility/COMMUNITY_COMPATIBILITY.md) · [Modèle de retour](compatibility/COMMUNITY_REPORT_TEMPLATE.md) · [Test Center](../tools/README.md).

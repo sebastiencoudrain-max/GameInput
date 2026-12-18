@@ -1,5 +1,7 @@
 # Installer GameInput unifié — par où commencer ?
 
+🇬🇧 [English version](../en/install/README.md)
+
 L'installation consiste à **copier 3 fichiers dans le dossier du jeu**, puis, sous Linux, à **ajouter une ligne** dans les réglages du jeu. Aucun mot de passe, aucun terminal n'est nécessaire dans le parcours principal. Comptez 10 à 15 minutes la première fois.
 
 > Vous ne savez pas ce qu'est une DLL ou Proton ? Lisez d'abord [Comment ça marche ?](../COMMENT_CA_MARCHE.md) (5 minutes).

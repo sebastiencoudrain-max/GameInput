@@ -1,5 +1,7 @@
 # Partager votre résultat
 
+🇬🇧 [English version](en/SHARE_YOUR_RESULT.md)
+
 **Que ça marche ou non, votre essai nous intéresse.** L'équipe ne possède pas tous les systèmes, tous les jeux ni toutes les manettes. Chaque retour élargit la liste des configurations connues, et un **échec bien décrit est aussi utile qu'une réussite**.
 
 Pas besoin d'être développeur : il suffit de répondre à quelques questions.
@@ -7,8 +9,10 @@ Pas besoin d'être développeur : il suffit de répondre à quelques questions.
 ## Comment faire
 
 1. Il faut un **compte GitHub** (gratuit) : [créer un compte](https://github.com/signup).
-2. **Canal disponible :** utilisez le [modèle de retour Markdown](compatibility/COMMUNITY_REPORT_TEMPLATE.md). Créez un fork, copiez le modèle dans `docs/compatibility/reports/<nom-court>.md`, complétez-le puis proposez une pull request. Ne modifiez pas directement le registre relu.
-3. Le [formulaire GitHub de compatibilité](https://github.com/sebastiencoudrain-max/GameInput/issues/new?template=compatibility-report.yml) pourra être utilisé si les Issues sont activées (elles sont désactivées au 18/12/2026). Vous pouvez écrire en **français** ou en anglais.
+2. Ouvrez le formulaire : **[✉️ Envoyer mon résultat](https://github.com/sebastiencoudrain-max/GameInput/issues/new?template=compatibility-report.yml)**, répondez aux questions, puis cliquez sur **Create** (*Submit new issue*). Vous pouvez écrire en **français** ou en anglais.
+3. Besoin d'aide ou simple question ? Utilisez les [Discussions](https://github.com/sebastiencoudrain-max/GameInput/discussions) du projet.
+
+Alternative pour les contributeurs habitués à GitHub : copiez le [modèle de retour Markdown](compatibility/COMMUNITY_REPORT_TEMPLATE.md) dans `docs/compatibility/reports/<nom-court>.md` d'un fork, complétez-le puis proposez une pull request. Ne modifiez pas directement le registre relu.
 
 ## Les informations utiles
 

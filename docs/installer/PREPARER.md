@@ -1,5 +1,7 @@
 # Préparer l'installation (tous systèmes)
 
+🇬🇧 [English version](../en/install/PREPARE.md)
+
 Cette page est **commune à tous les systèmes**. Elle prend environ 5 minutes. Ne sautez pas l'étape 4 (sauvegarde) : c'est elle qui vous permet de revenir en arrière sans souci.
 
 **Sommaire :** [1. Votre jeu est-il concerné ?](#concerne) · [2. 64 ou 32 bits ?](#architecture) · [3. Télécharger](#telecharger) · [4. Trouver le dossier du jeu et sauvegarder](#dossier) · [5. Copier les 3 fichiers](#copier)
@@ -96,7 +98,7 @@ Notre fichier doit être posé **à côté du programme (`.exe`) qui fait vraime
 | Ce que vous voyez | Où copier |
 |---|---|
 | Un seul `.exe` à la racine | À côté de lui, à la racine |
-| Un dossier `Binaries/Win64/` contenant un `.exe` souvent nommé `NomDuJeu-Win64-Shipping.exe` (jeux Unreal Engine, très fréquent) | **Dans `Binaries/Win64/`**, à côté de ce `.exe` |
+| Un dossier `Binaries/Win64/` contenant un `.exe` souvent nommé `MonJeu-Win64-Shipping.exe` (jeux Unreal Engine, très fréquent) | **Dans `Binaries/Win64/`**, à côté de ce `.exe` |
 | Un dossier `bin/`, `x64/` ou `Game/` contenant le `.exe` principal | Dans ce dossier |
 
 Ignorez les fichiers d'installation, de désinstallation et de rapport d'erreur (`setup.exe`, `unins000.exe`, `CrashReporter.exe`, `UnityCrashHandler64.exe`…).
@@ -110,7 +112,7 @@ Fermez complètement le jeu et son lanceur avant de déplacer ou copier des fich
 Regardez si l'un de ces fichiers **existe déjà** dans ce dossier : `gameinput.dll`, `gameinput.ini`, `SDL3.dll`.
 
 - **Aucun n'existe ?** C'est le cas le plus courant. Rien à sauvegarder.
-- **`gameinput.dll` ou `gameinput.ini` existe ?** **Ne l'écrasez pas.** Sauvegardez-le dans un dossier **en dehors du jeu** (par exemple `Documents/sauvegarde-gameinput/NomDuJeu/`).
+- **`gameinput.dll` ou `gameinput.ini` existe ?** **Ne l'écrasez pas.** Sauvegardez-le dans un dossier **en dehors du jeu** (par exemple `Documents/sauvegarde-gameinput/MonJeu/`).
 - **`SDL3.dll` existe déjà ?** ⚠️ Il appartient sans doute au jeu lui-même : **ne le remplacez pas**, le jeu pourrait en avoir besoin. Dans ce cas, à l'étape 5, copiez **seulement** `gameinput.dll` et `gameinput.ini`, puis ouvrez `gameinput.ini` avec un éditeur de texte et remplacez `Mode=Hybrid` par `Mode=XInput` (ce mode n'a pas besoin de `SDL3.dll`). Voir [Réglages](../REGLAGES.md).
 
 Fermez complètement le jeu (et son lanceur) avant la suite.

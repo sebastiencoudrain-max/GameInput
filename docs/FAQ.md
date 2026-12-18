@@ -1,5 +1,7 @@
 # Questions fréquentes
 
+🇬🇧 [English version](en/FAQ.md)
+
 **Sommaire :** [Généralités](#generalites) · [Sécurité](#securite) · [Compatibilité](#compatibilite) · [Utilisation](#utilisation) · [Le projet](#projet)
 
 ---

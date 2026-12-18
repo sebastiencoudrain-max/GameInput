@@ -1,5 +1,7 @@
 # Désinstaller : revenir à l'état d'origine
 
+🇬🇧 [English version](../en/install/UNINSTALL.md)
+
 Notre fichier ne modifie rien en dehors du dossier du jeu et de ses réglages de lancement. La procédure restaure les fichiers et les réglages sauvegardés ; des journaux ou fichiers produits par le jeu peuvent subsister.
 
 Fermez complètement le jeu avant de commencer.
@@ -9,7 +11,7 @@ Fermez complètement le jeu avant de commencer.
 Dans le dossier où vous les aviez copiés, supprimez **uniquement les fichiers que vous avez ajoutés** :
 
 - `gameinput.dll`
-- `SDL3.dll`
+- `SDL3.dll` (seulement si vous l'avez ajouté)
 - `gameinput.ini`
 - les journaux `gameinput-unified-….log` (facultatif, mais ils peuvent prendre de la place : jusqu’à 64 Mo chacun avec le réglage par défaut)
 

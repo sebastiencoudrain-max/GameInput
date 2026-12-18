@@ -1,5 +1,7 @@
 # Réglages (`gameinput.ini`)
 
+🇬🇧 [English version](en/SETTINGS.md)
+
 **Pour la plupart des joueurs, il n'y a rien à régler.** Le fichier `gameinput.ini` fourni est déjà configuré avec les réglages recommandés. Ne le modifiez que si un guide ou la page [Dépannage](DEPANNAGE.md) vous le conseille.
 
 ## Comment modifier le fichier
