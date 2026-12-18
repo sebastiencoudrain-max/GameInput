@@ -77,6 +77,17 @@ Avec la **1.3.0-rc.1**, ou avec `FocusPolicy=Honor` à partir de la 1.4.0-rc.1, 
 3. Accélérateur ou frein « enfoncés » au repos : mettez `InvertPedals=true` dans la section `[Wheel]`.
 4. Pas de retour de force : la ligne `joystick connect` se termine par `ffb=0x0` quand Wine n'expose pas le retour de force du volant. [Signalez-le](SIGNALER_UN_RESULTAT.md) avec le modèle du volant.
 
+<a id="correspondances"></a>
+### Boutons mélangés, ou manette vue comme « joystick » (candidate 1.6.0-rc.1)
+
+1. Avec `Mode=SDL3` ou `Mode=Hybrid`, cherchez `sdl device` dans le journal : une ligne par appareil vu par SDL. `driver=xinput` et `PID=028e` : Wine présente la manette comme une manette Xbox 360 (réglage Proton habituel). `driver=hidapi` ou `directinput` avec le vrai `VID`/`PID` : la manette arrive en données brutes (mode HID brut de Proton).
+2. `role=joystick` et `mapping=none` : SDL ne sait pas que c'est une manette. `role=gamepad` mais boutons mélangés : la correspondance utilisée est fausse.
+3. Dans les deux cas, ajoutez un fichier de correspondances (`[SDL3] MappingsFile=gamecontrollerdb.txt`, voir [Réglages → manette mal reconnue](REGLAGES.md#correspondances)), relancez et vérifiez `mapping=file`.
+4. Toujours rien : copiez la valeur `guid=` de la ligne `sdl device` et créez une ligne `guid,Nom de la manette,a:b0,b:b1,…,platform:Windows,` en fin de fichier (l'outil SDL2 Gamepad Tool aide à trouver les numéros des boutons). Ou [signalez-le](SIGNALER_UN_RESULTAT.md) avec cette ligne du journal.
+5. `sdl mappings … status=missing` : le fichier n'est pas à côté de `gameinput.dll`, ou son nom ne correspond pas à `MappingsFile`.
+
+Les manettes Bluetooth ne passent pas en mode HID brut sous Proton : gardez le réglage Proton habituel (SDL activé) pour elles.
+
 <a id="ne-demarre-plus"></a>
 ## 4. Le jeu ne démarre plus
 

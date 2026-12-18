@@ -1,6 +1,6 @@
-# GameInput unified — 1.5.0-rc.1
+# GameInput unified — 1.6.0-rc.1
 
-**Candidate on top of stable 1.0.0 (still recommended):** `CreateDispatcher` (v0/v1, 1.1) and [callback registrations](#callback-registrations-12-candidate) that no longer fail with `E_NOTIMPL` (1.2), an opt-in cautious [focus policy](#focus-policy-13-candidate) (1.3, off by default since 1.4), [`GameInputInitialize` with a partial API v2](#api-v2-14-candidate) (1.4), and [system buttons, battery, motion, wheels, sticks and force feedback](#devices-15-candidate) (1.5). See the [1.5 release notes](RELEASE_NOTES_1.5.0-rc.1.md). The 1.0.0 description below remains valid.
+**Candidate on top of stable 1.0.0 (still recommended):** `CreateDispatcher` (v0/v1, 1.1) and [callback registrations](#callback-registrations-12-candidate) that no longer fail with `E_NOTIMPL` (1.2), an opt-in cautious [focus policy](#focus-policy-13-candidate) (1.3, off by default since 1.4), [`GameInputInitialize` with a partial API v2](#api-v2-14-candidate) (1.4), [system buttons, battery, motion, wheels, sticks and force feedback](#devices-15-candidate) (1.5), and an [SDL3 mapping file with per-device SDL diagnostics](#mappings-16-candidate) (1.6). See the [1.6 release notes](RELEASE_NOTES_1.6.0-rc.1.md). The 1.0.0 description below remains valid.
 
 **Major unified release source requested by the maintainer.** Incorporates the 0.1.1 concurrency/trace hardening, evidence-only API and correlation diagnostics, configurable session metrics, offline reports and stronger SDK fixture tests. XInput, SDL3, conservative Hybrid, ABI coverage and rumble defaults remain unchanged; no claim of full Microsoft GameInput equivalence. Prior 0.1.0 acceptance is historical. On 18 December 2026 the maintainer independently reported an overall successful physical 1.0.0 acceptance in RENNSPORT on Batocera 44/Proton; exact runner build and individual test details were not supplied. See [game register](../docs/compatibility/GAMES.md); no general platform, API or multiplayer certification.
 
@@ -34,6 +34,10 @@ SecondaryInclude=none
 
 [SDL3]
 ShareSDL=false
+; SDL3/Hybrid: extra controller mappings (SDL_GameControllerDB format), e.g.
+; gamecontrollerdb.txt next to gameinput.dll. Only platform:Windows lines apply.
+; Empty (default): SDL built-in mappings only.
+MappingsFile=
 
 [Logging]
 Enabled=true
@@ -123,6 +127,14 @@ The unified facade now uses its own registry without changing the pinned SDL3 so
 - Motors: entering the background queues a zero-motor stop on each lease (Held: retained stop); starts are refused and counted as `output_denied`, Held credits are cleared. No automatic restart on return.
 - `ExclusiveForeground` (0x2) and the Guide/Share flags (0x4–0x20) are accepted and ignored. Test fixtures may force the state with `GAMEINPUT_UNIFIED_TEST_FOREGROUND=fg|bg|unknown` (diagnostic, not a player setting).
 - Evidence: `focus policy requested=… api=… mode=…` (first eight), `focus background|foreground policy=… neutral_input=…`, and the additive heartbeat line `focus policy=… requests=… mode=… seen_foreground=… background=… background_transitions=… background_ms=… final=…` (only after a request, when changed or final). Portable logic: `unified/focus_policy.hpp`.
+
+<a id="mappings-16-candidate"></a>
+## SDL3 mapping file and SDL device diagnostics (1.6 candidate)
+
+- **`[SDL3] MappingsFile`** (SDL3/Hybrid, empty by default). A text file in the [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) format, relative to `gameinput.dll` or absolute (`Z:\…` under Wine). Read once at startup, after `SDL_INIT_GAMEPAD`, and handed to `SDL_AddGamepadMappingsFromIO` (UTF-8 BOM removed). As in SDL itself, only lines carrying `platform:Windows,` apply: this DLL runs SDL's Windows build even under Wine, so `platform:Linux` lines (the ones Batocera or Steam generate for the Linux side) are ignored, and lines without a platform field are ignored too. A file mapping for a GUID SDL already knows replaces the built-in one; a joystick SDL did not map becomes a gamepad (and leaves the joystick path). Never applied when SDL is shared with the host (`ShareSDL=true` with an SDL already initialised: `status=skipped_shared`), never fatal, files above 4 MiB refused. Restart required, like every setting.
+- Evidence: `sdl mappings file="…" status=ok bytes=… lines=… comments=… windows=… other_platform=… no_platform=… malformed=… sdl_new=… bom=…` (`sdl_new` counts mappings for GUIDs SDL did not know; replaced ones are not counted), or `status=missing|open_failed|read_failed|too_large|sdl_failed|skipped_shared|path_too_long`. Only the file name is logged, never the folder.
+- **`sdl device`** (logging on, SDL3/Hybrid): one line per SDL joystick instance, gamepad or not, including those this DLL does not publish: `sdl device id=… role=gamepad|joystick bus=usb|bluetooth|virtual|unknown|other driver=xinput|hidapi|rawinput|directinput|wgi|virtual|gameinput|other|unknown VID=… PID=… type=… mapping=file|sdl|none guid=… name="…" path="…"`, then `sdl device gone id=…`. `bus` is what the SDL driver declares (SDL's XInput and RawInput drivers always declare USB); `driver` comes from the GUID signature byte; `mapping=file` means the GUID matches a `platform:Windows` line of `MappingsFile` (same CRC/version rule as SDL). The `guid` is the value to put at the start of a mapping line. At most 256 device lines per session. Purpose: see whether a controller reaches SDL through Wine's XInput emulation (`driver=xinput`, often `028e`) or as raw HID (`hidapi`/`directinput`, real VID/PID) when Proton's hidraw mode is enabled, and why it is mapped or not.
+- Portable logic: `unified/sdl_mappings.hpp` (summary, GUID source/bus/driver, path resolution, log safety). Not provided: per-button logging, SDL hint passthrough, Bluetooth through Proton raw HID (a Proton/Wine limitation outside this DLL).
 
 <a id="devices-15-candidate"></a>
 ## System buttons, battery, motion, joysticks and force feedback (1.5 candidate)
