@@ -25,11 +25,20 @@ AdjacentResult<Value> findAdjacent(
     const gi_sdl::History<Value,Limit>& history,
     const std::map<std::uint64_t,Value>& latest,
     Reference reference,std::uint64_t epoch,bool next,bool filterReadable,Identity identity,Accept accept={}) noexcept {
-    for(const auto& entry:history.entries())if(reference==identity(entry.value)){
-        const auto* found=history.adjacent(entry.snapshot.order,epoch,next);
-        while(found&&!accept(found->value))found=history.adjacent(found->snapshot.order,epoch,next);
-        return found?AdjacentResult<Value>{&found->value,AdjacentReason::retained_found}
-                    :AdjacentResult<Value>{nullptr,AdjacentReason::retained_end};
+    const auto& entries=history.entries();
+    for(std::size_t i=0;i<entries.size();++i)if(reference==identity(entries[i].value)){
+        // Entries are in strictly increasing order: one linear scan from the
+        // reference, skipping other generations and other input kinds.
+        if(next){
+            for(std::size_t j=i+1;j<entries.size();++j)
+                if((!epoch||entries[j].snapshot.epoch==epoch)&&accept(entries[j].value))
+                    return {&entries[j].value,AdjacentReason::retained_found};
+        }else{
+            for(std::size_t j=i;j-->0;)
+                if((!epoch||entries[j].snapshot.epoch==epoch)&&accept(entries[j].value))
+                    return {&entries[j].value,AdjacentReason::retained_found};
+        }
+        return {nullptr,AdjacentReason::retained_end};
     }
     // Never dereference a caller-provided pointer. Only an exact identity
     // owned in latest is evidence. Disconnected generations leave latest.

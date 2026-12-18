@@ -1,6 +1,6 @@
-# Recette physique courante — GameInput unifié 1.4.0-rc.1 (FR)
+# Recette physique courante — GameInput unifié 1.5.0-rc.1 (FR)
 
-> Candidate : nouveautés par rapport à la 1.0.0 (stable, recommandée) : `CreateDispatcher` (1.1, section J), enregistrements de rappels acceptés (1.2, section K) politique de focus (1.3, section L, optionnelle depuis la 1.4) et `GameInputInitialize` / API v2 (1.4, section M). Rejouer la non-régression 1.0 puis les sections J, K, L et M.
+> Candidate : nouveautés par rapport à la 1.0.0 (stable, recommandée) : `CreateDispatcher` (1.1, section J), enregistrements de rappels acceptés (1.2, section K), politique de focus (1.3, section L, optionnelle depuis la 1.4) `GameInputInitialize` / API v2 (1.4, section M), et bouton Guide, batterie, gyroscope, volants, sticks et retour de force (1.5, section N). Rejouer la non-régression 1.0 puis les sections J à N.
 
 Document de recette vivant. Les recettes RC1–RC3 d’origine restent dans le dépôt pour traçabilité ; suivre ce fichier pour les essais de compatibilité de la version courante.
 
@@ -146,5 +146,23 @@ Pour la RC4, suivre toutes les sections applicables. Un succès des simulations 
 - **Journal, nouvelles preuves** : chercher `GameInputInitialize iid=` (le jeu passe par l'entrée des SDK récents : noter `api=` et `hr=`) et `api v2 interface acquired` (le jeu utilise l'API v2). Une ligne `api=unsupported` signale un jeu qui demande la v3/v4 : la rapporter (journal privé), c'est la preuve qui décidera d'une éventuelle prise en charge.
 - **Jeu qui échouait** : un jeu dont le journal 1.0–1.3 montrait `QueryInterface unsupported IID=bbaa66d2-…` (v2) est à retester.
 - **Limites** : capteurs, haptique avancée et `DirectInputEscape` signalés absents ; API v3/v4 non fournies ; un jeu qui embarque son propre runtime GameInput peut ne pas charger notre DLL.
+
+**Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :
+
+## N — 1.5.0-rc.1 : Guide, batterie, gyroscope, volants, sticks et retour de force
+
+Matériel du mainteneur : manette Xbox 360, manette Xbox One/Series, manette PlayStation/Switch, volant. Garder le `gameinput.ini` fourni (Hybride, `Joysticks=true`) sauf indication.
+
+- **Non-régression** : RENNSPORT et Shrek 2 Remastered avec la manette Xbox 360 : commandes, vibrations, reconnexion, fermeture ; aucune ligne `joystick connect` si aucun volant n'est branché.
+- **Bouton Xbox/Guide** : appuyer en jeu. Journal : bilan `extras … system_edges=` > 0 si le jeu a enregistré un rappel système (sinon 0, c'est normal). Vérifier que le Guide n'ouvre rien d'inattendu dans le jeu.
+- **Batterie** : manette Xbox One/Series sans fil et manette PlayStation ; bilan `extras … battery_updates=` > 0. Si un jeu affiche la batterie, noter la valeur.
+- **Gyroscope** (manette PlayStation/Switch, `Mode=SDL3`) : seulement pour un jeu qui utilise les capteurs de l'API v2. Journal : `sensors requested by=` puis `sensors enabled sdl_id=`. Sinon, rien ne doit changer.
+- **Volant** (Hybride ou `Mode=SDL3`) : journal `joystick connect … family=wheel axes=… buttons=… hats=… ffb=0x…` ; noter `family` (wheel attendu ; generic possible selon Wine) et `ffb` (non nul si Wine expose le retour de force).
+  - En jeu (RENNSPORT ou autre jeu de course GameInput) : direction, accélérateur, frein, embrayage, palettes et boutons. Si les pédales sont « enfoncées » au repos, mettre `[Wheel] InvertPedals=true` et rejouer.
+  - Retour de force : sensation de route, ressort de centrage, chocs. Journal : `ffb effect created … hr=00000000`. Un `hr` non nul ou l'absence de lignes `ffb` avec un volant à retour de force est à rapporter.
+  - Débrancher/rebrancher le volant en jeu : `joystick disconnect` puis nouveau `joystick connect`.
+- **Manette ne doit pas changer** : avec volant ET manette branchés, la manette reste la manette du jeu (un jeu qui ne demande que des manettes ne voit pas le volant).
+- **Désactivation** : `[Input] Joysticks=false` → plus aucune ligne `joystick`, comportement 1.4.
+- **Limites** : pas de clavier/souris ; levier de vitesses en H et frein à main non mappés en champs dédiés (disponibles en axes/boutons génériques) ; la pause d'un effet l'arrête ; comportement réel sous Wine/Proton non vérifié.
 
 **Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :

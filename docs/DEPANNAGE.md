@@ -69,6 +69,14 @@ Ouvrez le fichier `gameinput-unified-….log` et cherchez les mots suivants (Ctr
 
 Avec la **1.3.0-rc.1**, ou avec `FocusPolicy=Honor` à partir de la 1.4.0-rc.1, la manette est mise au repos, si le jeu le demande, quand une **autre** fenêtre passe au premier plan : c'est voulu, elle revient quand vous revenez au jeu (cliquez dans sa fenêtre si besoin). Le journal contient alors `focus background` puis `focus foreground`. Si la manette reste muette alors que le jeu est au premier plan, ou si `focus background` apparaît sans que vous ayez changé de fenêtre, mettez `FocusPolicy=Ignore` dans la section `[Input]` de `gameinput.ini` (valeur par défaut depuis la 1.4.0-rc.1, voir [Réglages](REGLAGES.md#arriere-plan)) et [signalez-le](SIGNALER_UN_RESULTAT.md).
 
+<a id="volant"></a>
+### Le volant n'est pas reconnu, ou les pédales sont inversées (candidate 1.5.0-rc.1)
+
+1. Vérifiez `Mode=Hybrid` ou `Mode=SDL3` dans `gameinput.ini` (pas `XInput`) et `Joysticks=true` dans la section `[Input]`.
+2. Cherchez `joystick connect` dans le journal. Absente : Wine/Proton ne montre pas le volant à SDL3 ; vérifiez qu'il fonctionne dans un autre jeu sous le même Proton. Présente avec `family=generic` : le volant est vu comme un contrôleur générique ; ses axes et boutons restent disponibles pour les jeux qui proposent leur propre configuration des commandes.
+3. Accélérateur ou frein « enfoncés » au repos : mettez `InvertPedals=true` dans la section `[Wheel]`.
+4. Pas de retour de force : la ligne `joystick connect` se termine par `ffb=0x0` quand Wine n'expose pas le retour de force du volant. [Signalez-le](SIGNALER_UN_RESULTAT.md) avec le modèle du volant.
+
 <a id="ne-demarre-plus"></a>
 ## 4. Le jeu ne démarre plus
 

@@ -65,6 +65,9 @@ int main(){
         CHECK(fromSdlSensors(true,nullptr,false,g).kinds==0);
         CHECK(m==fromSdlSensors(true,a,true,g)&&m!=only&&MotionSample{}==MotionSample{});
         auto moved=m;moved.gyro[2]=2.5f;CHECK(moved!=m);
+        const float bad[3]{std::nanf(""),INFINITY,-INFINITY};
+        const auto sane=fromSdlSensors(true,bad,true,bad);
+        CHECK(sane.kinds==3u&&sane.accel[0]==0.0f&&sane.accel[1]==0.0f&&sane.gyro[2]==0.0f&&sane==fromSdlSensors(true,bad,true,bad));
     }
     {   // System buttons: edges per generation, no fabricated release.
         SystemButtonTracker t;

@@ -1,6 +1,6 @@
 # GameInput unifié
 
-> 🧪 **Candidate en test : GameInput unifié 1.4.0-rc.1** (`CreateDispatcher`, enregistrements de rappels, gestion de l'arrière-plan devenue optionnelle, `GameInputInitialize` et API v2 partielle ; [notes](unified/RELEASE_NOTES_1.4.0-rc.1.md)). La version recommandée reste la **1.0.0** ci-dessous.
+> 🧪 **Candidate en test : GameInput unifié 1.5.0-rc.1** : volants, sticks arcade et de vol, manettes génériques et retour de force (via SDL3), bouton Xbox/Guide, batterie et gyroscope, en plus des nouveautés 1.1 à 1.4 ([notes](unified/RELEASE_NOTES_1.5.0-rc.1.md)). La version recommandée reste la **1.0.0** ci-dessous.
 
 ### Votre manette ne fonctionne pas dans un jeu Windows sous Linux ? Ce petit fichier peut régler ça.
 
@@ -43,7 +43,7 @@ Pas sûr ? Vérifiez l'architecture du vrai exécutable. [Comment vérifier](doc
 ## ⚠️ À savoir avant d'essayer
 
 - **Ça ne marchera pas avec tous les jeux.** La lecture des manettes a été validée par le mainteneur sur un jeu (**RENNSPORT**, sous **Batocera 44 / Proton**, avec une et deux manettes), avec la RC5 (logique de la stable 0.1.0), dans un jeu à un seul joueur. La 1.0.0 conserve les principes de lecture et ajoute des diagnostics avancés. Le **18/12/2026, le mainteneur a confirmé que la recette 1.0.0 fonctionne dans RENNSPORT sur Batocera 44 / Proton**. **DreamWorks Shrek 2 Remastered est également confirmé sur 1.0.0 / Batocera 44 / Proton, vibrations et reconnexion comprises.** Les autres jeux, systèmes et configurations restent à tester. [Jeux validés et candidats](docs/compatibility/GAMES.md). En cas de problème, la [0.1.0](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/gameinput-unified-0.1.0) reste disponible.
-- **Manettes uniquement** : pas de volant, clavier ni souris.
+- **Manettes uniquement** avec la 1.0.0 : pas de volant, clavier ni souris. La candidate 1.5.0-rc.1 ajoute les volants et le retour de force, encore à tester.
 - **Jeux en ligne avec anti-triche** : abstenez-vous en cas de doute ([pourquoi](docs/FAQ.md#anti-triche)).
 - Ce projet n'est **pas affilié à Microsoft ni à Valve**.
 
@@ -57,7 +57,7 @@ Vous avez essayé ? **Partagez votre résultat**, même si ça n'a pas marché :
 <details>
 <summary><strong>🇬🇧 In English</strong></summary>
 
-> 🧪 **Candidate under test: GameInput unified 1.4.0-rc.1** (`CreateDispatcher`, callback registrations, background handling now optional, `GameInputInitialize` and partial API v2; [notes](unified/RELEASE_NOTES_1.4.0-rc.1.md)). The recommended release is still **1.0.0** below.
+> 🧪 **Candidate under test: GameInput unified 1.5.0-rc.1**: racing wheels, arcade and flight sticks, generic controllers and force feedback (through SDL3), Xbox/Guide button, battery and gyroscope, on top of the 1.1 to 1.4 additions ([notes](unified/RELEASE_NOTES_1.5.0-rc.1.md)). The recommended release is still **1.0.0** below.
 
 ### Your controller doesn't work in a Windows game on Linux? This small file may fix it.
 
@@ -100,7 +100,7 @@ Not sure? Check the architecture of the actual executable. [How to check](docs/e
 #### ⚠️ Good to know before trying
 
 - **It won't work with every game.** Controller input was validated by the maintainer on one game (**RENNSPORT**, on **Batocera 44 / Proton**, with one and two controllers), with RC5 (the logic of stable 0.1.0), in a single-player game. 1.0.0 keeps the same input principles and adds advanced diagnostics. On **18/12/2026, the maintainer confirmed that the 1.0.0 test run works in RENNSPORT on Batocera 44 / Proton**. **DreamWorks Shrek 2 Remastered is also confirmed on 1.0.0 / Batocera 44 / Proton, including vibration and reconnection.** Other games, systems and configurations remain to be tested. [Validated and candidate games](docs/compatibility/GAMES.md). If you run into trouble, [0.1.0](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/gameinput-unified-0.1.0) remains available.
-- **Controllers only**: no wheel, keyboard or mouse.
+- **Controllers only** with 1.0.0: no wheel, keyboard or mouse. The 1.5.0-rc.1 candidate adds racing wheels and force feedback, still to be tested.
 - **Online games with anti-cheat**: if in doubt, don't ([why](docs/en/FAQ.md#anti-cheat)).
 - This project is **not affiliated with Microsoft or Valve**.
 

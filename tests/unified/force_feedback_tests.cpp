@@ -67,6 +67,8 @@ int main(){
         Spec s;s.lengthMs=100;s.iterations=2;
         CHECK(!finished(s,1000,1000)&&!finished(s,1000,200999)&&finished(s,1000,201000));
         CHECK(!finished(s,5000,1000));                                                // clock before start
+        Spec huge;huge.lengthMs=0xfffffffeu;huge.iterations=0xffffffffu;
+        CHECK(!finished(huge,0,~0ull-1));                                             // saturated, no wrap-around
         s.infinite=true;CHECK(!finished(s,0,~0ull));
     }
     std::puts("force feedback PASS");

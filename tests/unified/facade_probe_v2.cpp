@@ -21,6 +21,7 @@ constexpr GUID inputV0{0x11be2a7e,0x4254,0x445a,{0x9c,0x09,0xff,0xc4,0x0f,0x00,0
 constexpr GUID inputV2{0xbbaa66d2,0x837a,0x40f7,{0xa3,0x03,0x91,0x7d,0x50,0x09,0x55,0xf4}};
 constexpr GUID readingV2{0x65f06483,0xdb76,0x40b7,{0xb7,0x45,0xf5,0x91,0xfa,0xe5,0x5f,0xc9}};
 constexpr GUID deviceV2{0x39a0c9f2,0xf055,0x4089,{0x96,0xe7,0x25,0xb2,0x75,0x6d,0x30,0x77}};
+constexpr GUID effectV2{0xff61096a,0x3373,0x4093,{0xa1,0xdf,0x6d,0x31,0x84,0x6b,0x35,0x11}}; // 1.5
 constexpr GUID unknownVersion{0x0badc0de,0x1234,0x4567,{0x89,0xab,0xcd,0xef,0x01,0x23,0x45,0x67}};
 struct Enumerated {std::atomic<unsigned> devices{0};std::atomic<unsigned> described{0};};
 void CALLBACK onDeviceV2(gi2::GameInputCallbackToken,void* context,gi2::IGameInputDevice* device,uint64_t,gi2::GameInputDeviceStatus now,gi2::GameInputDeviceStatus){
@@ -42,6 +43,7 @@ bool VerifyV2(HMODULE dll,IUnknown* base,bool fixture){
     CHECK2(__uuidof(gi2::IGameInput)==inputV2);
     CHECK2(__uuidof(gi2::IGameInputReading)==readingV2);
     CHECK2(__uuidof(gi2::IGameInputDevice)==deviceV2);
+    CHECK2(__uuidof(gi2::IGameInputForceFeedbackEffect)==effectV2);
     GUID inputV1{};CHECK2(V1InterfaceIid(inputV1));
     // GameInputInitialize: v0/v1/v2 give a usable object of the requested version, exactly
     // what GameInputCreate gives (this facade returns a new object per call, sharing
