@@ -17,9 +17,9 @@ namespace unified {
 enum class ApiGap : unsigned {
     // IGameInput v0
     v0_non_gamepad_reading,      // Get*Reading avec un kind sans Gamepad
-    v0_reading_callback_threshold, // RegisterReadingCallback seuil != 0 ou kind sans Gamepad
-    v0_device_callback_non_gamepad, // RegisterDeviceCallback avec un kind sans Gamepad
-    v0_guide_button_callback,
+    v0_reading_callback_threshold, // RegisterReadingCallback seuil != 0 (filtré) ou kind sans Gamepad (accepté sans rappel) — 1.2
+    v0_device_callback_non_gamepad, // RegisterDeviceCallback kind sans Gamepad : accepté sans périphérique — 1.2
+    v0_guide_button_callback,    // 1.2 : accepté, jamais déclenché
     v0_keyboard_layout_callback,
     v0_create_dispatcher,        // retiré en 1.1 (implémenté) ; conservé pour la compatibilité des rapports
     v0_create_aggregate_device,
@@ -29,7 +29,7 @@ enum class ApiGap : unsigned {
     v0_enable_oem_device_support,
     v0_set_focus_policy,         // accepté sans effet
     // IGameInput v1
-    v1_system_button_callback,
+    v1_system_button_callback,   // 1.2 : accepté, jamais déclenché
     v1_keyboard_layout_callback,
     v1_create_dispatcher,        // retiré en 1.1 (implémenté) ; conservé pour la compatibilité des rapports
     v1_find_device_from_platform_string,

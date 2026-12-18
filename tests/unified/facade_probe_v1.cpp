@@ -2,7 +2,13 @@
 #include <windows.h>
 #include <v1/GameInput.h>
 #include "callback_facade_test.hpp"
+#include <atomic>
 namespace gi1=GameInput::v1;
+// Counts invocations through a function with exactly the SDK callback type,
+// without restating its parameter list here.
+static std::atomic<unsigned> sinkCalls{0};
+template<class F> struct Sink;
+template<class... A> struct Sink<void(CALLBACK*)(A...)> {static void CALLBACK call(A...){++sinkCalls;}};
 static void CALLBACK gatedV1(gi1::GameInputCallbackToken token,void* context,gi1::IGameInputDevice*,uint64_t,gi1::GameInputDeviceStatus,gi1::GameInputDeviceStatus){
     static_cast<CallbackGate*>(context)->arrive(token);
 }
@@ -26,6 +32,16 @@ bool VerifyV1(IUnknown* base,bool fixture){
           [&](std::uint64_t t){return input->UnregisterCallback(t);});
         if(barrier)std::puts("Unified SDK v1 callback completion barrier PASS");
         ok=ok&&barrier;
+        // 1.2: system-button registration is accepted, owns a token, never fires.
+        gi1::GameInputSystemButtonCallback onSystem=&Sink<gi1::GameInputSystemButtonCallback>::call;
+        gi1::GameInputCallbackToken systemToken=0,nullToken=9;
+        ok=ok&&input->RegisterSystemButtonCallback(nullptr,static_cast<gi1::GameInputSystemButtons>(1),nullptr,onSystem,&systemToken)==S_OK&&systemToken;
+        ok=ok&&input->RegisterSystemButtonCallback(nullptr,static_cast<gi1::GameInputSystemButtons>(1),nullptr,nullptr,&nullToken)==E_INVALIDARG&&nullToken==0;
+        gi1::GameInputCallbackToken deviceToken=0;
+        ok=ok&&input->RegisterDeviceCallback(nullptr,gi1::GameInputKindKeyboard,gi1::GameInputDeviceConnected,
+            gi1::GameInputBlockingEnumeration,nullptr,gatedV1,&deviceToken)==S_OK&&deviceToken;
+        ok=ok&&sinkCalls==0&&input->UnregisterCallback(systemToken)&&input->UnregisterCallback(deviceToken);
+        if(ok)std::puts("Unified SDK v1 1.2 inert registrations PASS");
     }
     if(a)a->Release();if(b)b->Release();input->Release();return ok;
 }

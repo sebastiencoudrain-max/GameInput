@@ -19,18 +19,18 @@
 | IGameInput | v0 | `GetPreviousReading` | partial | Gamepad seulement ; historique global 512 | `history_facade_probe.cpp`, `history_facade_probe_v1.cpp`, `stress_facade_common.hpp` |
 | IGameInput | v1 | `GetPreviousReading` | partial | Gamepad seulement ; historique global 512 | `history_facade_probe.cpp`, `history_facade_probe_v1.cpp`, `stress_facade_common.hpp` |
 | IGameInput | v0 | `GetTemporalReading` | partial | borné par la dernière observation confirmée | `partial_facade_probe.cpp` |
-| IGameInput | v0 | `RegisterDeviceCallback` | partial | Gamepad seulement ; autres kinds -> E_NOTIMPL | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `held_facade_probe.cpp`, `history_facade_probe.cpp` (+2) |
-| IGameInput | v1 | `RegisterDeviceCallback` | partial | Gamepad seulement ; autres kinds -> E_NOTIMPL | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `held_facade_probe.cpp`, `history_facade_probe.cpp` (+2) |
-| IGameInput | v0 | `RegisterGuideButtonCallback` | not_implemented |  | — |
+| IGameInput | v0 | `RegisterDeviceCallback` | partial | Gamepad ; autres kinds acceptés sans périphérique signalé (1.2) | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `held_facade_probe.cpp`, `history_facade_probe.cpp` (+2) |
+| IGameInput | v1 | `RegisterDeviceCallback` | partial | Gamepad ; autres kinds acceptés sans périphérique signalé (1.2) | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `held_facade_probe.cpp`, `history_facade_probe.cpp` (+2) |
+| IGameInput | v0 | `RegisterGuideButtonCallback` | partial | 1.2 : accepté, jeton réel, jamais déclenché (bouton non lu) | `facade_probe_v0.cpp` |
 | IGameInput | v0 | `RegisterKeyboardLayoutCallback` | not_implemented |  | `stress_facade_probe_v1.cpp` |
 | IGameInput | v1 | `RegisterKeyboardLayoutCallback` | not_implemented |  | `stress_facade_probe_v1.cpp` |
-| IGameInput | v0 | `RegisterReadingCallback` | partial | Gamepad, seuil 0 seulement (v0) | — |
-| IGameInput | v1 | `RegisterReadingCallback` | partial | Gamepad, seuil 0 seulement (v0) | — |
-| IGameInput | v1 | `RegisterSystemButtonCallback` | not_implemented |  | — |
+| IGameInput | v0 | `RegisterReadingCallback` | partial | Gamepad ; seuil analogique filtré, autres kinds acceptés sans rappel (1.2) | `facade_probe_v0.cpp` |
+| IGameInput | v1 | `RegisterReadingCallback` | partial | Gamepad ; seuil analogique filtré, autres kinds acceptés sans rappel (1.2) | `facade_probe_v0.cpp` |
+| IGameInput | v1 | `RegisterSystemButtonCallback` | partial | 1.2 : accepté, jeton réel, jamais déclenché (boutons non lus) | `facade_probe_v1.cpp` |
 | IGameInput | v0 | `SetFocusPolicy` | stub |  | — |
 | IGameInput | v1 | `SetFocusPolicy` | stub |  | — |
-| IGameInput | v0 | `StopCallback` | implemented |  | `facade_probe_v1.cpp` |
-| IGameInput | v1 | `StopCallback` | implemented |  | `facade_probe_v1.cpp` |
+| IGameInput | v0 | `StopCallback` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp` |
+| IGameInput | v1 | `StopCallback` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp` |
 | IGameInput | v0 | `UnregisterCallback` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `held_facade_probe.cpp`, `history_facade_probe.cpp` (+2) |
 | IGameInput | v1 | `UnregisterCallback` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `held_facade_probe.cpp`, `history_facade_probe.cpp` (+2) |
 | IGameInputDevice | v0 | `AcquireExclusiveRawDeviceAccess` | stub |  | — |
@@ -102,4 +102,4 @@
 | IGameInputDispatcher | v0 | `OpenWaitHandle` | implemented |  | `stress_facade_common.hpp` |
 | IGameInputDispatcher | v1 | `OpenWaitHandle` | implemented |  | `stress_facade_common.hpp` |
 
-Totaux : implemented 19, not_implemented 19, partial 22, stub 41
+Totaux : implemented 19, not_implemented 17, partial 24, stub 41

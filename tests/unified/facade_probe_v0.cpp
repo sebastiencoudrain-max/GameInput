@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
+#include <atomic>
 #include <string>
 #include "callback_facade_test.hpp"
 using Factory=HRESULT(WINAPI*)(IGameInput**);
@@ -20,6 +21,16 @@ struct Enumeration {unsigned count=0;};
 void CALLBACK onDevice(GameInputCallbackToken,void* context,IGameInputDevice* device,
     uint64_t,GameInputDeviceStatus now,GameInputDeviceStatus){
     if(device&&(now&GameInputDeviceConnected))++static_cast<Enumeration*>(context)->count;
+}
+struct Counter {std::atomic<unsigned> calls{0};};
+void CALLBACK countReading(GameInputCallbackToken,void* context,IGameInputReading* reading,bool){
+    if(reading)++static_cast<Counter*>(context)->calls;
+}
+void CALLBACK countDevice(GameInputCallbackToken,void* context,IGameInputDevice*,uint64_t,GameInputDeviceStatus,GameInputDeviceStatus){
+    ++static_cast<Counter*>(context)->calls;
+}
+void CALLBACK countGuide(GameInputCallbackToken,void* context,IGameInputDevice*,uint64_t,bool){
+    ++static_cast<Counter*>(context)->calls;
 }
 void CALLBACK gatedV0(GameInputCallbackToken token,void* context,IGameInputDevice*,uint64_t,GameInputDeviceStatus,GameInputDeviceStatus){
     static_cast<CallbackGate*>(context)->arrive(token);
@@ -116,6 +127,28 @@ int wmain(int argc,wchar_t** argv){
         GameInputRumbleParams vibration{.1f,.2f,.3f,.4f};device->SetRumbleState(&vibration);CHECK(pump()==S_OK);
         device->SetRumbleState(nullptr);CHECK(pump()==S_OK);
         found->Release();device->Release();reading->Release();
+
+        // 1.2: registrations that returned E_NOTIMPL until 1.1 are accepted.
+        Counter analog,keyboard,controller,guide;
+        GameInputCallbackToken analogToken=0,keyboardToken=0,controllerToken=0,guideToken=0;
+        CHECK(input->RegisterReadingCallback(nullptr,GameInputKindGamepad,0.25f,&analog,countReading,&analogToken)==S_OK&&analogToken);
+        CHECK(input->RegisterReadingCallback(nullptr,GameInputKindKeyboard,0.0f,&keyboard,countReading,&keyboardToken)==S_OK&&keyboardToken);
+        GameInputCallbackToken negativeToken=0,invalidToken=5;
+        CHECK(input->RegisterReadingCallback(nullptr,GameInputKindGamepad,-1.0f,&analog,countReading,&negativeToken)==S_OK&&negativeToken);
+        CHECK(input->RegisterReadingCallback(nullptr,GameInputKindGamepad,0.25f,&analog,nullptr,&invalidToken)==E_INVALIDARG&&invalidToken==0);
+        CHECK(input->RegisterDeviceCallback(nullptr,GameInputKindController,GameInputDeviceConnected,
+            GameInputBlockingEnumeration,&controller,countDevice,&controllerToken)==S_OK&&controllerToken);
+        CHECK(controller.calls==0); // blocking enumeration reports no non-gamepad device
+        CHECK(input->RegisterGuideButtonCallback(nullptr,&guide,countGuide,&guideToken)==S_OK&&guideToken);
+        GameInputCallbackToken nullToken=7;
+        CHECK(input->RegisterGuideButtonCallback(nullptr,&guide,nullptr,&nullToken)==E_INVALIDARG&&nullToken==0);
+        CHECK(pump()==S_OK&&pump()==S_OK);
+        CHECK(keyboard.calls==0&&controller.calls==0&&guide.calls==0);
+        input->StopCallback(guideToken);
+        CHECK(input->UnregisterCallback(analogToken,1000000)&&input->UnregisterCallback(negativeToken,1000000)&&
+            input->UnregisterCallback(keyboardToken,1000000)&&input->UnregisterCallback(controllerToken,1000000)&&
+            input->UnregisterCallback(guideToken,1000000));
+        std::printf("Unified SDK v0 1.2 registrations PASS (threshold readings=%u, inert guide/non-gamepad)\n",analog.calls.load());
     }
     CHECK(shutdown()==S_OK&&shutdown()==S_FALSE&&!GetModuleHandleW(L"SDL3.dll"));
     CHECK(backend(&selected)==S_FALSE&&selected==0);
