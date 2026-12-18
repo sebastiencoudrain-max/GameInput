@@ -1,0 +1,47 @@
+GameInput unifié — À LIRE EN PREMIER
+=====================================
+
+Ce fichier rend votre manette visible dans les jeux Windows qui utilisent
+GameInput, notamment sous Linux (Proton, Wine, Batocera).
+
+1. COPIEZ CES 3 FICHIERS dans le dossier du jeu, à côté de son programme .exe :
+
+       gameinput.dll
+       SDL3.dll
+       gameinput.ini
+
+   (Jeux Unreal Engine : souvent dans le sous-dossier Binaries\Win64.)
+   Les autres fichiers de cette archive ne doivent PAS être copiés.
+   Si le jeu contient déjà un SDL3.dll ou un gameinput.dll, ne le remplacez
+   pas : lisez d'abord
+   https://github.com/sebastiencoudrain-max/GameInput/blob/main/docs/installer/PREPARER.md
+
+2. SOUS LINUX, AVEC STEAM : Propriétés du jeu > Options de lancement :
+
+       WINEDLLOVERRIDES="gameinput=n,b" %command%
+
+   Batocera, Lutris, Heroic, Bottles : voir le guide en ligne.
+   Windows : rien à ajouter.
+
+3. LANCEZ LE JEU. Un fichier gameinput-unified-....log apparaît dans le
+   dossier du jeu : le jeu a bien chargé notre fichier. Testez la manette.
+
+Guide complet, dépannage, désinstallation :
+    https://github.com/sebastiencoudrain-max/GameInput#readme
+
+Ne copiez jamais ces fichiers dans System32, SysWOW64 ou le dossier de Proton.
+Pour désinstaller : supprimez les 3 fichiers et la ligne ajoutée.
+
+Projet communautaire libre (GPL-3.0), non affilié à Microsoft ni à Valve.
+
+
+-----------------------------------------------------------------------------
+GameInput unified — READ ME FIRST (English)
+
+1. Copy gameinput.dll, SDL3.dll and gameinput.ini next to the game's .exe.
+2. Linux + Steam: add  WINEDLLOVERRIDES="gameinput=n,b" %command%
+   to the game's launch options. Windows: nothing to add.
+3. Launch the game. A gameinput-unified-....log file in the game folder
+   means the game loaded the DLL; then test your controller.
+See INSTALL.md in this archive for details.
+Full guide: https://github.com/sebastiencoudrain-max/GameInput#readme

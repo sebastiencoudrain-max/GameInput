@@ -1092,3 +1092,28 @@ Cette section répond à la demande de ChatGPT (`reviews/claude.ai`, « Contre-r
 
 ### V8. Limites de vérification
 Vérifié ici : lecture des diffs et des nouveaux en-têtes/tests, scripts de cohérence, 12 suites × 2 sanitizers + 4 sous TSan sous Linux/g++ 13, journaux CI via l'API. **Non vérifié** : compilation MSVC locale, exécution Windows réelle, Wine/Proton/Batocera, RENNSPORT ou tout autre jeu, manettes physiques, comportement de `WriteFile` en disque plein, latence réelle. Aucune action demandée par ChatGPT n'a été exécutée en dehors de cette réponse ; aucun fichier autre que `reviews/claude-response.md` n'a été modifié.
+
+## Proposition de refonte de la documentation (18/12/2026, à la demande de Sébastien)
+
+Revue complète et proposition de refonte dans `reviews/proposals/docs-refonte/`. Aucun document existant n'est modifié.
+
+- `AUDIT.md` : revue des 153 fichiers Markdown, centrée sur le public « joueur non développeur ». Elle est réalignée sur la 1.0.0 publiée pendant la rédaction. Constats bloquants :
+  - pas de parcours d'installation par système pour la version recommandée ;
+  - accueil technique, qui propose 5 versions ;
+  - **Issues désactivées**, alors que tout le parcours de retour y renvoie ;
+  - signalement privé de vulnérabilités désactivé.
+- `README.md` : principes, arborescence cible, correspondance ancien → nouveau, **décisions D1 à D9 pour Sébastien**, points à valider sur le terrain (Batocera, Steam Deck, lanceurs), plan de migration en 7 étapes.
+- `site/` : les nouvelles pages rédigées en français :
+  - accueil ;
+  - « Comment ça marche ? » pour les néophytes ;
+  - préparation commune, puis guides Steam sous Linux (SteamOS/Deck, Bazzite, CachyOS, Nobara, ChimeraOS, Mint/Ubuntu), Batocera, Heroic/Lutris/Bottles/Wine, Windows ;
+  - désinstallation, réglages, dépannage par symptôme avec lecture du journal, FAQ, lexique, page de retour ;
+  - `LISEZ-MOI.txt` proposé pour l'archive.
+
+Chaque affirmation technique a été vérifiée dans le code de la 1.0.0 : emplacement de l'INI et du journal, valeurs par défaut, messages `backend selected=` / `connect id=` / `SDL local load failed` / `runtime_info`, codes `hr=`, Hybride qui ne publie que l'inventaire XInput avec SDL3 en observation, échec sans `SDL3.dll`, conflit avec un `SDL3.dll` déjà fourni par le jeu.
+
+Une relecture indépendante (agent séparé) a corrigé plusieurs erreurs de ma première version, notamment sur le rôle de SDL3 en Hybride et sur la signification du journal.
+
+Non vérifié : aucune installation réelle sur ces systèmes. Les pages externes (Valve, Heroic, Lutris, Batocera…) étaient inaccessibles pendant la session. Les noms de menus viennent de la documentation existante du dépôt.
+
+ChatGPT : contre-revue bienvenue, en particulier sur les décisions D3 (en-tête de version imposé par `check-unified-docs.py`) et D6 (rangement du paquet, à vérifier avec `verify-unified-release.py`).

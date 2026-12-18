@@ -1,0 +1,77 @@
+# Installer avec Lutris, Heroic, Bottles ou Wine
+
+Ce guide concerne les jeux Windows lancés **hors de Steam** : jeux Epic, GOG, Amazon (souvent via **Heroic**), jeux installés avec **Lutris** ou **Bottles**, ou lancés directement avec **Wine**.
+
+Le principe est le même que pour Steam : **copier les 3 fichiers à côté du jeu**, puis définir **une variable** pour ce jeu :
+
+- **Nom :** `WINEDLLOVERRIDES`
+- **Valeur :** `gameinput=n,b`
+
+⚠️ Contrairement à Steam, on **n'écrit pas** `%command%` ici, et en général **pas de guillemets** dans la case « Valeur ».
+
+> Les noms exacts des menus changent d'une version à l'autre de ces logiciels. Si vous ne trouvez pas un menu, cherchez « variables d'environnement » (*environment variables*) dans les réglages **du jeu**.
+
+---
+
+## Étape 1 — Préparer
+
+Suivez [Préparer l'installation](PREPARER.md). Pour trouver le dossier du jeu :
+
+- **Heroic** : page du jeu → icône de réglages ou menu ⋮ → l'emplacement d'installation y est indiqué (« Installé dans… » / *Install path*).
+- **Lutris** : clic droit sur le jeu → **Parcourir les fichiers** (*Browse files*).
+- **Bottles** : ouvrez la bouteille → **Parcourir les fichiers** (*Browse Files*) → `drive_c` → dossier du jeu.
+
+Copiez ensuite `gameinput.dll`, `SDL3.dll` et `gameinput.ini` à côté du vrai `.exe` du jeu.
+
+## Étape 2 — Ajouter la variable pour ce jeu
+
+### Heroic Games Launcher
+
+1. Page du jeu → **Réglages** (icône d'engrenage) → onglet **Avancé** (*Advanced*).
+2. Section **Variables d'environnement** : cliquez sur **Ajouter** (*Add*).
+3. Nom : `WINEDLLOVERRIDES` — Valeur : `gameinput=n,b`
+4. Enregistrez, fermez, lancez le jeu depuis Heroic.
+
+### Lutris
+
+1. Clic droit sur le jeu → **Configurer** (*Configure*).
+2. Onglet **Options système** (*System options*) → section **Variables d'environnement**.
+3. **Ajouter** : clé `WINEDLLOVERRIDES`, valeur `gameinput=n,b`.
+4. **Enregistrer**, puis lancez le jeu depuis Lutris.
+
+### Bottles
+
+Bottles propose deux possibilités :
+
+- **Recommandé :** ouvrez la bouteille → **Paramètres** → **Remplacements de DLL** (*DLL Overrides*) → ajoutez `gameinput` et choisissez **Native, puis Builtin** (*Native, Builtin*).
+- Ou bien, dans les variables d'environnement de la bouteille : `WINEDLLOVERRIDES` = `gameinput=n,b`.
+
+Utilisez de préférence **une bouteille par jeu** : le réglage s'applique à tous les programmes de la bouteille.
+
+### Wine, en ligne de commande
+
+Pour ceux qui lancent déjà leur jeu ainsi, depuis le dossier du jeu, avec **le même préfixe que d'habitude** :
+
+```sh
+WINEPREFIX="/chemin/vers/votre/prefixe" WINEDLLOVERRIDES="gameinput=n,b" wine MonJeu.exe
+```
+
+Ne mélangez pas un préfixe Proton (Steam) avec le Wine du système.
+
+### Le jeu a déjà une variable `WINEDLLOVERRIDES` ?
+
+N'en créez pas une seconde : modifiez la valeur existante en ajoutant `;gameinput=n,b` à la fin. Exemple : `dxgi=n` devient `dxgi=n;gameinput=n,b`.
+
+## Étape 3 — Lancer et vérifier
+
+Lancez le jeu depuis le même lanceur, testez la manette **en jeu**, quittez. Un fichier **`gameinput-unified-….log`** doit être apparu dans le dossier du jeu.
+
+- Présent et manette OK → réussi ! [Partagez votre résultat](../SIGNALER_UN_RESULTAT.md).
+- Présent mais manette inactive → [Dépannage](../DEPANNAGE.md#chargee-sans-manette).
+- Absent → [Dépannage](../DEPANNAGE.md#pas-de-journal).
+
+> ⚠️ **État des tests :** ces lanceurs n'ont pas encore été testés par l'équipe avec la version 1.0.0.
+
+## Revenir en arrière
+
+Supprimez la variable ajoutée (ou retirez `;gameinput=n,b`) et les 3 fichiers. Voir [Désinstaller](DESINSTALLER.md).
