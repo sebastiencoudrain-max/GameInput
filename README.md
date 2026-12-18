@@ -57,7 +57,59 @@ Vous avez essayé ? **Partagez votre résultat**, même si ça n'a pas marché :
 <details>
 <summary><strong>🇬🇧 In English</strong></summary>
 
-**GameInput unified** is a community, open-source (GPL-3.0) drop-in `gameinput.dll` that lets Windows games using Microsoft **GameInput** see your controller under **Proton/Wine**. Back up existing files and settings; copy `gameinput.dll`, `SDL3.dll` and `gameinput.ini` next to the game's actual `.exe` (often `Binaries/Win64`; if the game already has SDL3.dll, leave it intact and select XInput only), add `WINEDLLOVERRIDES="gameinput=n,b" %command%` to the Steam launch options, and launch. A fresh `gameinput-unified-….log` in the DLL folder confirms the factory was called; absence of a log is not decisive. Recommended release: **1.0.0** ([x64](https://github.com/sebastiencoudrain-max/GameInput/releases/download/gameinput-unified-1.0.0/gameinput-unified-1.0.0-x64.zip) · [x86](https://github.com/sebastiencoudrain-max/GameInput/releases/download/gameinput-unified-1.0.0/gameinput-unified-1.0.0-x86.zip)); the archive's `INSTALL.md` is the English installation guide. Physical acceptance reported by the maintainer: RENNSPORT and DreamWorks Shrek 2 Remastered / Batocera 44 / Proton (1.0.0, 18 December 2026; RENNSPORT RC5 historical). Shrek: vibration and reconnect verified. [Tested and candidate games](docs/compatibility/GAMES.md). Gamepads only. **[Full English documentation](docs/en/README.md)** ([installation](docs/en/install/README.md) · [troubleshooting](docs/en/TROUBLESHOOTING.md) · [FAQ](docs/en/FAQ.md)) · [Short technical install guide](unified/INSTALL.md) · [Technical reference](unified/README.md) · [Community compatibility](docs/compatibility/COMMUNITY_COMPATIBILITY.md). Not affiliated with Microsoft or Valve.
+> 🧪 **Candidate under test: GameInput unified 1.4.0-rc.1** (`CreateDispatcher`, callback registrations, background handling now optional, `GameInputInitialize` and partial API v2; [notes](unified/RELEASE_NOTES_1.4.0-rc.1.md)). The recommended release is still **1.0.0** below.
+
+### Your controller doesn't work in a Windows game on Linux? This small file may fix it.
+
+Some recent Windows games read controllers through a Microsoft technology called **GameInput**, whose support may be missing or incomplete depending on your Proton and Wine version. The result: the game starts but **ignores your controller**. GameInput unified is a file you **drop into the game's folder**: it answers the game in Microsoft's place and passes your controller on to it.
+
+- ✅ **Free and open source** (GPL-3.0), no account or sign-up
+- ✅ **Nothing to install on the system**: no driver, no password
+- ✅ **Reversible**: back up the existing files and settings before installing
+- 🧪 Intended for Steam Deck, Bazzite, CachyOS, Nobara, Mint, Ubuntu, Batocera and any Linux with Steam or Wine. **Most of these systems are still untested**: your try counts.
+
+#### ⬇️ Download
+
+**Recommended release: GameInput unified 1.0.0**
+
+| Your game is… | Download |
+|---|---|
+| **64-bit** (the vast majority of recent games) | [gameinput-unified-1.0.0-x64.zip](https://github.com/sebastiencoudrain-max/GameInput/releases/download/gameinput-unified-1.0.0/gameinput-unified-1.0.0-x64.zip) |
+| 32-bit | [gameinput-unified-1.0.0-x86.zip](https://github.com/sebastiencoudrain-max/GameInput/releases/download/gameinput-unified-1.0.0/gameinput-unified-1.0.0-x86.zip) |
+
+Not sure? Check the architecture of the actual executable. [How to check](docs/en/install/PREPARE.md#architecture).
+
+#### 🚀 Install in 3 steps
+
+1. **Back up** the existing files, then **copy** `gameinput.dll`, `SDL3.dll` and `gameinput.ini` (from the archive) into the game's folder, next to its `.exe` program. For many games, this is the `Binaries/Win64` subfolder.
+2. **On Linux, in Steam:** game Properties → Launch Options → paste:
+   ```sh
+   WINEDLLOVERRIDES="gameinput=n,b" %command%
+   ```
+3. **Launch the game.** A new `gameinput-unified-….log` file appears in the DLL's folder? Our DLL was called: test your controller. The absence of a log does not, on its own, prove that the DLL was not loaded.
+
+> ⚠️ **Follow the detailed guide instead if** the game's folder already contains a `gameinput.dll` or an `SDL3.dll` (do not overwrite them), if the "Launch Options" field is not empty, or if you are not on Steam.
+
+👉 **Detailed guide for your system: [Step-by-step installation](docs/en/install/README.md)**
+(Steam Deck · Bazzite · CachyOS · Nobara · Mint/Ubuntu · Batocera · Lutris · Heroic · Bottles · Windows)
+
+#### 📚 Help
+
+[How does it work?](docs/en/HOW_IT_WORKS.md) · [Troubleshooting](docs/en/TROUBLESHOOTING.md) · [FAQ](docs/en/FAQ.md) · [Settings](docs/en/SETTINGS.md) · [Uninstall](docs/en/install/UNINSTALL.md) · [All the documentation](docs/en/README.md)
+
+#### ⚠️ Good to know before trying
+
+- **It won't work with every game.** Controller input was validated by the maintainer on one game (**RENNSPORT**, on **Batocera 44 / Proton**, with one and two controllers), with RC5 (the logic of stable 0.1.0), in a single-player game. 1.0.0 keeps the same input principles and adds advanced diagnostics. On **18/12/2026, the maintainer confirmed that the 1.0.0 test run works in RENNSPORT on Batocera 44 / Proton**. **DreamWorks Shrek 2 Remastered is also confirmed on 1.0.0 / Batocera 44 / Proton, including vibration and reconnection.** Other games, systems and configurations remain to be tested. [Validated and candidate games](docs/compatibility/GAMES.md). If you run into trouble, [0.1.0](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/gameinput-unified-0.1.0) remains available.
+- **Controllers only**: no wheel, keyboard or mouse.
+- **Online games with anti-cheat**: if in doubt, don't ([why](docs/en/FAQ.md#anti-cheat)).
+- This project is **not affiliated with Microsoft or Valve**.
+
+#### 🤝 Help us: tell us whether it works
+
+Tried it? **Share your result**, even if it didn't work: it's the best way to move the project forward.
+→ **[Share your result](docs/en/SHARE_YOUR_RESULT.md)**
+
+Developers: [technical reference](unified/README.md) · [short technical install guide](unified/INSTALL.md) · [community compatibility](docs/compatibility/COMMUNITY_COMPATIBILITY.md).
 
 </details>
 
