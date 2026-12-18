@@ -1,0 +1,90 @@
+--- a/unified/correlation.hpp
++++ b/unified/correlation.hpp
+@@ -36,6 +36,23 @@
+     std::array<Signature,requiredDistinct> signatures{};
+     bool confirmed()const noexcept{return matches>=requiredMatches&&distinct>=requiredDistinct&&last-first>=300000;}
+ };
++// Observation only (0.2.0 rc.1): why evidence was refused or revoked. These
++// counters never feed a decision; Correlator logic is unchanged.
++struct CorrelationRejections {
++    std::uint64_t unmatchedEdges=0;   // distinctive change without any counterpart in the window
++    std::uint64_t ambiguousEdges=0;   // several candidates, same-side duplicate or non-reciprocal match
++    std::uint64_t competingPairs=0;   // credit refused: a key already paired with another key
++    std::uint64_t revokedPairs=0;     // evidence entries actually erased by invalidation
++    std::uint64_t expiredPairs=0;     // evidence without activity for 30 s
++    std::uint64_t failClosedScans=0;  // incomplete scan, duplicate/invalid key, >32 samples, clock regression
++    std::uint64_t overflowResets=0;   // more than correlationLimit pending edges/changes
++};
++inline bool operator==(const CorrelationRejections& a,const CorrelationRejections& b)noexcept{
++    return a.unmatchedEdges==b.unmatchedEdges&&a.ambiguousEdges==b.ambiguousEdges&&a.competingPairs==b.competingPairs&&
++        a.revokedPairs==b.revokedPairs&&a.expiredPairs==b.expiredPairs&&a.failClosedScans==b.failClosedScans&&
++        a.overflowResets==b.overflowResets;
++}
++inline bool operator!=(const CorrelationRejections& a,const CorrelationRejections& b)noexcept{return !(a==b);}
+ struct TopologyHint {
+     NativeKey primary,secondary;
+     bool arrival=false;
+@@ -54,6 +71,7 @@
+     std::vector<TopologyHint> hints_;
+     bool valid_=false;
+     std::uint64_t lastTime_=0,revision_=0;
++    CorrelationRejections rejections_;
+     bool sameTopology(const std::vector<SignalSample>& samples)const{
+         return samples.size()==topology_.size()&&std::all_of(samples.begin(),samples.end(),[&](const auto& s){
+             return std::find(topology_.begin(),topology_.end(),s.key)!=topology_.end();});
+@@ -65,14 +83,14 @@
+     void invalidate(NativeKey key){
+         auto old=pairs_.size();
+         pairs_.erase(std::remove_if(pairs_.begin(),pairs_.end(),[&](const auto& p){return p.primary==key||p.secondary==key;}),pairs_.end());
+-        if(old!=pairs_.size())++revision_;
++        if(old!=pairs_.size()){++revision_;rejections_.revokedPairs+=old-pairs_.size();}
+     }
+     void credit(const Edge& p,const Edge& s){
+         auto found=std::find_if(pairs_.begin(),pairs_.end(),[&](const auto& pair){return pair.primary==p.key&&pair.secondary==s.key;});
+         const bool competing=std::any_of(pairs_.begin(),pairs_.end(),[&](const auto& pair){
+             return (pair.primary==p.key&&pair.secondary!=s.key)||(pair.secondary==s.key&&pair.primary!=p.key);
+         });
+-        if(competing){invalidate(p.key);invalidate(s.key);return;}
++        if(competing){++rejections_.competingPairs;invalidate(p.key);invalidate(s.key);return;}
+         if(found==pairs_.end()){pairs_.push_back({p.key,s.key,0,0,p.at,p.at,{}});found=std::prev(pairs_.end());}
+         auto& e=*found;
+         const bool wasConfirmed=e.confirmed();
+@@ -100,6 +118,7 @@
+                 }
+             }
+             if(same!=1||opposite!=1||reciprocal!=1||otherSide!=1){
++                ++(opposite==0?rejections_.unmatchedEdges:rejections_.ambiguousEdges);
+                 // Neutral/identical activity is not a match; ambiguity and
+                 // unmatched distinctive changes revoke prior evidence.
+                 invalidate(e.key);
+@@ -133,6 +152,7 @@
+     explicit Correlator(Mode primary):primary_(primary){}
+     const auto& evidence()const noexcept{return pairs_;}
+     const auto& hints()const noexcept{return hints_;}
++    const CorrelationRejections& rejections()const noexcept{return rejections_;}
+     std::uint64_t revision()const noexcept{return revision_;}
+     bool quiet(NativeKey k,std::uint64_t now)const noexcept{
+         if(std::any_of(edges_.begin(),edges_.end(),[&](const auto& e){return e.key==k&&!e.processed;}))return false;
+@@ -147,6 +167,7 @@
+                 std::count_if(samples.begin(),samples.end(),[&](const auto& o){return o.key==s.key;})==1;
+         });
+         if(!complete||!unique||samples.size()>32||(valid_&&now<lastTime_)){
++            ++rejections_.failClosedScans;
+             if(valid_||!topology_.empty()||!hints_.empty())++revision_;
+             resetSignals();topology_.clear();changes_.clear();hints_.clear();valid_=false;lastTime_=now;return;
+         }
+@@ -179,12 +200,13 @@
+             }
+         }
+         if(edges_.size()>correlationLimit||changes_.size()>correlationLimit){
++            ++rejections_.overflowResets;
+             resetSignals();topology_.clear();changes_.clear();hints_.clear();valid_=false;++revision_;return;
+         }
+         settleEdges(now);settleTopology(now);
+         const auto old=pairs_.size();
+         pairs_.erase(std::remove_if(pairs_.begin(),pairs_.end(),[&](const auto& e){return now-e.last>30000000u;}),pairs_.end());
+-        if(old!=pairs_.size())++revision_;
++        if(old!=pairs_.size()){++revision_;rejections_.expiredPairs+=old-pairs_.size();}
+ 
+     }
+ };
