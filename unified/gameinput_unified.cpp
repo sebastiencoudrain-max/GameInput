@@ -33,6 +33,7 @@
 #include "dispatcher_state.hpp"
 #include "reading_threshold.hpp"
 #include "focus_policy.hpp"
+#include "gameinput_v2.hpp"
 #include "session_metrics.hpp"
 #include "backend_loader.hpp"
 #include "hybrid_backend.hpp"
@@ -92,6 +93,12 @@ template<class V0,class V1> HRESULT query(V0* owner,V1* view,REFIID id,void** ou
     else if(id==__uuidof(V1))*out=static_cast<V1*>(view);
     else {static std::atomic<unsigned> unknown{0};if(++unknown<=32)trace("QueryInterface unsupported IID=%08lx-%04x-%04x",static_cast<unsigned long>(id.Data1),static_cast<unsigned>(id.Data2),static_cast<unsigned>(id.Data3));return E_NOINTERFACE;}
     owner->AddRef();return S_OK;
+}
+// 1.4: objects answering v0, v1 and v2 identities.
+template<class V0,class V1,class V2> HRESULT query(V0* owner,V1* view1,V2* view2,REFIID id,void** out) noexcept {
+    if(!out)return E_POINTER;*out=nullptr;
+    if(id==__uuidof(V2)){*out=static_cast<V2*>(view2);owner->AddRef();return S_OK;}
+    return query<V0,V1>(owner,view1,id,out);
 }
 template<class Interface,class Self> class Counted : public Interface {
     std::atomic<ULONG> refs_{1};
@@ -171,6 +178,30 @@ public:
         const ::GameInputRumbleParams v{p->lowFrequency,p->highFrequency,p->leftTrigger,p->rightTrigger};owner_.SetRumbleState(&v);
     }
 };
+// 1.4: API v2 view. Same gamepad and rumble behaviour as v1; v2 additions
+// report absence: no advanced haptics, no DirectInput escape, no sensors.
+class DeviceV2 final : public View<::IGameInputDevice,gi2::IGameInputDevice> {
+    gi2::GameInputDeviceInfo info_{};
+public:
+    DeviceV2(::IGameInputDevice& owner,const ControllerValue& c,const char* name);
+    HRESULT STDMETHODCALLTYPE GetDeviceInfo(const gi2::GameInputDeviceInfo** info) noexcept override {
+        if(!info)return E_POINTER;*info=&info_;return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetHapticInfo(gi2::GameInputHapticInfo*) noexcept override{gap(unified::ApiGap::device_haptic_motor);return gi2::hapticInfoNotFound;}
+    gi1::GameInputDeviceStatus STDMETHODCALLTYPE GetDeviceStatus() noexcept override {
+        return owner_.GetDeviceStatus()&GameInputDeviceConnected?gi1::GameInputDeviceConnected:gi1::GameInputDeviceNoStatus;
+    }
+    HRESULT STDMETHODCALLTYPE CreateForceFeedbackEffect(uint32_t,const gi1::GameInputForceFeedbackParams*,gi2::IGameInputForceFeedbackEffect** x) noexcept override{gap(unified::ApiGap::device_force_feedback);return unsupported(x);}
+    bool STDMETHODCALLTYPE IsForceFeedbackMotorPoweredOn(uint32_t) noexcept override{gap(unified::ApiGap::device_force_feedback);return false;}
+    void STDMETHODCALLTYPE SetForceFeedbackMotorGain(uint32_t,float) noexcept override{gap(unified::ApiGap::device_force_feedback);}
+    void STDMETHODCALLTYPE SetRumbleState(const gi1::GameInputRumbleParams* p) noexcept override{
+        if(!p){owner_.SetRumbleState(nullptr);return;}
+        const ::GameInputRumbleParams v{p->lowFrequency,p->highFrequency,p->leftTrigger,p->rightTrigger};owner_.SetRumbleState(&v);
+    }
+    HRESULT STDMETHODCALLTYPE DirectInputEscape(uint32_t,const void*,uint32_t,void*,uint32_t,uint32_t* size) noexcept override{
+        gap(unified::ApiGap::device_raw_report);if(size)*size=0;return E_NOTIMPL;
+    }
+};
 static APP_LOCAL_DEVICE_ID idFor(Connection c) noexcept {
     APP_LOCAL_DEVICE_ID id{};
     // Only session-scoped, no fabricated physical identity or reuse on hotplug.
@@ -193,6 +224,22 @@ DeviceV1::DeviceV1(::IGameInputDevice& owner,const ControllerValue& c,const char
         gi1::GameInputLabelXboxRightShoulder,gi1::GameInputLabelXboxLeftStickButton,gi1::GameInputLabelXboxRightStickButton};
     info_.gamepadInfo=&labels;
 }
+static const gi1::GameInputGamepadInfo xboxLabels{
+    gi1::GameInputLabelXboxStart,gi1::GameInputLabelXboxBack,gi1::GameInputLabelXboxA,gi1::GameInputLabelXboxB,
+    gi1::GameInputLabelXboxX,gi1::GameInputLabelXboxY,gi1::GameInputLabelXboxDPadUp,gi1::GameInputLabelXboxDPadDown,
+    gi1::GameInputLabelXboxDPadLeft,gi1::GameInputLabelXboxDPadRight,gi1::GameInputLabelXboxLeftShoulder,
+    gi1::GameInputLabelXboxRightShoulder,gi1::GameInputLabelXboxLeftStickButton,gi1::GameInputLabelXboxRightStickButton};
+DeviceV2::DeviceV2(::IGameInputDevice& owner,const ControllerValue& c,const char* name):View(owner) {
+    // Same identity as the v1 view; versions, container ID and PnP path stay
+    // zero/null (no physical identity is fabricated).
+    info_.vendorId=c.vendor;info_.productId=c.product;info_.revisionNumber=c.revision;
+    info_.usage={1,5};info_.deviceId=idFor(c.connection);info_.deviceRootId=info_.deviceId;
+    info_.deviceFamily=gi1::GameInputFamilyHid;
+    info_.supportedInput=gi1::GameInputKindGamepad;
+    info_.supportedRumbleMotors=static_cast<gi1::GameInputRumbleMotors>((c.mainRumble?3u:0u)|(c.triggerRumble?12u:0u));
+    info_.displayName=name;
+    info_.gamepadInfo=&xboxLabels;
+}
 class Device final : public Counted<::IGameInputDevice,Device> {
     Runtime& runtime_;
     const ControllerValue value_;
@@ -202,8 +249,9 @@ class Device final : public Counted<::IGameInputDevice,Device> {
     std::atomic<bool> connected_{true};
     unified::Observation observation_;
     DeviceV1 v1_;
+    DeviceV2 v2_;
 public:
-    Device(Runtime& r,const ControllerValue& c,Lease l):runtime_(r),value_(c),lease_(l),v1_(*this,value_,value_.name.c_str()) {
+    Device(Runtime& r,const ControllerValue& c,Lease l):runtime_(r),value_(c),lease_(l),v1_(*this,value_,value_.name.c_str()),v2_(*this,value_,value_.name.c_str()) {
         info_.infoSize=static_cast<uint32_t>(sizeof(info_));info_.vendorId=c.vendor;info_.productId=c.product;info_.revisionNumber=c.revision;
         info_.usage={1,5};info_.deviceId=idFor(c.connection);info_.deviceRootId=info_.deviceId;
         info_.deviceFamily=GameInputFamilyHid;info_.supportedInput=GameInputKindGamepad;
@@ -223,7 +271,7 @@ public:
     bool permitsTemporal(uint64_t timestamp)const noexcept{return observation_.permitsTemporal(timestamp);}
     unified::ObservationDiagnostic diagnoseObservation(uint64_t now)noexcept{return observation_.diagnose(now);}
     void disconnect()noexcept{invalidateObservation();connected_=false;}
-    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void** out) noexcept override{return query<::IGameInputDevice,gi1::IGameInputDevice>(this,&v1_,id,out);}
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void** out) noexcept override{return query<::IGameInputDevice,gi1::IGameInputDevice,gi2::IGameInputDevice>(this,&v1_,&v2_,id,out);}
     const GameInputDeviceInfo* STDMETHODCALLTYPE GetDeviceInfo() noexcept override{return &info_;}
     GameInputDeviceStatus STDMETHODCALLTYPE GetDeviceStatus() noexcept override{return connected_?GameInputDeviceConnected|GameInputDeviceInputEnabled:GameInputDeviceNoStatus;}
     void STDMETHODCALLTYPE GetBatteryState(GameInputBatteryState* s) noexcept override{gap(unified::ApiGap::device_battery_state);if(s){*s={};s->status=GameInputBatteryUnknown;}}
@@ -272,21 +320,50 @@ public:
     bool STDMETHODCALLTYPE GetRacingWheelState(gi1::GameInputRacingWheelState* x) noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return noState(x);}
     bool STDMETHODCALLTYPE GetUiNavigationState(gi1::GameInputUiNavigationState* x) noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return noState(x);}
 };
+class ReadingV2 final : public View<::IGameInputReading,gi2::IGameInputReading> {
+public:
+    explicit ReadingV2(::IGameInputReading& owner):View(owner){}
+    gi1::GameInputKind STDMETHODCALLTYPE GetInputKind() noexcept override{return gi1::GameInputKindGamepad;}
+    uint64_t STDMETHODCALLTYPE GetTimestamp() noexcept override{return owner_.GetTimestamp();}
+    void STDMETHODCALLTYPE GetDevice(gi2::IGameInputDevice** x) noexcept override{
+        if(!x)return;*x=nullptr;Ref<::IGameInputDevice> old;owner_.GetDevice(&old.p);if(old.p)as(old.p,x);
+    }
+    uint32_t STDMETHODCALLTYPE GetControllerAxisCount() noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return 0;}
+    uint32_t STDMETHODCALLTYPE GetControllerAxisState(uint32_t,float*) noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return 0;}
+    uint32_t STDMETHODCALLTYPE GetControllerButtonCount() noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return 0;}
+    uint32_t STDMETHODCALLTYPE GetControllerButtonState(uint32_t,bool*) noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return 0;}
+    uint32_t STDMETHODCALLTYPE GetControllerSwitchCount() noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return 0;}
+    uint32_t STDMETHODCALLTYPE GetControllerSwitchState(uint32_t,gi1::GameInputSwitchPosition*) noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return 0;}
+    uint32_t STDMETHODCALLTYPE GetKeyCount() noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return 0;}
+    uint32_t STDMETHODCALLTYPE GetKeyState(uint32_t,gi1::GameInputKeyState*) noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return 0;}
+    bool STDMETHODCALLTYPE GetMouseState(gi1::GameInputMouseState* x) noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return noState(x);}
+    // No sensor is read; the opaque output is left untouched, as for "no data".
+    bool STDMETHODCALLTYPE GetSensorsState(gi2::GameInputSensorsState*) noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return false;}
+    bool STDMETHODCALLTYPE GetArcadeStickState(gi1::GameInputArcadeStickState* x) noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return noState(x);}
+    bool STDMETHODCALLTYPE GetFlightStickState(gi1::GameInputFlightStickState* x) noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return noState(x);}
+    bool STDMETHODCALLTYPE GetGamepadState(gi1::GameInputGamepadState* x) noexcept override{
+        if(!x)return false;::GameInputGamepadState s{};
+        if(!owner_.GetGamepadState(&s))return noState(x);
+        *x={static_cast<gi1::GameInputGamepadButtons>(s.buttons),s.leftTrigger,s.rightTrigger,s.leftThumbstickX,s.leftThumbstickY,s.rightThumbstickX,s.rightThumbstickY};return true;
+    }
+    bool STDMETHODCALLTYPE GetRacingWheelState(gi1::GameInputRacingWheelState* x) noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return noState(x);}
+    bool STDMETHODCALLTYPE GetUiNavigationState(gi1::GameInputUiNavigationState* x) noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return noState(x);}
+};
 class Reading final : public Counted<::IGameInputReading,Reading> {
     // value_ is the published, immutable snapshot (runtime order/sequence;
     // neutral state while focus-suppressed). source_ is the backend sample it
     // presents, used for change detection and to restore focus. Identical
     // except order/sequence numbering when no focus policy suppresses input.
-    Device& device_;const Snapshot value_;const Snapshot source_;ReadingV1 v1_;
+    Device& device_;const Snapshot value_;const Snapshot source_;ReadingV1 v1_;ReadingV2 v2_;
 public:
-    Reading(Device& d,Snapshot published,Snapshot source):device_(d),value_(published),source_(source),v1_(*this){device_.AddRef();}
+    Reading(Device& d,Snapshot published,Snapshot source):device_(d),value_(published),source_(source),v1_(*this),v2_(*this){device_.AddRef();}
     ~Reading(){device_.Release();}
     const Snapshot& snapshot() const noexcept{return value_;}
     const Snapshot& source() const noexcept{return source_;}
     // Identity only, no AddRef: valid while this reading is owned (it holds device_).
     const IGameInputDevice* deviceRaw() const noexcept{return &device_;}
     bool permitsTemporal(uint64_t timestamp)const noexcept{return device_.permitsTemporal(timestamp);}
-    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void** out) noexcept override{return query<::IGameInputReading,gi1::IGameInputReading>(this,&v1_,id,out);}
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void** out) noexcept override{return query<::IGameInputReading,gi1::IGameInputReading,gi2::IGameInputReading>(this,&v1_,&v2_,id,out);}
     GameInputKind STDMETHODCALLTYPE GetInputKind() noexcept override{return GameInputKindGamepad;}
     uint64_t STDMETHODCALLTYPE GetSequenceNumber(GameInputKind kind) noexcept override{return kind&GameInputKindGamepad?value_.sequence:0;}
     uint64_t STDMETHODCALLTYPE GetTimestamp() noexcept override{return value_.timestamp;}
@@ -325,6 +402,12 @@ struct Event {
     GameInputDeviceStatus current{},previous{};
 };
 using Callbacks=unified::CallbackRegistry<Event>;
+// Versioned callback views (1.4): v1 and v2 share every type except the
+// reading/device interfaces passed to the game.
+struct ModernV1 {using Reading=gi1::IGameInputReading;using Device=gi1::IGameInputDevice;
+    using ReadingCallback=gi1::GameInputReadingCallback;using DeviceCallback=gi1::GameInputDeviceCallback;};
+struct ModernV2 {using Reading=gi2::IGameInputReading;using Device=gi2::IGameInputDevice;
+    using ReadingCallback=gi2::GameInputReadingCallback;using DeviceCallback=gi2::GameInputDeviceCallback;};
 using Worker=OwnerLoop<128>;
 struct Runtime {
     const std::thread::id owner=std::this_thread::get_id();
@@ -854,8 +937,8 @@ struct Runtime {
         if(!found)return GAMEINPUT_E_READING_NOT_FOUND;
         (*found)->AddRef();*out=found->get();return S_OK;
     }
-    HRESULT addReading(const Callbacks::Scope& scope,IGameInputDevice* device,GameInputKind kind,
-        float threshold,void* context,GameInputReadingCallback legacy,gi1::GameInputReadingCallback modern,GameInputCallbackToken* token) {
+    template<class M=ModernV1> HRESULT addReading(const Callbacks::Scope& scope,IGameInputDevice* device,GameInputKind kind,
+        float threshold,void* context,GameInputReadingCallback legacy,typename M::ReadingCallback modern,GameInputCallbackToken* token) {
         if(token)*token=0;
         if(!legacy&&!modern)return E_INVALIDARG;
         // 1.2: accepted instead of E_NOTIMPL. A kind without Gamepad registers
@@ -881,7 +964,7 @@ struct Runtime {
             const auto& snapshot=event.reading->snapshot();
             if(!filter->admit(snapshot.epoch,snapshot.state))return;
             if(legacy)legacy(t,context,event.reading.get(),false);
-            else {Ref<gi1::IGameInputReading> r;if(SUCCEEDED(as(event.reading.get(),&r.p)))modern(t,context,r.p);}
+            else {Ref<typename M::Reading> r;if(SUCCEEDED(as(event.reading.get(),&r.p)))modern(t,context,r.p);}
         },&quotaWarning);
         if(!id){
             if(quotaWarning)trace("callback quota reached; stop does not unregister a token");
@@ -891,9 +974,9 @@ struct Runtime {
         if(gameMode)trace("reading callback registered token=%llu gamepad=%u analog_threshold=%.3f",static_cast<unsigned long long>(id),static_cast<unsigned>(gamepad),static_cast<double>(analog));
         return S_OK;
     }
-    HRESULT addDevice(const Callbacks::Scope& scope,IGameInputDevice* device,GameInputKind kind,
+    template<class M=ModernV1> HRESULT addDevice(const Callbacks::Scope& scope,IGameInputDevice* device,GameInputKind kind,
         GameInputDeviceStatus filter,GameInputEnumerationKind enumeration,void* context,
-        GameInputDeviceCallback legacy,gi1::GameInputDeviceCallback modern,GameInputCallbackToken* token) {
+        GameInputDeviceCallback legacy,typename M::DeviceCallback modern,GameInputCallbackToken* token) {
         if(token)*token=0;
         if((!legacy&&!modern)||!filter)return E_INVALIDARG;
         // 1.2: a kind without Gamepad is accepted (as the Microsoft runtime
@@ -911,7 +994,7 @@ struct Runtime {
             if(!(filter&(event.current^event.previous)))return;
             if(legacy)legacy(t,context,event.device.get(),event.timestamp,event.current,event.previous);
             else{
-                Ref<gi1::IGameInputDevice> d;
+                Ref<typename M::Device> d;
                 auto status=[](GameInputDeviceStatus s){return s&GameInputDeviceConnected?gi1::GameInputDeviceConnected:gi1::GameInputDeviceNoStatus;};
                 if(SUCCEEDED(as(event.device.get(),&d.p)))modern(t,context,d.p,event.timestamp,status(event.current),status(event.previous));
             }
@@ -1077,17 +1160,77 @@ public:
     HRESULT STDMETHODCALLTYPE FindDeviceFromPlatformString(LPCWSTR,gi1::IGameInputDevice** x) noexcept override{gap(unified::ApiGap::v1_find_device_from_platform_string);return unsupported(x);}
     void STDMETHODCALLTYPE SetFocusPolicy(gi1::GameInputFocusPolicy policy) noexcept override{runtime_.requestFocus(static_cast<uint32_t>(policy),"v1");}
 };
-class Input final : public Counted<::IGameInput,Input> {
-    Runtime& runtime_;const Callbacks::Scope scope_=std::make_shared<int>(0);InputV1 v1_;
+// 1.4: API v2 view. Same contract as v1 (the v2 IGameInput adds no method);
+// readings and devices are handed out through their v2 views.
+class InputV2 final : public View<::IGameInput,gi2::IGameInput> {
+    Runtime& runtime_;
+    const Callbacks::Scope& scope_;
 public:
-    explicit Input(Runtime& r):runtime_(r),v1_(*this,r,scope_){}
+    InputV2(::IGameInput& owner,Runtime& runtime,const Callbacks::Scope& scope):View(owner),runtime_(runtime),scope_(scope){}
+    uint64_t STDMETHODCALLTYPE GetCurrentTimestamp() noexcept override{return owner_.GetCurrentTimestamp();}
+    HRESULT STDMETHODCALLTYPE GetCurrentReading(gi1::GameInputKind kind,gi2::IGameInputDevice* device,gi2::IGameInputReading** x) noexcept override{
+        if(!x)return E_POINTER;*x=nullptr;Ref<::IGameInputDevice> d;Ref<::IGameInputReading> reading;
+        if(device&&FAILED(as(device,&d.p)))return GAMEINPUT_E_DEVICE_NOT_FOUND;
+        const auto hr=owner_.GetCurrentReading(static_cast<GameInputKind>(kind),d.p,&reading.p);
+        return FAILED(hr)?hr:as(reading.p,x);
+    }
+    HRESULT adjacent(gi2::IGameInputReading* ref,gi1::GameInputKind kind,gi2::IGameInputDevice* device,gi2::IGameInputReading** x,bool next) noexcept {
+        if(!x)return E_POINTER;*x=nullptr;
+        Ref<::IGameInputReading> r,result;Ref<::IGameInputDevice> d;
+        if(!ref||FAILED(as(ref,&r.p)))return E_INVALIDARG;
+        if(device&&FAILED(as(device,&d.p)))return GAMEINPUT_E_DEVICE_NOT_FOUND;
+        const auto hr=next?owner_.GetNextReading(r.p,static_cast<GameInputKind>(kind),d.p,&result.p):owner_.GetPreviousReading(r.p,static_cast<GameInputKind>(kind),d.p,&result.p);
+        return FAILED(hr)?hr:as(result.p,x);
+    }
+    HRESULT STDMETHODCALLTYPE GetNextReading(gi2::IGameInputReading* r,gi1::GameInputKind kind,gi2::IGameInputDevice* d,gi2::IGameInputReading** x) noexcept override{return adjacent(r,kind,d,x,true);}
+    HRESULT STDMETHODCALLTYPE GetPreviousReading(gi2::IGameInputReading* r,gi1::GameInputKind kind,gi2::IGameInputDevice* d,gi2::IGameInputReading** x) noexcept override{return adjacent(r,kind,d,x,false);}
+    HRESULT STDMETHODCALLTYPE RegisterReadingCallback(gi2::IGameInputDevice* device,gi1::GameInputKind kind,void* context,gi2::GameInputReadingCallback cb,gi1::GameInputCallbackToken* t) noexcept override{
+        if(t)*t=0;Ref<::IGameInputDevice> d;
+        if(device&&FAILED(as(device,&d.p)))return GAMEINPUT_E_DEVICE_NOT_FOUND;
+        return guarded([&]{if(runtime_.gameMode&&runtime_.callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);return runtime_.dispatch([&]{return runtime_.addReading<ModernV2>(scope_,d.p,static_cast<GameInputKind>(kind),0.0f,context,nullptr,cb,t);});});
+    }
+    HRESULT STDMETHODCALLTYPE RegisterDeviceCallback(gi2::IGameInputDevice* device,gi1::GameInputKind kind,gi1::GameInputDeviceStatus filter,gi1::GameInputEnumerationKind enumeration,void* context,gi2::GameInputDeviceCallback cb,gi1::GameInputCallbackToken* t) noexcept override{
+        if(t)*t=0;Ref<::IGameInputDevice> d;
+        if(device&&FAILED(as(device,&d.p)))return GAMEINPUT_E_DEVICE_NOT_FOUND;
+        return guarded([&]{if(runtime_.gameMode&&runtime_.callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);return runtime_.dispatch([&]{return runtime_.addDevice<ModernV2>(scope_,d.p,static_cast<GameInputKind>(kind),static_cast<GameInputDeviceStatus>(filter),static_cast<GameInputEnumerationKind>(enumeration),context,nullptr,cb,t);});});
+    }
+    HRESULT STDMETHODCALLTYPE RegisterSystemButtonCallback(gi2::IGameInputDevice* device,gi1::GameInputSystemButtons,void*,gi2::GameInputSystemButtonCallback cb,gi1::GameInputCallbackToken* t) noexcept override{
+        // Accepted, never fires (system buttons are not read); counted with v1 evidence.
+        gap(unified::ApiGap::v1_system_button_callback);
+        if(t)*t=0;Ref<::IGameInputDevice> d;
+        if(device&&FAILED(as(device,&d.p)))return GAMEINPUT_E_DEVICE_NOT_FOUND;
+        return guarded([&]{if(runtime_.gameMode&&runtime_.callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);return runtime_.dispatch([&]{return runtime_.addInert(scope_,d.p,cb!=nullptr,"system button",t);});});
+    }
+    HRESULT STDMETHODCALLTYPE RegisterKeyboardLayoutCallback(gi2::IGameInputDevice*,void*,gi2::GameInputKeyboardLayoutCallback,gi1::GameInputCallbackToken* t) noexcept override{gap(unified::ApiGap::v1_keyboard_layout_callback);return tokenUnsupported(t);}
+    void STDMETHODCALLTYPE StopCallback(gi1::GameInputCallbackToken t) noexcept override{owner_.StopCallback(t);}
+    bool STDMETHODCALLTYPE UnregisterCallback(gi1::GameInputCallbackToken t) noexcept override{return runtime_.callbacks.removeWait(scope_,t,{[](std::uint64_t token,std::uint64_t ms,void*) noexcept {
+        trace("callback unregister waiting token=%llu elapsed_ms=%llu",static_cast<unsigned long long>(token),static_cast<unsigned long long>(ms));
+    }});}
+    // The dispatcher interface is unchanged in v2 (same method table).
+    HRESULT STDMETHODCALLTYPE CreateDispatcher(gi1::IGameInputDispatcher** x) noexcept override{return createDispatcher(x,unified::DispatcherApi::v1);}
+    HRESULT STDMETHODCALLTYPE FindDeviceFromId(const APP_LOCAL_DEVICE_ID* id,gi2::IGameInputDevice** x) noexcept override{
+        if(!x)return E_POINTER;*x=nullptr;Ref<::IGameInputDevice> result;
+        const auto hr=owner_.FindDeviceFromId(id,&result.p);return FAILED(hr)?hr:as(result.p,x);
+    }
+    HRESULT STDMETHODCALLTYPE FindDeviceFromPlatformString(LPCWSTR,gi2::IGameInputDevice** x) noexcept override{gap(unified::ApiGap::v1_find_device_from_platform_string);return unsupported(x);}
+    void STDMETHODCALLTYPE SetFocusPolicy(gi1::GameInputFocusPolicy policy) noexcept override{runtime_.requestFocus(static_cast<uint32_t>(policy),"v2");}
+};
+class Input final : public Counted<::IGameInput,Input> {
+    Runtime& runtime_;const Callbacks::Scope scope_=std::make_shared<int>(0);InputV1 v1_;InputV2 v2_;
+public:
+    explicit Input(Runtime& r):runtime_(r),v1_(*this,r,scope_),v2_(*this,r,scope_){}
     ~Input(){
         // Scope cancellation prevents new invocations but cannot revoke a
         // callback already executing. The caller must unregister successfully
         // before freeing its own callback context.
         if(runtime_.callbacks.removeScope(scope_))trace("callback scope released with invocation in flight; unregister before freeing context");
     }
-    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void** out) noexcept override{return query<::IGameInput,gi1::IGameInput>(this,&v1_,id,out);}
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void** out) noexcept override{
+        const auto hr=query<::IGameInput,gi1::IGameInput,gi2::IGameInput>(this,&v1_,&v2_,id,out);
+        static std::atomic<bool> v2Seen{false};
+        if(hr==S_OK&&id==__uuidof(gi2::IGameInput)&&!v2Seen.exchange(true))trace("api v2 interface acquired");
+        return hr;
+    }
     uint64_t STDMETHODCALLTYPE GetCurrentTimestamp() noexcept override{return micros();}
     HRESULT STDMETHODCALLTYPE GetCurrentReading(GameInputKind kind,IGameInputDevice* device,IGameInputReading** x) noexcept override{
         if(gameTrace.load()){++runtime_.coreCurrent;if(!device)++runtime_.coreCurrentGlobal;}
@@ -1215,6 +1358,7 @@ HRESULT startBackend(const unified::Config& cfg,unified::Mode selected) {
 }
 #ifdef _M_IX86
 #pragma comment(linker,"/EXPORT:GameInputCreate=_GameInputCreate@4")
+#pragma comment(linker,"/EXPORT:GameInputInitialize=_GameInputInitialize@8")
 #pragma comment(linker,"/EXPORT:GameInputUnifiedShutdown=_GameInputUnifiedShutdown@0")
 #pragma comment(linker,"/EXPORT:GameInputUnifiedPump=_GameInputUnifiedPump@0")
 #pragma comment(linker,"/EXPORT:GameInputUnifiedGetBackend=_GameInputUnifiedGetBackend@4")
@@ -1274,6 +1418,27 @@ extern "C" __declspec(dllexport) HRESULT WINAPI GameInputCreate(IGameInput** out
         trace("backend selected=%s attempts=%u",unified::modeName(chosen.selected),chosen.attempts);
         *output=new Input(*runtime);trace("GameInputCreate success worker=1");return S_OK;
     });
+}
+// 1.4: GameInputInitialize, the entry point of GameInput.lib from the v3+ SDK.
+// The IID selects the API version. v0, v1 and v2 return the same per-process
+// object as GameInputCreate; any other IID (v3, v4 or unknown) returns
+// E_NOINTERFACE, which Microsoft documents as "runtime older than the requested
+// API version". The runtime is still started so that the request is logged.
+extern "C" __declspec(dllexport) HRESULT WINAPI GameInputInitialize(REFIID riid,void** out) noexcept {
+    if(!out)return E_POINTER;*out=nullptr;
+    const char* api=riid==__uuidof(::IGameInput)?"v0":riid==__uuidof(gi1::IGameInput)?"v1":riid==__uuidof(gi2::IGameInput)?"v2":nullptr;
+    IGameInput* base=nullptr;
+    HRESULT hr=GameInputCreate(&base);
+    if(SUCCEEDED(hr)){
+        hr=api?base->QueryInterface(riid,out):E_NOINTERFACE;
+        base->Release();
+    }else if(!api)hr=E_NOINTERFACE;
+    static std::atomic<unsigned> calls{0};
+    if(++calls<=16)trace("GameInputInitialize iid=%08lx-%04x-%04x-%02x%02x-%02x%02x%02x%02x%02x%02x api=%s hr=%08lx",
+        static_cast<unsigned long>(riid.Data1),static_cast<unsigned>(riid.Data2),static_cast<unsigned>(riid.Data3),
+        riid.Data4[0],riid.Data4[1],riid.Data4[2],riid.Data4[3],riid.Data4[4],riid.Data4[5],riid.Data4[6],riid.Data4[7],
+        api?api:"unsupported",static_cast<unsigned long>(hr));
+    return hr;
 }
 extern "C" __declspec(dllexport) HRESULT WINAPI GameInputUnifiedShutdown() noexcept {
     return guarded([]()->HRESULT{

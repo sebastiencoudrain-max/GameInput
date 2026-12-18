@@ -67,19 +67,19 @@ Les anciens journaux ne sont **jamais effacés automatiquement**. Vous pouvez le
 Astuce Steam : `GAMEINPUT_LOGGING=0` (ou `1`) dans les options de lancement remplace `Enabled`.
 
 <a id="arriere-plan"></a>
-### 4. Le jeu en arrière-plan — `[Input]` `FocusPolicy=` (candidate 1.3.0-rc.1)
+### 4. Le jeu en arrière-plan — `[Input]` `FocusPolicy=` (candidates 1.3.0-rc.1 et suivantes)
 
-Ce réglage n'existe qu'à partir de la candidate **1.3.0-rc.1** ; la 1.0.0 l'ignore. Certains jeux demandent à ne plus recevoir la manette quand leur fenêtre n'est plus au premier plan (comme sous Windows). Avec la valeur fournie, notre fichier respecte cette demande : si vous passez sur une **autre** fenêtre (Alt+Tab, bureau, autre programme), le jeu voit la manette au repos et les vibrations s'arrêtent ; tout revient dès que vous revenez au jeu. En cas de doute, le jeu est considéré au premier plan.
+Ce réglage n'existe qu'à partir de la candidate **1.3.0-rc.1** ; la 1.0.0 l'ignore. Certains jeux demandent à ne plus recevoir la manette quand leur fenêtre n'est plus au premier plan (comme sous Windows). Depuis la **1.4.0-rc.1**, notre fichier **ignore** cette demande par défaut : la manette reste toujours transmise au jeu.
 
 ```ini
 [Input]
-FocusPolicy=Honor
+FocusPolicy=Ignore
 ```
 
-- `Honor` (**fourni**, et valeur par défaut) : suivre la demande du jeu. Rien ne change pour un jeu qui ne demande rien.
-- `Ignore` : toujours transmettre la manette, même en arrière-plan (comportement de la 1.2).
+- `Ignore` (**fourni**, et valeur par défaut depuis la 1.4.0-rc.1) : toujours transmettre la manette, même quand le jeu est en arrière-plan.
+- `Honor` (optionnel) : suivre la demande du jeu. Si vous passez sur une **autre** fenêtre (Alt+Tab, bureau, autre programme), le jeu voit la manette au repos et les vibrations s'arrêtent ; tout revient dès que vous revenez au jeu. En cas de doute, le jeu est considéré au premier plan. Rien ne change pour un jeu qui ne demande rien.
 
-Si la manette ne répond plus alors que le jeu est bien visible, mettez `FocusPolicy=Ignore` et [signalez-le](SIGNALER_UN_RESULTAT.md). Voir [Dépannage → arrière-plan](DEPANNAGE.md#arriere-plan).
+Avec `Honor`, si la manette ne répond plus alors que le jeu est bien visible, remettez `FocusPolicy=Ignore` et [signalez-le](SIGNALER_UN_RESULTAT.md). Voir [Dépannage → arrière-plan](DEPANNAGE.md#arriere-plan).
 
 ## Les autres réglages : ne pas y toucher
 

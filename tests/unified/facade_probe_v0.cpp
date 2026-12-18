@@ -12,6 +12,7 @@ using Factory=HRESULT(WINAPI*)(IGameInput**);
 using Command=HRESULT(WINAPI*)();
 using ReadBackend=HRESULT(WINAPI*)(UINT32*);
 bool VerifyV1(IUnknown* base,bool fixture);
+bool VerifyV2(HMODULE dll,IUnknown* base,bool fixture);
 template<class T>T proc(HMODULE dll,const char* name){
     auto raw=GetProcAddress(dll,name);T p=nullptr;static_assert(sizeof(p)==sizeof(raw));
     std::memcpy(&p,&raw,sizeof(p));return p;
@@ -65,6 +66,9 @@ int wmain(int argc,wchar_t** argv){
     CHECK(backend(&selected)==S_OK&&selected==1);
     CHECK(pump()==S_OK&&input->GetCurrentTimestamp()>0);
     CHECK(VerifyV1(static_cast<IUnknown*>(input),synthetic));
+    // 1.4: IIDs taken from the public contract, checked here against the official v0 header.
+    CHECK(__uuidof(IGameInput)==GUID{0x11be2a7e,0x4254,0x445a,{0x9c,0x09,0xff,0xc4,0x0f,0x00,0x69,0x18}});
+    CHECK(VerifyV2(dll,static_cast<IUnknown*>(input),synthetic));
     if(empty){
         IGameInputReading* reading=nullptr;
         CHECK(input->GetCurrentReading(GameInputKindGamepad,nullptr,&reading)==GAMEINPUT_E_READING_NOT_FOUND&&!reading);

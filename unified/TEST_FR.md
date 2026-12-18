@@ -1,6 +1,6 @@
-# Recette physique courante — GameInput unifié 1.3.0-rc.1 (FR)
+# Recette physique courante — GameInput unifié 1.4.0-rc.1 (FR)
 
-> Candidate : nouveautés par rapport à la 1.0.0 (stable, recommandée) : `CreateDispatcher` (1.1, section J), enregistrements de rappels acceptés (1.2, section K) et politique de focus (1.3, section L). Rejouer la non-régression 1.0 puis les sections J, K et L.
+> Candidate : nouveautés par rapport à la 1.0.0 (stable, recommandée) : `CreateDispatcher` (1.1, section J), enregistrements de rappels acceptés (1.2, section K) politique de focus (1.3, section L, optionnelle depuis la 1.4) et `GameInputInitialize` / API v2 (1.4, section M). Rejouer la non-régression 1.0 puis les sections J, K, L et M.
 
 Document de recette vivant. Les recettes RC1–RC3 d’origine restent dans le dépôt pour traçabilité ; suivre ce fichier pour les essais de compatibilité de la version courante.
 
@@ -135,5 +135,16 @@ Pour la RC4, suivre toutes les sections applicables. Un succès des simulations 
 - **Pas de faux arrière-plan** : jeu au premier plan pendant toute la session (plein écran, gamescope, Batocera) : aucune ligne `focus background`, et dans le bilan final `background_transitions=0`. Une manette qui ne répond pas alors que le jeu est visible est un **KO** : noter le contexte, puis vérifier que `[Input] FocusPolicy=Ignore` rétablit la manette.
 - **Overlay Steam** (Maj+Tab) : noter si une ligne `focus background` apparaît (l'overlay peut appartenir au même processus ou non).
 - **Limites** : `ExclusiveForeground` et les drapeaux Guide/Share n'ont aucun effet ; pas de reprise automatique d'une vibration interrompue.
+
+**Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :
+
+## M — 1.4.0-rc.1 : focus optionnel, GameInputInitialize et API v2 partielle
+
+- **Focus désactivé par défaut** : avec le `gameinput.ini` fourni (`FocusPolicy=Ignore`), Shrek 2 Remastered et RENNSPORT : Alt+Tab vers une autre fenêtre, la manette continue d'agir sur le jeu (comportement 1.2). Journal : `focus policy requested=… mode=ignore`, aucune ligne `focus background`.
+- **Focus activé** : mettre `[Input] FocusPolicy=Honor` et rejouer la section L (comportement 1.3 attendu à l'identique).
+- **Non-régression** : RENNSPORT / Batocera 44 / Proton, configuration habituelle ; commandes, vibrations, reconnexion, fermeture.
+- **Journal, nouvelles preuves** : chercher `GameInputInitialize iid=` (le jeu passe par l'entrée des SDK récents : noter `api=` et `hr=`) et `api v2 interface acquired` (le jeu utilise l'API v2). Une ligne `api=unsupported` signale un jeu qui demande la v3/v4 : la rapporter (journal privé), c'est la preuve qui décidera d'une éventuelle prise en charge.
+- **Jeu qui échouait** : un jeu dont le journal 1.0–1.3 montrait `QueryInterface unsupported IID=bbaa66d2-…` (v2) est à retester.
+- **Limites** : capteurs, haptique avancée et `DirectInputEscape` signalés absents ; API v3/v4 non fournies ; un jeu qui embarque son propre runtime GameInput peut ne pas charger notre DLL.
 
 **Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :

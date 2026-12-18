@@ -1,6 +1,6 @@
-# GameInput unified — 1.3.0-rc.1
+# GameInput unified — 1.4.0-rc.1
 
-**Candidate on top of stable 1.0.0 (still recommended):** `CreateDispatcher` (v0/v1, 1.1) and [callback registrations](#callback-registrations-12-candidate) that no longer fail with `E_NOTIMPL` (1.2), and a cautious [focus policy](#focus-policy-13-candidate) (1.3). See the [1.3 release notes](RELEASE_NOTES_1.3.0-rc.1.md). The 1.0.0 description below remains valid.
+**Candidate on top of stable 1.0.0 (still recommended):** `CreateDispatcher` (v0/v1, 1.1) and [callback registrations](#callback-registrations-12-candidate) that no longer fail with `E_NOTIMPL` (1.2), an opt-in cautious [focus policy](#focus-policy-13-candidate) (1.3, off by default since 1.4), and [`GameInputInitialize` with a partial API v2](#api-v2-14-candidate) (1.4). See the [1.4 release notes](RELEASE_NOTES_1.4.0-rc.1.md). The 1.0.0 description below remains valid.
 
 **Major unified release source requested by the maintainer.** Incorporates the 0.1.1 concurrency/trace hardening, evidence-only API and correlation diagnostics, configurable session metrics, offline reports and stronger SDK fixture tests. XInput, SDL3, conservative Hybrid, ABI coverage and rumble defaults remain unchanged; no claim of full Microsoft GameInput equivalence. Prior 0.1.0 acceptance is historical. On 18 December 2026 the maintainer independently reported an overall successful physical 1.0.0 acceptance in RENNSPORT on Batocera 44/Proton; exact runner build and individual test details were not supplied. See [game register](../docs/compatibility/GAMES.md); no general platform, API or multiplayer certification.
 
@@ -41,8 +41,9 @@ MaxFileMiB=64
 HeartbeatMs=5000
 
 [Input]
-; Honor (default): follow the game's SetFocusPolicy request. Ignore: always deliver input.
-FocusPolicy=Honor
+; Ignore (default): always deliver input. Honor (optional): follow the game's
+; SetFocusPolicy request (controller at rest and rumble stopped in background).
+FocusPolicy=Ignore
 
 [Rumble]
 Mode=Pulse
@@ -107,14 +108,22 @@ The unified facade now uses its own registry without changing the pinned SDL3 so
 - XInput retries a failed zero-motor command at the next owner poll, without waiting for the original pulse deadline. A failed start is also potentially effective and requires cleanup. Pending failed stops block new starts, including on another slot in the same frame; a successful scan after retry re-enables output. Hybrid uses its existing global stop barrier for provider output errors and may stop other **owned** outputs conservatively before restoring routing. While that barrier is pending, the facade withholds fresh published readings even from otherwise healthy leases, for both primary priorities. Explicit stops are drained before starts on the owner. No commands are sent to a known disconnected lease; no guarantees after process kill or a blocked owner thread. The default 250 ms pulse and INI range are unchanged.
 
 <a id="focus-policy-13-candidate"></a>
-## Focus policy (1.3 candidate)
+## Focus policy (1.3 candidate, opt-in since 1.4)
 
-- `SetFocusPolicy` (v0/v1) stores the requested flags atomically; nothing else changes until a game calls it. With `[Input] FocusPolicy=Honor` (default; `Ignore` restores the 1.2 behaviour), unless the policy contains `EnableBackgroundInput` (0x40), the owner suppresses input while **another process** owns the foreground window.
+- `SetFocusPolicy` (v0/v1/v2) stores the requested flags atomically; nothing else changes until a game calls it. Since 1.4 the default is `[Input] FocusPolicy=Ignore` (missing or invalid values too): the request is logged with `mode=ignore` and input is always delivered. With the opt-in `FocusPolicy=Honor` (the 1.3 default), unless the policy contains `EnableBackgroundInput` (0x40), the owner suppresses input while **another process** owns the foreground window.
 - Foreground detection is fail-open: `GetForegroundWindow`/`GetWindowThreadProcessId` are resolved dynamically from an already-loaded `user32.dll` (KERNEL32 stays the only static import); no foreground window, an unresolved function, or no foreground window of this process seen yet since the first request all count as foreground. Checked once per owner poll, only after a request.
 - On entering the background, every current reading whose published state differs is republished as a new rest-state reading (zero buttons, axes and triggers) with a higher timestamp and sequence; on return, the real state is republished the same way. History, adjacency, reading callbacks and threshold filters see ordinary new entries; no earlier entry is rewritten. While suppressed, published state stays at rest even if the backend changes.
 - Motors: entering the background queues a zero-motor stop on each lease (Held: retained stop); starts are refused and counted as `output_denied`, Held credits are cleared. No automatic restart on return.
 - `ExclusiveForeground` (0x2) and the Guide/Share flags (0x4–0x20) are accepted and ignored. Test fixtures may force the state with `GAMEINPUT_UNIFIED_TEST_FOREGROUND=fg|bg|unknown` (diagnostic, not a player setting).
 - Evidence: `focus policy requested=… api=… mode=…` (first eight), `focus background|foreground policy=… neutral_input=…`, and the additive heartbeat line `focus policy=… requests=… mode=… seen_foreground=… background=… background_transitions=… background_ms=… final=…` (only after a request, when changed or final). Portable logic: `unified/focus_policy.hpp`.
+
+<a id="api-v2-14-candidate"></a>
+## GameInputInitialize and API v2 (1.4 candidate)
+
+- **`GameInputInitialize(REFIID, void**)`** is exported next to `GameInputCreate`. Since SDK v3 the `GameInput.lib` of the Microsoft NuGet package calls it (the IID selects the API version) and `GameInputCreate` is only an inline wrapper. The IIDs of `IGameInput` v0, v1 and v2 return the same per-process object as `GameInputCreate`. Any other IID (v3, v4, unknown) returns `E_NOINTERFACE`, the documented answer of a runtime older than the requested version; the runtime is still started so the request is logged. Evidence: `GameInputInitialize iid=… api=v0|v1|v2|unsupported hr=…` (first sixteen calls). Not verified: how the NuGet library locates the runtime DLL under Wine/Proton.
+- **API v2 view** (`unified/gameinput_v2.hpp`, declarations written for this project from the public interface contract and cross-checked against Wine's independent `gameinput.idl`; no Microsoft header in the repository). `IGameInput`, `IGameInputReading` and `IGameInputDevice` v2 are answered by `QueryInterface` on the same objects, as for v1 (an SDK v2 game calls the legacy `GameInputCreate` and then `QueryInterface`). Gamepad readings, history, callbacks, rumble, focus and dispatcher behave exactly as in v1. v2 additions report absence: `GetSensorsState` returns `false` (no sensor is read), `GetHapticInfo` returns `GAMEINPUT_E_HAPTIC_INFO_NOT_FOUND`, `DirectInputEscape` returns `E_NOTIMPL`; device info v2 carries the same identity as v1 with zero hardware/firmware versions, zero container ID and no PnP path. Evidence: `api v2 interface acquired` (once).
+- **Not provided**: API v3 (`IGameInputMapper`, new device information) and v4 (device getters, `EnableBackgroundInput`, lighting, touch). A game that embeds its own GameInput runtime (side-by-side, 3.5+/4.x) may not load this DLL at all.
+- CI: the archived official SDK v2 header is a build-only dependency of the independent consumer `tests/unified/facade_probe_v2.cpp`, which checks the three IIDs, calls every tested method through the official v2 method tables, compares the v2 device description with the v1 one, and exercises `GameInputInitialize` (v0/v1/v2 identity, refusal, null output).
 
 <a id="callback-registrations-12-candidate"></a>
 ## Callback registrations (1.2 candidate)

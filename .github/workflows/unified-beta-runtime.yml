@@ -72,7 +72,7 @@ jobs:
           if ($v1.Count -eq 0) { throw 'Missing archived v0/v1 SDK header pair' }
           $roots = @($v1 | ForEach-Object { $_.Directory.Parent.FullName } | Sort-Object -Unique)
           $include = $roots[0]
-          foreach ($version in @('v0','v1')) {
+          foreach ($version in @('v0','v1','v2')) {
             $hashes = @($roots | ForEach-Object { (Get-FileHash (Join-Path $_ "$version/GameInput.h") -Algorithm SHA256).Hash } | Sort-Object -Unique)
             if ($hashes.Count -ne 1) { throw "Ambiguous $version headers" }
             Write-Host "Microsoft.GameInput 4.1.324 $version SHA256 $($hashes[0])"
@@ -92,7 +92,7 @@ jobs:
           del package\version.res
           cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /LD /Ibuild-version /DGAMEINPUT_UNIFIED_TEST_TRANSPORT /I"%SDL_INCLUDE%" /I"%GAMEINPUT_SDK_INCLUDE%" unified\gameinput_unified.cpp /Fe:fixtures\gameinput.dll /link "%SDL_LIB%" delayimp.lib /DELAYLOAD:SDL3.dll /IMPLIB:unified_fixture.lib
           if errorlevel 1 exit /b 1
-          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%GAMEINPUT_SDK_INCLUDE%" tests\unified\facade_probe_v0.cpp tests\unified\facade_probe_v1.cpp /Fe:facade_probe.exe
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%GAMEINPUT_SDK_INCLUDE%" tests\unified\facade_probe_v0.cpp tests\unified\facade_probe_v1.cpp tests\unified\facade_probe_v2.cpp /Fe:facade_probe.exe
           if errorlevel 1 exit /b 1
           cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%SDL_INCLUDE%" /I"%GAMEINPUT_SDK_INCLUDE%" tests\unified\sdl_facade_probe.cpp backends\sdl3\sdl3_poc\dll_probe_v1.cpp /Fe:sdl_facade_probe.exe /link "%SDL_LIB%"
           if errorlevel 1 exit /b 1
@@ -192,6 +192,8 @@ jobs:
           cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%GAMEINPUT_SDK_INCLUDE%" tests\unified\held_facade_probe.cpp /Fe:held_facade_probe.exe
           if errorlevel 1 exit /b 1
           dumpbin /exports package\gameinput.dll > package\EXPORTS.txt
+          if errorlevel 1 exit /b 1
+          findstr /C:"GameInputInitialize" package\EXPORTS.txt
           if errorlevel 1 exit /b 1
           dumpbin /dependents package\gameinput.dll > package\DEPENDENCIES.txt
           if errorlevel 1 exit /b 1
@@ -314,6 +316,8 @@ jobs:
               if ($case.Fallback) { $lines += "Fallback=$($case.Fallback)" }
               if ($name -eq 'hybrid-invalid-options') { $lines += @('[Hybrid]','Correlation=Observe','PairedOwner=Secondary') }
               $lines += @('[Logging]','Enabled=1')
+              # 1.4: focus handling is opt-in; the synthetic v0 probe exercises it.
+              if ($name -eq 'synthetic') { $lines += @('[Input]','FocusPolicy=Honor') }
               $lines | Set-Content -Encoding ascii "$dir/gameinput.ini"
             }
             # With fallback disabled even a present SDL3.dll must not be loaded.
@@ -337,6 +341,14 @@ jobs:
               if ($name -eq 'synthetic') {
                 if (!($content | Select-String -Quiet -SimpleMatch 'callback scope released with invocation in flight')) { throw 'Final Release diagnostic missing' }
                 if (!($content | Select-String -Quiet -SimpleMatch 'xinput result slot=0 code=0 count=')) { throw 'XInput probe diagnostic missing' }
+                if (!($content | Select-String -Quiet -SimpleMatch 'focus policy requested=0x00000000 api=v0 mode=honor')) { throw 'Opt-in focus policy not honoured' }
+              }
+              if ($case.Selected) {
+                # 1.4: GameInputInitialize and the v2 view are logged.
+                if (!($content | Select-String -Quiet -SimpleMatch 'GameInputInitialize iid=bbaa66d2-837a-40f7-a303-917d500955f4 api=v2 hr=00000000')) { throw "GameInputInitialize v2 trace missing for $name" }
+                if (!($content | Select-String -Quiet -SimpleMatch 'GameInputInitialize iid=0badc0de-1234-4567-89ab-cdef01234567 api=unsupported hr=80004002')) { throw "GameInputInitialize refusal trace missing for $name" }
+                if (!($content | Select-String -Quiet -SimpleMatch 'api v2 interface acquired')) { throw "v2 trace missing for $name" }
+                if ($name -eq 'default' -and !($content | Select-String -Quiet -SimpleMatch 'focus policy requested=0x00000000 api=v2 mode=ignore')) { throw 'Focus policy must be ignored by default' }
               }
               $content | Select-String 'backend (attempt|failed|selected|selection failed)=' | ForEach-Object { $_.Line } | Add-Content $log
             }
