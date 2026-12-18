@@ -67,19 +67,19 @@ Old logs are **never deleted automatically**. You can delete them yourself. See 
 Steam tip: `GAMEINPUT_LOGGING=0` (or `1`) in the launch options overrides `Enabled`.
 
 <a id="background"></a>
-### 4. The game in the background — `[Input]` `FocusPolicy=` (1.3.0-rc.1 candidate)
+### 4. The game in the background — `[Input]` `FocusPolicy=` (1.3.0-rc.1 candidate and later)
 
-This setting only exists from the **1.3.0-rc.1** candidate on; 1.0.0 ignores it. Some games ask to stop receiving the controller when their window is no longer in front (as on Windows). With the provided value, our file follows that request: if you switch to **another** window (Alt+Tab, desktop, another program), the game sees the controller at rest and vibrations stop; everything comes back as soon as you return to the game. When in doubt, the game is treated as being in front.
+This setting only exists from the **1.3.0-rc.1** candidate on; 1.0.0 ignores it. Some games ask to stop receiving the controller when their window is no longer in front (as on Windows). Since **1.4.0-rc.1**, our file **ignores** that request by default: the controller is always delivered to the game.
 
 ```ini
 [Input]
-FocusPolicy=Honor
+FocusPolicy=Ignore
 ```
 
-- `Honor` (**provided**, and the default): follow the game's request. Nothing changes for a game that asks for nothing.
-- `Ignore`: always deliver the controller, even in the background (1.2 behaviour).
+- `Ignore` (**provided**, and the default since 1.4.0-rc.1): always deliver the controller, even when the game is in the background.
+- `Honor` (optional): follow the game's request. If you switch to **another** window (Alt+Tab, desktop, another program), the game sees the controller at rest and vibrations stop; everything comes back as soon as you return to the game. When in doubt, the game is treated as being in front. Nothing changes for a game that asks for nothing.
 
-If the controller stops responding while the game is clearly visible, set `FocusPolicy=Ignore` and [report it](SHARE_YOUR_RESULT.md). See [Troubleshooting → background](TROUBLESHOOTING.md#background).
+With `Honor`, if the controller stops responding while the game is clearly visible, set `FocusPolicy=Ignore` back and [report it](SHARE_YOUR_RESULT.md). See [Troubleshooting → background](TROUBLESHOOTING.md#background).
 
 ## The other settings: leave them alone
 

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """PROPOSITION 0.2.0 rc.1 (revue uniquement) — destination prévue : scripts/api_coverage.py.
 
-Génère la matrice de couverture de la façade unifiée v0/v1 directement depuis
+Génère la matrice de couverture de la façade unifiée v0/v1/v2 directement depuis
 unified/gameinput_unified.cpp, pour qu'elle ne puisse pas diverger du code.
 
 Classement (par lecture du corps de chaque méthode COM) :
@@ -10,7 +10,7 @@ Classement (par lecture du corps de chaque méthode COM) :
   stub             accepté sans effet / réponse vide (0, false, {})
   not_implemented  E_NOTIMPL, unsupported(), tokenUnsupported()
 La colonne « preuves » liste les tests/probes de tests/unified qui appellent une
-méthode de ce nom (sans distinguer v0/v1 : indice, pas preuve de couverture).
+méthode de ce nom (sans distinguer v0/v1/v2 : indice, pas preuve de couverture).
 Usage : api_coverage.py [--root DIR] [--json] ; code de sortie 0.
 """
 import argparse
@@ -24,6 +24,7 @@ CLASSES = {  # classe C++ -> (interface, version)
     "Device": ("IGameInputDevice", "v0"), "DeviceV1": ("IGameInputDevice", "v1"),
     "Reading": ("IGameInputReading", "v0"), "ReadingV1": ("IGameInputReading", "v1"),
     "Dispatcher": ("IGameInputDispatcher", "v0"), "DispatcherV1": ("IGameInputDispatcher", "v1"),
+    "InputV2": ("IGameInput", "v2"), "DeviceV2": ("IGameInputDevice", "v2"), "ReadingV2": ("IGameInputReading", "v2"),
 }
 SKIP = {"QueryInterface", "AddRef", "Release"}
 # Restrictions connues, vérifiées par lecture de be22f52 ; à tenir à jour en revue.
@@ -38,11 +39,12 @@ PARTIAL = {
     "SetRumbleState": "Pulse (Held exp.) ; XInput : quatre moteurs -> deux",
     "GetDeviceStatus": "Connected/InputEnabled seulement",
     "RegisterDeviceCallback": "Gamepad ; autres kinds acceptés sans périphérique signalé (1.2)",
-    "SetFocusPolicy": "1.3 : arrière-plan -> état neutre, vibrations coupées ; prudent (fail-open), INI Ignore ; drapeaux Exclusive/Guide/Share sans effet",
+    "SetFocusPolicy": "1.3 : arrière-plan -> état neutre, vibrations coupées ; prudent (fail-open) ; optionnel depuis 1.4 (INI Honor, Ignore par défaut) ; drapeaux Exclusive/Guide/Share sans effet",
     "RegisterGuideButtonCallback": "1.2 : accepté, jeton réel, jamais déclenché (bouton non lu)",
     "RegisterSystemButtonCallback": "1.2 : accepté, jeton réel, jamais déclenché (boutons non lus)",
     "CreateDispatcher": "1.1 : aucune tâche en file ; rappels sur le thread propriétaire",
     "Dispatch": "renvoie false (aucune tâche en file), quota ignoré",
+    "GetHapticInfo": "1.4 : aucun haptique avancé -> GAMEINPUT_E_HAPTIC_INFO_NOT_FOUND",
 }
 METHOD = re.compile(r"STDMETHODCALLTYPE\s+(\w+)\s*\(")
 CLASS = re.compile(r"^(?:class|struct)\s+(\w+)\s+final\b", re.M)

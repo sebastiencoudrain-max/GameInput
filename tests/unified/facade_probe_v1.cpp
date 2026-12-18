@@ -12,6 +12,16 @@ template<class... A> struct Sink<void(CALLBACK*)(A...)> {static void CALLBACK ca
 static void CALLBACK gatedV1(gi1::GameInputCallbackToken token,void* context,gi1::IGameInputDevice*,uint64_t,gi1::GameInputDeviceStatus,gi1::GameInputDeviceStatus){
     static_cast<CallbackGate*>(context)->arrive(token);
 }
+// 1.4: lets the v2 consumer compare its device view with the v1 one, through
+// IUnknown only (each translation unit sees a single SDK API version).
+bool DescribeV1Device(IUnknown* device,uint16_t& vendor,uint16_t& product,const char*& name){
+    gi1::IGameInputDevice* v1=nullptr;const gi1::GameInputDeviceInfo* info=nullptr;
+    if(!device||FAILED(device->QueryInterface(__uuidof(gi1::IGameInputDevice),reinterpret_cast<void**>(&v1)))||!v1)return false;
+    const bool ok=SUCCEEDED(v1->GetDeviceInfo(&info))&&info;
+    if(ok){vendor=info->vendorId;product=info->productId;name=info->displayName;}
+    v1->Release();return ok;
+}
+bool V1InterfaceIid(GUID& iid){iid=__uuidof(gi1::IGameInput);return true;}
 bool VerifyV1(IUnknown* base,bool fixture){
     gi1::IGameInput* input=nullptr;
     if(FAILED(base->QueryInterface(__uuidof(gi1::IGameInput),reinterpret_cast<void**>(&input)))||!input)return false;

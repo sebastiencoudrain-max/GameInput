@@ -48,4 +48,4 @@ Cette liste n'est pas une liste de tous les jeux qui utilisent GameInput. Elle d
 4. Essayer commandes en jeu, vibrations (si moteur), reconnexion et session prolongée ; noter la configuration et comparer à la référence sans DLL.
 5. [Signaler le résultat](../SIGNALER_UN_RESULTAT.md) via le [formulaire GitHub](https://github.com/sebastiencoudrain-max/GameInput/issues/new?template=compatibility-report.yml). Garder les journaux bruts privés ; joindre une synthèse filtrée si utile.
 
-Les autres versions de GameInput (v2 et suivantes) ne sont pas déclarées prises en charge par notre 1.0.0 ; le runtime Microsoft évolue et certains runners récents peuvent résoudre des problèmes sans notre DLL. Ne pas installer la DLL si le jeu fonctionne déjà normalement.
+Les autres versions de GameInput (v2 et suivantes) ne sont pas déclarées prises en charge par notre 1.0.0 (la candidate 1.4.0-rc.1 ajoute une v2 partielle et `GameInputInitialize`, sans v3/v4) ; le runtime Microsoft évolue et certains runners récents peuvent résoudre des problèmes sans notre DLL. Ne pas installer la DLL si le jeu fonctionne déjà normalement.

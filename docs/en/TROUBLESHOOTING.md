@@ -65,9 +65,9 @@ Open the `gameinput-unified-….log` file and search for the following words (Ct
 > HRESULT codes are hints, not exclusive diagnoses (for example, a missing SDL3 dependency can also prevent it from loading). The other lines in the log (`heartbeat`, `history_device`, `adjacent`, `correlation`…) are meant for developers. You don't need to understand them.
 
 <a id="background"></a>
-### The controller stops responding after Alt+Tab, or while the game is visible (1.3.0-rc.1 candidate)
+### The controller stops responding after Alt+Tab, or while the game is visible (1.3 and 1.4 candidates)
 
-From 1.3.0-rc.1 on, if the game asks for it, the controller is put at rest when **another** window comes to the front: this is intended, and it comes back when you return to the game (click its window if needed). The log then contains `focus background` followed by `focus foreground`. If the controller stays silent while the game is in front, or `focus background` appears without you switching windows, set `FocusPolicy=Ignore` in the `[Input]` section of `gameinput.ini` (see [Settings](SETTINGS.md#background)) and [report it](SHARE_YOUR_RESULT.md).
+With **1.3.0-rc.1**, or with `FocusPolicy=Honor` from 1.4.0-rc.1 on, the controller is put at rest, if the game asks for it, when **another** window comes to the front: this is intended, and it comes back when you return to the game (click its window if needed). The log then contains `focus background` followed by `focus foreground`. If the controller stays silent while the game is in front, or `focus background` appears without you switching windows, set `FocusPolicy=Ignore` in the `[Input]` section of `gameinput.ini` (the default since 1.4.0-rc.1, see [Settings](SETTINGS.md#background)) and [report it](SHARE_YOUR_RESULT.md).
 
 <a id="no-longer-starts"></a>
 ## 4. The game no longer starts

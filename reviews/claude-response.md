@@ -1196,3 +1196,27 @@ Vérifié ici :
 Non vérifié :
 - La compilation MSVC et le SDK réel (c'est le rôle de la CI).
 - **La détection du premier plan sous Wine/Proton, gamescope et Batocera.** C'est le principal risque : un faux « arrière-plan » couperait la manette. La recette L de `TEST_FR.md` le couvre, et `FocusPolicy=Ignore` sert de repli.
+
+## Candidate 1.4.0-rc.1 — focus optionnel, GameInputInitialize, API v2 partielle (18/12/2026, à la demande de Sébastien)
+
+Branche `candidate/unified-1.4.0-rc.1`, créée depuis `main` 45547d8. Sébastien confirme que le focus 1.3 fonctionne dans Shrek 2 Remastered et RENNSPORT. Il a demandé que cette prise en charge soit optionnelle et désactivée par défaut.
+
+1. **Focus** : `[Input] FocusPolicy=Ignore` devient la valeur par défaut (INI fourni, clé absente ou invalide). `Honor` réactive le comportement 1.3.
+2. **`GameInputInitialize`** : c'est le point d'entrée de `GameInput.lib` dans les SDK NuGet récents (doc Microsoft : l'IID choisit la version ; repli sur `GameInputCreate` pour la v0 seulement si l'export manque).
+   - Les IID v0, v1 et v2 rendent le même objet que `GameInputCreate`.
+   - Les autres versions reçoivent `E_NOINTERFACE`, et chaque IID demandé est journalisé.
+3. **API v2 partielle** : vues v2 de `IGameInput`, `IGameInputReading` et `IGameInputDevice`, avec le comportement v1.
+   - Capteurs, haptique avancée et `DirectInputEscape` sont signalés absents.
+   - Les déclarations sont écrites pour le projet (`unified/gameinput_v2.hpp`) et recoupées avec l'IDL indépendant de Wine (dépôt miroir lu en lecture seule, rien copié).
+   - Aucun en-tête Microsoft n'est dans le dépôt. L'en-tête officiel v2 archivé ne sert qu'à la CI, via le consommateur indépendant `facade_probe_v2.cpp`, qui vérifie :
+     - les IID ;
+     - les tables de méthodes ;
+     - la disposition de `GameInputDeviceInfo`, comparée à la vue v1 ;
+     - `GameInputInitialize`.
+
+Vérifié ici : scripts de cohérence et matrice régénérée (implemented 27, not_implemented 21, partial 38, stub 55).
+
+Non vérifié localement (pas de SDK, nuget.org inaccessible) : la compilation MSVC et les sondes Windows, laissées à la CI. Non vérifié du tout :
+- comment la bibliothèque NuGet trouve le runtime sous Wine ;
+- un jeu réel en v2 ;
+- un jeu qui embarque son propre runtime.
