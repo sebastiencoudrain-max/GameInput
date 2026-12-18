@@ -16,6 +16,8 @@ Choose based on what you want to do.
 | Get a quick answer | [Frequently asked questions](FAQ.md) |
 | Understand a word | [Glossary](GLOSSARY.md) |
 
+[Tested and candidate games](../compatibility/GAMES.md) — evidence-ranked register.
+
 ## 🤝 I want to help
 
 | I want to… | Page |

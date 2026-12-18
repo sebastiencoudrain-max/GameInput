@@ -42,7 +42,7 @@ Le journal contient des informations techniques : version, réglages, manettes d
 ## Compatibilité
 
 ### Mon jeu est-il compatible ?
-Nous ne le savons pas encore pour la plupart des jeux. La lecture des manettes a été validée par le mainteneur sur **RENNSPORT** (Batocera 44, Proton) avec la RC5 (logique de 0.1.0). La 1.0.0 reste à valider sur matériel. Tout le reste est à tester, et votre essai compte. Voir le [tableau des résultats](SIGNALER_UN_RESULTAT.md#resultats).
+Nous ne le savons pas encore pour la plupart des jeux. La lecture des manettes a été validée par le mainteneur sur **RENNSPORT** (Batocera 44, Proton) avec la RC5 (logique de 0.1.0). Le 18/12/2026, la recette 1.0.0 a également été confirmée par le mainteneur dans ce même périmètre. Voir les [jeux candidats](compatibility/GAMES.md). Tout le reste est à tester, et votre essai compte. Voir le [tableau des résultats](SIGNALER_UN_RESULTAT.md#resultats).
 
 ### Steam Deck ?
 La méthode d'installation est la même que pour tout Linux avec Steam : [guide Steam](installer/STEAM_LINUX.md#steam-deck-et-steamos). Elle n'a pas encore été testée sur Steam Deck par l'équipe.

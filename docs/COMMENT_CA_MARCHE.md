@@ -110,7 +110,7 @@ veut simplement dire, en français : **« Pour gameinput, préfère une DLL Wind
 
 ## 6. Est-ce que ça marchera avec mon jeu ?
 
-Honnêtement : **on ne peut pas le promettre**. À ce jour, le mainteneur a validé la logique de lecture des manettes sur **un jeu** (RENNSPORT, jeu à un seul joueur), sur **un système** (Batocera 44 avec Proton), avec une et deux manettes : c'était la RC5, dont la logique a été conservée dans la stable 0.1.0. La version 1.0.0 conserve cette logique et ajoute surtout des diagnostics. Elle n'a pas encore été essayée sur du vrai matériel. Tout le reste (Steam Deck, Bazzite, Mint, autres jeux…) est **à découvrir, avec votre aide**.
+Honnêtement : **on ne peut pas le promettre**. À ce jour, le mainteneur a validé la logique de lecture des manettes sur **un jeu** (RENNSPORT, jeu à un seul joueur), sur **un système** (Batocera 44 avec Proton), avec une et deux manettes : c'était la RC5, dont la logique a été conservée dans la stable 0.1.0. La version 1.0.0 conserve cette logique et ajoute surtout des diagnostics. Le 18/12/2026, le mainteneur a confirmé que la recette 1.0.0 fonctionne dans RENNSPORT sous Batocera 44 / Proton. Tout le reste (Steam Deck, Bazzite, Mint, autres jeux…) est **à découvrir, avec votre aide**.
 
 Votre jeu peut être concerné si :
 

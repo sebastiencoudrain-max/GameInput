@@ -37,7 +37,7 @@ Every guide ends with the same simple check: **a new `gameinput-unified-….log`
 
 | Version | For whom? |
 |---|---|
-| **GameInput unified 1.0.0** (stable, latest) | Recommended published version for a try; **hardware testing of 1.0.0 is still pending**. It's the one these guides describe. |
+| **GameInput unified 1.0.0** (stable, latest) | Recommended published version for a try; **overall acceptance confirmed in RENNSPORT / Batocera 44 / Proton**, other configurations remain to be tested. It's the one these guides describe. |
 | GameInput unified 0.1.0 (previous stable) | Fallback if 1.0.0 causes problems: it keeps the RC5 logic tested on RENNSPORT / Batocera 44 / Proton. Same installation. [Release page](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/gameinput-unified-0.1.0). |
 | GameInput2XInput 1.5.0 (older generation, a single file) | Plan B if the unified version doesn't work with your game. [Its guide is separate](https://github.com/sebastiencoudrain-max/GameInput/tree/master). Never mix the two. |
 

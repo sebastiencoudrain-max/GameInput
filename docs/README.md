@@ -9,6 +9,7 @@ Choisissez selon ce que vous voulez faire.
 | Je veux… | Page |
 |---|---|
 | Comprendre le principe, sans jargon | [Comment ça marche ?](COMMENT_CA_MARCHE.md) |
+| Voir les jeux validés et candidats | [Compatibilité par jeu](compatibility/GAMES.md) |
 | Installer, pas à pas | [Installer](installer/README.md) |
 | Régler une option (méthode, vibrations, journal) | [Réglages](REGLAGES.md) |
 | Résoudre un problème | [Dépannage](DEPANNAGE.md) |

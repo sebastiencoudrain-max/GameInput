@@ -8,9 +8,9 @@ Le mainteneur ne dispose pas de tous les systèmes. Vos retours, même en cas d'
 
 ## Submit a report / Déposer un retour
 
-[Guide de contribution pas à pas (FR)](../SIGNALER_UN_RESULTAT.md). Issues are currently disabled (18 December 2026); the pull-request alternative below is the available route.
+[Guide de contribution pas à pas (FR)](../SIGNALER_UN_RESULTAT.md). Issues were enabled on 18 December 2026; the compatibility form is the preferred route. [Games and candidates](GAMES.md).
 
-- **[Open the compatibility form / Ouvrir le formulaire](https://github.com/sebastiencoudrain-max/GameInput/issues/new?template=compatibility-report.yml)** (when Issues are enabled / lorsque les Issues sont activées).
+- **[Open the compatibility form / Ouvrir le formulaire](https://github.com/sebastiencoudrain-max/GameInput/issues/new?template=compatibility-report.yml)**.
 - Alternative: fork the repository, copy [the Markdown report template](COMMUNITY_REPORT_TEMPLATE.md) to `docs/compatibility/reports/<your-short-report-name>.md`, complete it and submit a pull request. This works even if Issues are unavailable. Do not edit the reviewed matrix directly.
 
 Start with a published build from [Releases](https://github.com/sebastiencoudrain-max/GameInput/releases). [Unified installation guide (EN)](../../unified/INSTALL.md) · [Guides par système (FR)](../installer/README.md) · [Physical test checklist (FR)](../../unified/TEST_FR.md). Identify the exact artifact and architecture; do not combine standalone backends and unified DLLs. Only test if the game permits game-local DLL replacement; back up the original and restore it if needed. Do not bypass anti-cheat or integrity controls.
@@ -25,7 +25,7 @@ The matrix below tracks the **unified** runtime. Automated CI builds and virtual
 
 | Platform / Système | Environment to record / Environnement à préciser | Physical evidence / État de la recette |
 |---|---|---|
-| Batocera 44 | Wine/Proton/UMU exact version | Maintainer-reported RENNSPORT on RC5: input, reconnect and functional rumble. The first stable 0.1.0 preserves RC5 runtime logic; 1.0.0 requires independent physical reports; stable-package and other title/configuration reports welcome |
+| Batocera 44 | Wine/Proton/UMU exact version | Maintainer-reported 1.0.0 acceptance in RENNSPORT (18 December 2026, overall success); exact Proton release and individual test details not supplied. Historical RC5: input, reconnect and functional rumble. Other titles, controller configurations and independent reports welcome |
 | Windows 11 | Edition/build, native runtime | Awaiting community hardware reports / En attente |
 | Linux Mint | Distribution version, Proton/Wine or UMU version | Awaiting community reports / En attente |
 | Ubuntu | Distribution version, Proton/Wine or UMU version | Awaiting community reports / En attente |
@@ -47,6 +47,14 @@ The matrix below tracks the **unified** runtime. Automated CI builds and virtual
 
 Not tested is different from fail. Don't claim a fix when the game already works without the DLL. Partial results are welcome.
 
+## Maintainer-reported results / Recette du mainteneur
+
+| Date | DLL | Game | OS / runner | Verdict | Evidence |
+|---|---|---|---|---|---|
+| 2026-12-18 | Unified 1.0.0 | RENNSPORT (build not supplied) | Batocera 44 / Proton (version not supplied) | Overall success, maintainer testimony | [Games register](GAMES.md) |
+
+Detailed per-feature results for this 1.0.0 session were not supplied; do not carry the RC5 feature-specific observations over automatically. No independent reproduction is claimed.
+
 ## Reviewed community results / Résultats communautaires relus
 
 No community reports reviewed yet. / Aucun rapport communautaire relu pour le moment.
@@ -67,4 +75,4 @@ Thank you for helping extend the tested configurations. / Merci de contribuer à
 
 ## 1.0.0: optional public summaries
 
-Use the bundled `unified-log-report.exe` against a selected unified log: choose evidence (`fixture`, `testimony`, `reproduction`) and, optionally, distribution (`batocera`, `steamos`, `bazzite`, `cachyos`, `nobara`, `chimeraos`, `mint`, `other`, `unknown`). Review its bounded fields before sharing and supply actual game/system/test outcomes separately. No upload is performed. Keep raw logs private. A Wine indication is not proof of Proton; neither API gap counts nor output commands certify compatibility. The 0.1.0 RENNSPORT/Batocera 44 scope remains historical and must not automatically be carried over to 1.0.0.
+Use the bundled `unified-log-report.exe` against a selected unified log: choose evidence (`fixture`, `testimony`, `reproduction`) and, optionally, distribution (`batocera`, `steamos`, `bazzite`, `cachyos`, `nobara`, `chimeraos`, `mint`, `other`, `unknown`). Review its bounded fields before sharing and supply actual game/system/test outcomes separately. No upload is performed. Keep raw logs private. A Wine indication is not proof of Proton; neither API gap counts nor output commands certify compatibility. The RC5/0.1.0 observations remain historical; the separate 1.0.0 maintainer acceptance is recorded above without generalizing its scope.

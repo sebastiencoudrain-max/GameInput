@@ -73,9 +73,10 @@ Vous pensez avoir trouvé un **problème de sécurité** ? Ne le publiez pas : c
 
 | Jeu | Système / runner | Manettes | Entrées | Vibrations | Reconnexion | Version | Source |
 |---|---|---|---|---|---|---|---|
+| RENNSPORT | Batocera 44 / Proton | Détail non fourni | Recette globale OK | Non détaillé | Non détaillé | 1.0.0 | Mainteneur (18/12/2026) |
 | RENNSPORT | Batocera 44 / Proton | 1 puis 2 manettes (dont GP2040-CE sans moteur) | ✅ | ✅ sur manette motorisée | ✅ | 0.1.0-rc.5 (logique identique à 0.1.0) | Mainteneur |
 
-RENNSPORT est un jeu à un joueur : la détection de plusieurs manettes ne valide pas le multijoueur simultané. Aucun résultat matériel 1.0.0 n'est publié à ce stade. Consultez le [registre des plateformes à tester et des résultats relus](compatibility/COMMUNITY_COMPATIBILITY.md).
+RENNSPORT est un jeu à un joueur : la détection de plusieurs manettes ne valide pas le multijoueur simultané. La recette 1.0.0 du mainteneur est positive dans ce périmètre, sans détail par fonction pour cette session. [Liste des jeux et candidats](compatibility/GAMES.md). Consultez le [registre des plateformes à tester et des résultats relus](compatibility/COMMUNITY_COMPATIBILITY.md).
 
 Aucun retour communautaire relu pour le moment : **le vôtre pourrait être le premier.**
 

@@ -1,6 +1,6 @@
 # Gameinput — integration branch / branche d'intégration
 
-**GameInput unified 1.0.0 — unified evidence and diagnostics milestone.** Incorporates maintenance hardening, observation-only API/correlation diagnostics, offline reports, Wine installation guide and expanded concurrent SDK fixture gates. Backend pins, ABI and defaults unchanged except additional optional logging controls. Prior physical acceptance is 0.1.0/RC5 only.
+**GameInput unified 1.0.0 — unified evidence and diagnostics milestone.** Incorporates maintenance hardening, observation-only API/correlation diagnostics, offline reports, Wine installation guide and expanded concurrent SDK fixture gates. Backend pins, ABI and defaults unchanged except additional optional logging controls. Historical physical acceptance: 0.1.0/RC5; 1.0.0 overall physical acceptance independently reported by the maintainer on 18 December 2026 for RENNSPORT/Batocera 44/Proton only. See [game register](docs/compatibility/GAMES.md).
 
 The active monorepo `main` is the shared development and release source for the multi-backend GameInput runtime. The specialized branches remain independently maintained:
 

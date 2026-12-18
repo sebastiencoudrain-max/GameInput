@@ -2,7 +2,7 @@
 
 🇫🇷 [Version française](../../installer/BATOCERA.md)
 
-Batocera is **the only system on which the maintainer carried out historical hardware testing of the unified runtime**: the game RENNSPORT (single-player), Batocera 44 with Proton, one then two controllers, with RC5 (logic kept in 0.1.0). **Version 1.0.0 still needs hardware testing.** The principle below is the per-game override; the paths, menus and `autorun.cmd` syntax may vary depending on the runner and the Batocera version.
+Batocera is **the only system on which the maintainer carried out historical hardware testing of the unified runtime**: the game RENNSPORT (single-player), Batocera 44 with Proton, one then two controllers, with RC5 (logic kept in 0.1.0). **Version 1.0.0 overall hardware acceptance was also confirmed by the maintainer on 18 December 2026 in RENNSPORT / Batocera 44 / Proton**; exact runner build and individual tests were not supplied. The principle below is the per-game override; the paths, menus and `autorun.cmd` syntax may vary depending on the runner and the Batocera version.
 
 **You will need:** your Batocera machine switched on and connected to the network, and **another computer** (Windows, Mac or Linux) on the same network, to copy the files comfortably. No terminal is needed.
 
