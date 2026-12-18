@@ -131,6 +131,8 @@ MappingsFile=gamecontrollerdb.txt
 ```
 
 - Boutons mal placés avec `hidapi` ? Remplacez `hidapi` par `directinput`, enregistrez, relancez le jeu. SDL lit alors cette manette par DirectInput et peut utiliser sa ligne de `gamecontrollerdb.txt`. Remettez `hidapi` pour revenir en arrière.
+- Pas pour les manettes Xbox : le pilote DirectInput de SDL les refuse, et la manette disparaîtrait.
+- Une ligne `directinput` garde la manette en DirectInput, même si HIDAPI pouvait la lire plus tard (par exemple après avoir changé un réglage de Proton) : remettez `hidapi` ou supprimez la ligne dans ce cas.
 - Avec `directinput`, une manette PlayStation perd ses vibrations, son gyroscope, sa batterie et son pavé tactile : ne changez que la manette qui pose problème.
 - Une ligne déjà présente n'est **jamais** réécrite : vos changements sont conservés. Supprimez une ligne pour que la manette soit de nouveau détectée.
 - Les manettes Xbox vues normalement (réglage Proton habituel) ne sont pas inscrites.

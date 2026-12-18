@@ -131,6 +131,8 @@ From the **1.7.0-rc.1** candidate, when a controller arrives as raw data (Proton
 ```
 
 - Buttons in the wrong places with `hidapi`? Replace `hidapi` with `directinput`, save, restart the game. SDL then reads that controller through DirectInput and can use its line of `gamecontrollerdb.txt`. Put `hidapi` back to undo.
+- Not for Xbox controllers: SDL's DirectInput driver refuses them, and the controller would disappear.
+- A `directinput` line keeps the controller on DirectInput, even if HIDAPI could read it later (for example after changing a Proton setting): put `hidapi` back or delete the line in that case.
 - With `directinput`, a PlayStation controller loses its rumble, gyroscope, battery and touchpad: only change the controller that has a problem.
 - A line already there is **never** rewritten: your changes are kept. Delete a line to have the controller detected again.
 - Xbox controllers seen the usual way (usual Proton setting) are not written.
