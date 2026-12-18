@@ -120,9 +120,26 @@ MappingsFile=gamecontrollerdb.txt
 - Fichier ailleurs qu'à côté de la DLL : donnez un chemin Windows avec une lettre de lecteur, par exemple `Z:\userdata\gamecontrollerdb.txt` pour un dossier Linux. Enregistrez le fichier en UTF-8 (pas en « Unicode »).
 - Votre manette n'est pas dans le fichier ? Le journal donne son identifiant (`guid=…` sur la ligne `sdl device`) : il permet de créer une ligne pour elle. Voir [Dépannage → boutons mélangés](DEPANNAGE.md#correspondances).
 
+<a id="pilote-hid"></a>
+### 7. Manettes reçues en HID : HIDAPI ou DirectInput — `[SDL3Devices]` (candidate 1.7.0-rc.1)
+
+À partir de la candidate **1.7.0-rc.1**, quand une manette arrive en données brutes (mode HID brut de Proton, en filaire), notre fichier l'inscrit tout seul à la fin de `gameinput.ini`, avec le pilote que SDL a utilisé :
+
+```ini
+[SDL3Devices]
+0f0d:00ee=hidapi ; HORIPAD mini4
+```
+
+- Boutons mal placés avec `hidapi` ? Remplacez `hidapi` par `directinput`, enregistrez, relancez le jeu. SDL lit alors cette manette par DirectInput et peut utiliser sa ligne de `gamecontrollerdb.txt`. Remettez `hidapi` pour revenir en arrière.
+- Avec `directinput`, une manette PlayStation perd ses vibrations, son gyroscope, sa batterie et son pavé tactile : ne changez que la manette qui pose problème.
+- Une ligne déjà présente n'est **jamais** réécrite : vos changements sont conservés. Supprimez une ligne pour que la manette soit de nouveau détectée.
+- Les manettes Xbox vues normalement (réglage Proton habituel) ne sont pas inscrites.
+- `RegisterDevices=false` dans `[SDL3]` arrête l'inscription ; les lignes existantes restent appliquées.
+- Le dossier du jeu doit être modifiable ; sinon le journal indique `register failed` et rien d'autre ne change.
+
 ## Les autres réglages : ne pas y toucher
 
-Les sections `[Hybrid]`, `[SDL3]` (sauf `MappingsFile`) et les autres clés de `[Rumble]` (`Mode=Held`, `HoldLivenessMs`, `HoldCapMs`) servent aux **essais des développeurs**. `ShareSDL=false` interdit le partage volontaire d'un module SDL déjà chargé ; `true` tente le partage expérimental du même module SDL déjà chargé, sous conditions strictes, et ne constitue pas un correctif universel. Certaines options activent des fonctions **expérimentales** qui peuvent couper les vibrations ou changer la façon dont les manettes sont présentées au jeu.
+Les sections `[Hybrid]`, `[SDL3]` (sauf `MappingsFile` et `RegisterDevices`), `[SDL3Devices]` (sauf le pilote de chaque manette) et les autres clés de `[Rumble]` (`Mode=Held`, `HoldLivenessMs`, `HoldCapMs`) servent aux **essais des développeurs**. `ShareSDL=false` interdit le partage volontaire d'un module SDL déjà chargé ; `true` tente le partage expérimental du même module SDL déjà chargé, sous conditions strictes, et ne constitue pas un correctif universel. Certaines options activent des fonctions **expérimentales** qui peuvent couper les vibrations ou changer la façon dont les manettes sont présentées au jeu.
 
 Ne les modifiez pas, sauf à la demande explicite de l'équipe. Elles sont documentées dans la [référence technique](../unified/README.md). `Adaptive` peut modifier les routes et n'est pas activé par défaut ; `Held` est expérimental et ne s'applique qu'à XInput exclusif. Aucun backend HID ou Steam Input autonome n'est inclus dans le moteur unifié.
 

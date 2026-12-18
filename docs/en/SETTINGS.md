@@ -120,9 +120,26 @@ MappingsFile=gamecontrollerdb.txt
 - File somewhere other than next to the DLL: give a Windows path with a drive letter, for example `Z:\userdata\gamecontrollerdb.txt` for a Linux folder. Save the file as UTF-8 (not "Unicode").
 - Your controller is not in the file? The log gives its identifier (`guid=…` on the `sdl device` line), which lets you write a line for it. See [Troubleshooting → mixed-up buttons](TROUBLESHOOTING.md#mappings).
 
+<a id="hid-driver"></a>
+### 7. Controllers received as HID: HIDAPI or DirectInput — `[SDL3Devices]` (1.7.0-rc.1 candidate)
+
+From the **1.7.0-rc.1** candidate, when a controller arrives as raw data (Proton's raw HID mode, wired), our file writes it by itself at the end of `gameinput.ini`, with the driver SDL used:
+
+```ini
+[SDL3Devices]
+0f0d:00ee=hidapi ; HORIPAD mini4
+```
+
+- Buttons in the wrong places with `hidapi`? Replace `hidapi` with `directinput`, save, restart the game. SDL then reads that controller through DirectInput and can use its line of `gamecontrollerdb.txt`. Put `hidapi` back to undo.
+- With `directinput`, a PlayStation controller loses its rumble, gyroscope, battery and touchpad: only change the controller that has a problem.
+- A line already there is **never** rewritten: your changes are kept. Delete a line to have the controller detected again.
+- Xbox controllers seen the usual way (usual Proton setting) are not written.
+- `RegisterDevices=false` in `[SDL3]` stops the registration; existing lines still apply.
+- The game folder must be writable; otherwise the log says `register failed` and nothing else changes.
+
 ## The other settings: leave them alone
 
-The `[Hybrid]` and `[SDL3]` sections (except `MappingsFile`) and the other `[Rumble]` keys (`Mode=Held`, `HoldLivenessMs`, `HoldCapMs`) are for **developer experiments**. `ShareSDL=false` forbids deliberately sharing an already-loaded SDL module; `true` attempts experimental sharing of that same already-loaded SDL module, under strict conditions, and is not a universal fix. Some options enable **experimental** features that can cut vibrations or change how controllers are presented to the game.
+The `[Hybrid]` and `[SDL3]` sections (except `MappingsFile` and `RegisterDevices`), `[SDL3Devices]` (except each controller's driver) and the other `[Rumble]` keys (`Mode=Held`, `HoldLivenessMs`, `HoldCapMs`) are for **developer experiments**. `ShareSDL=false` forbids deliberately sharing an already-loaded SDL module; `true` attempts experimental sharing of that same already-loaded SDL module, under strict conditions, and is not a universal fix. Some options enable **experimental** features that can cut vibrations or change how controllers are presented to the game.
 
 Don't change them unless the team explicitly asks you to. They are documented in the [technical reference](../../unified/README.md). `Adaptive` can change routing and is not enabled by default; `Held` is experimental and only applies to exclusive XInput. No standalone HID or Steam Input backend is included in the unified engine.
 

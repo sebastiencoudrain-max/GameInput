@@ -85,6 +85,7 @@ With **1.3.0-rc.1**, or with `FocusPolicy=Honor` from 1.4.0-rc.1 on, the control
 3. In both cases, check that `gamecontrollerdb.txt` (provided) is next to `gameinput.dll` and that `gameinput.ini` contains `MappingsFile=gamecontrollerdb.txt` (see [Settings → badly recognised controller](SETTINGS.md#mappings)), restart and check for `mapping=file`.
 4. Still nothing: copy the `guid=` value of the `sdl device` line and add a line `guid,Controller name,a:b0,b:b1,…,platform:Windows,` at the end of the file (SDL2 Gamepad Tool helps find the button numbers). A line from the community file only applies when its GUID matches exactly, driver included: a line written for `directinput` does not help if the controller arrives through `hidapi`. Or [report it](SHARE_YOUR_RESULT.md) with that log line.
 5. `sdl mappings … status=missing`: the file is not next to `gameinput.dll`, or its name does not match `MappingsFile`.
+6. 1.7.0-rc.1 candidate: controller on `driver=hidapi` with buttons in the wrong places → in `gameinput.ini`, section `[SDL3Devices]`, replace `hidapi` with `directinput` on that controller's line and restart (see [Settings → HIDAPI or DirectInput](SETTINGS.md#hid-driver)).
 
 Bluetooth controllers do not get through Proton's raw HID mode: keep the usual Proton setting (SDL enabled) for them.
 

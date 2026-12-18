@@ -62,6 +62,11 @@ inline void gap(unified::ApiGap g) noexcept {if(gameTrace.load())apiGaps.hit(g);
 // 1.6: GUIDs of the platform:Windows lines of [SDL3] MappingsFile. Written by
 // the init thread before the owner worker starts, read-only afterwards.
 std::vector<std::string> sdlFileMappings;
+// 1.7: [SDL3Devices] registration (same lifetime rule; the owner appends to
+// sdlKnownDevices after it starts).
+std::wstring sdlIniPath;
+bool sdlRegisterDevices=false;
+std::vector<unified::hid_preferences::Id> sdlKnownDevices;
 static_assert(GAMEINPUT_API_VERSION==1);
 static_assert(sizeof(gi1::GameInputGamepadState)==sizeof(State));
 static_assert(sizeof(GameInputGamepadState)==sizeof(State));
@@ -926,32 +931,73 @@ struct Runtime {
     std::unique_ptr<JoystickProvider> joysticks; // 1.5, SDL3/Hybrid only
     // 1.6: one "sdl device" line per SDL joystick instance (owner only,
     // logging on). Says how SDL sees each device: bus, driver, mapping source.
+    // 1.7: the same scan registers controllers received as HID in
+    // [SDL3Devices] of gameinput.ini (RegisterDevices=true), once per VID:PID.
+    std::set<SDL_JoystickID> sdlSeen;       // current instances already handled
     std::set<SDL_JoystickID> sdlDescribed;  // instances that got a line
     std::vector<SDL_JoystickID> sdlLastIds; // last SDL_GetJoysticks result
     unsigned sdlDescribedLines=0;
     bool sdlLimitTraced=false;
     static constexpr unsigned sdlDescribeLimit=256;
-    void describeSdlDevices() {
+    void registerHidDevice(SDL_JoystickID id,const char* driver) {
+#ifdef GAMEINPUT_UNIFIED_TEST_TRANSPORT
+        constexpr bool testVirtual=true;    // fixture DLL only: SDL virtual joysticks stand in for HID
+#else
+        constexpr bool testVirtual=false;
+#endif
+        namespace hp=unified::hid_preferences;
+        if(!sdlRegisterDevices||sdlIniPath.empty()||!hp::registrable(driver,testVirtual))return;
+        const hp::Id device{SDL_GetJoystickVendorForID(id),SDL_GetJoystickProductForID(id)};
+        if(!device.vendor||!device.product)return;
+        for(const auto& k:sdlKnownDevices)if(k==device)return;
+        sdlKnownDevices.push_back(device);
+        const auto key=hp::key(device);
+        const std::wstring wideKey(key.begin(),key.end());
+        // Never rewrite an entry, even one added while the game runs.
+        wchar_t existing[8]{};
+        GetPrivateProfileStringW(L"SDL3Devices",wideKey.c_str(),L"\x01",existing,8,sdlIniPath.c_str());
+        if(!(existing[0]==L'\x01'&&existing[1]==0)){   // present, even with an empty value
+            trace("sdl device kept key=%s (already in gameinput.ini)",key.c_str());
+            return;
+        }
+        const auto value=hp::value(driver,safeText(SDL_GetJoystickNameForID(id)));
+        std::wstring wideValue;
+        {
+            const int n=MultiByteToWideChar(CP_UTF8,0,value.data(),static_cast<int>(value.size()),nullptr,0);
+            if(n>0){wideValue.resize(static_cast<std::size_t>(n));MultiByteToWideChar(CP_UTF8,0,value.data(),static_cast<int>(value.size()),wideValue.data(),n);}
+        }
+        if(wideValue.empty()||!WritePrivateProfileStringW(L"SDL3Devices",wideKey.c_str(),wideValue.c_str(),sdlIniPath.c_str())){
+            trace("sdl device register failed key=%s win32=%lu",key.c_str(),static_cast<unsigned long>(GetLastError()));
+            return;
+        }
+        trace("sdl device registered key=%s driver=%s",key.c_str(),driver);
+    }
+    void scanSdlDevices() {
         int count=0;
         std::unique_ptr<SDL_JoystickID,gi_sdl::SDLFree> ids(SDL_GetJoysticks(&count));
         if(!ids||count<0)return;
         if(static_cast<std::size_t>(count)==sdlLastIds.size()&&std::equal(sdlLastIds.begin(),sdlLastIds.end(),ids.get(),ids.get()+count))return;
         sdlLastIds.assign(ids.get(),ids.get()+count);
         const std::set<SDL_JoystickID> present(ids.get(),ids.get()+count);
-        for(auto it=sdlDescribed.begin();it!=sdlDescribed.end();){
+        for(auto it=sdlSeen.begin();it!=sdlSeen.end();){
             if(present.count(*it)){++it;continue;}
-            trace("sdl device gone id=%u",static_cast<unsigned>(*it));it=sdlDescribed.erase(it);
+            if(sdlDescribed.erase(*it))trace("sdl device gone id=%u",static_cast<unsigned>(*it));
+            it=sdlSeen.erase(it);
         }
         for(const auto id:present){
-            if(!id||sdlDescribed.count(id))continue;
+            if(!id||sdlSeen.count(id))continue;
+            sdlSeen.insert(id);
+            char guid[33]{};
+            SDL_GUIDToString(SDL_GetJoystickGUIDForID(id),guid,static_cast<int>(sizeof(guid)));
+            const char* driver=unified::sdl_mappings::driverName(guid);
+            registerHidDevice(id,driver);
+            if(!diagnosticsEnabled)continue;
             if(sdlDescribedLines>=sdlDescribeLimit){
                 if(!sdlLimitTraced){sdlLimitTraced=true;trace("sdl device trace limit reached limit=%u",sdlDescribeLimit);}
                 continue;
             }
             sdlDescribed.insert(id);
             ++sdlDescribedLines;
-            char guid[33]{};
-            SDL_GUIDToString(SDL_GetJoystickGUIDForID(id),guid,static_cast<int>(sizeof(guid)));
             const bool pad=SDL_IsGamepad(id);
             const char* type=pad?SDL_GetGamepadStringForType(SDL_GetGamepadTypeForID(id)):"none";
             if(!type)type="unknown";
@@ -959,7 +1005,7 @@ struct Runtime {
             const auto name=unified::sdl_mappings::logSafe(safeText(SDL_GetJoystickNameForID(id)),64);
             const auto path=unified::sdl_mappings::logSafe(safeText(SDL_GetJoystickPathForID(id)),120);
             trace("sdl device id=%u role=%s bus=%s driver=%s VID=%04x PID=%04x type=%s mapping=%s guid=%s name=\"%s\" path=\"%s\"",
-                static_cast<unsigned>(id),pad?"gamepad":"joystick",unified::sdl_mappings::busName(guid),unified::sdl_mappings::driverName(guid),
+                static_cast<unsigned>(id),pad?"gamepad":"joystick",unified::sdl_mappings::busName(guid),driver,
                 static_cast<unsigned>(SDL_GetJoystickVendorForID(id)),static_cast<unsigned>(SDL_GetJoystickProductForID(id)),
                 type,mapping,guid,name.c_str(),path.c_str());
         }
@@ -1286,7 +1332,7 @@ struct Runtime {
         if(diagnosticsEnabled)metrics.recordPoll(pollStart,micros(),frame.access==Access::ok?unified::PollOutcome::complete:
             frame.access==Access::incomplete?unified::PollOutcome::partial:unified::PollOutcome::failed);
         reportXInput();
-        if(backend&&diagnosticsEnabled)describeSdlDevices();
+        if(backend&&(diagnosticsEnabled||sdlRegisterDevices))scanSdlDevices();
         if(hybridPort){
             const auto now=micros();
             if(hybridPort->status().stopPending){
@@ -2152,6 +2198,24 @@ std::thread::id initThread;
 bool starting=false,stopping=false;
 HRESULT workerClose=E_FAIL;
 int moduleAnchor=0;
+void applyHidPreferences(const unified::Config& cfg,bool shared) {
+    namespace hp=unified::hid_preferences;
+    const auto& prefs=cfg.hidPreferences;
+    sdlIniPath=cfg.ini;
+    sdlRegisterDevices=cfg.registerDevices&&!shared;
+    sdlKnownDevices=prefs.known;
+    trace("sdl devices register=%u entries=%u directinput=%u invalid=%u truncated=%u shared=%u",
+        static_cast<unsigned>(sdlRegisterDevices),prefs.entries,static_cast<unsigned>(prefs.directinput.size()),prefs.invalid,
+        static_cast<unsigned>(cfg.hidSectionTruncated),static_cast<unsigned>(shared));
+    if(prefs.directinput.empty()||shared)return;
+    const auto list=hp::ignoreList(prefs.directinput);
+    if(!SDL_SetHintWithPriority(SDL_HINT_HIDAPI_IGNORE_DEVICES,list.c_str(),SDL_HINT_OVERRIDE)){
+        trace("sdl hidapi ignore failed: %s",unified::sdl_mappings::logSafe(safeText(SDL_GetError()),160).c_str());
+        return;
+    }
+    trace("sdl hidapi ignore count=%u devices=%s",static_cast<unsigned>(prefs.directinput.size()),
+        unified::sdl_mappings::logSafe(list,480).c_str());
+}
 // 1.6: [SDL3] MappingsFile. Called on the init thread after SDL_INIT_GAMEPAD
 // (SDL re-evaluates connected joysticks when mappings change). The file is
 // read here, summarised, and its BOM-less text handed to SDL.
@@ -2243,6 +2307,10 @@ HRESULT startBackend(const unified::Config& cfg,unified::Mode selected) {
                 }
                 trace("SDL shared hints unchanged; preexisting driver state not guaranteed");
             }
+            // 1.7: [SDL3Devices] preferences. "directinput" entries are kept
+            // away from SDL's HIDAPI driver so SDL's DirectInput driver opens
+            // them. Not applied to a shared host SDL (its hints are the host's).
+            applyHidPreferences(cfg,existing!=0);
             if(!SDL_InitSubSystem(SDL_INIT_GAMEPAD)){trace("SDL init failed: %s",SDL_GetError());return E_FAIL;}
             guard.sdl=true;
             // 1.6: game-local mapping database, never fatal. Not applied to a

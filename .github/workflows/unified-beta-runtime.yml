@@ -140,6 +140,10 @@ jobs:
           if errorlevel 1 exit /b 1
           focus_policy_tests.exe
           if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT tests\unified\hid_preferences_tests.cpp /Fe:hid_preferences_tests.exe
+          if errorlevel 1 exit /b 1
+          hid_preferences_tests.exe
+          if errorlevel 1 exit /b 1
           cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT tests\unified\sdl_mappings_tests.cpp /Fe:sdl_mappings_tests.exe
           if errorlevel 1 exit /b 1
           sdl_mappings_tests.exe
@@ -517,6 +521,48 @@ jobs:
               }
               if (!($content | Select-String -Quiet -Pattern 'sdl device gone id=\d+')) { throw "Device gone trace missing ($case)" }
               $content | Select-String 'sdl (mappings|device)' | ForEach-Object { $_.Line } | Add-Content $log
+            } finally { Pop-Location }
+          }
+      - name: Verify SDL3Devices registration and driver preferences (1.7, fixture DLL)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $log = Join-Path $PWD 'package/HID_PREFERENCES_TESTS.txt'
+          # The fixture DLL treats SDL virtual joysticks as HID devices for registration only.
+          foreach ($case in @('new','kept','off')) {
+            $dir = Join-Path $PWD "register-$case"
+            New-Item -ItemType Directory -Path $dir | Out-Null
+            Copy-Item fixtures/gameinput.dll,mapping_facade_probe.exe $dir
+            Copy-Item -LiteralPath $env:SDL_DLL -Destination "$dir/SDL3.dll"
+            if ($case -eq 'kept') { @('[SDL3Devices]','; player choice, must survive','1234:7A12=directinput ; mine') | Set-Content -Encoding ascii "$dir/gameinput.ini" }
+            if ($case -eq 'off') { @('[SDL3]','RegisterDevices=false') | Set-Content -Encoding ascii "$dir/gameinput.ini" }
+            Push-Location $dir
+            try {
+              & .\mapping_facade_probe.exe unmapped 2>&1 | Tee-Object -FilePath $log -Append
+              if ($LASTEXITCODE -ne 0) { throw "Registration probe $case failed: $LASTEXITCODE" }
+              $trace = Get-Content (Get-ChildItem 'gameinput-unified-*.log' -File).FullName
+              $ini = Get-Content gameinput.ini
+              switch ($case) {
+                'new' {
+                  if (!($trace | Select-String -Quiet -Pattern 'sdl devices register=1 entries=0 directinput=0 invalid=0 truncated=0 shared=0')) { throw 'new: preference summary missing' }
+                  if (!($trace | Select-String -Quiet -SimpleMatch 'sdl device registered key=1234:7a12 driver=virtual')) { throw 'new: registration trace missing' }
+                  if (!($ini | Select-String -Quiet -SimpleMatch '1234:7a12=virtual ; Unified mapped fixture')) { throw 'new: INI entry missing' }
+                }
+                'kept' {
+                  if (!($trace | Select-String -Quiet -Pattern 'sdl devices register=1 entries=1 directinput=1 invalid=0')) { throw 'kept: preference summary missing' }
+                  if (!($trace | Select-String -Quiet -SimpleMatch 'sdl hidapi ignore count=1 devices=0x1234/0x7a12')) { throw 'kept: HIDAPI ignore hint missing' }
+                  if ($trace | Select-String -Quiet -SimpleMatch 'sdl device registered') { throw 'kept: existing entry was registered again' }
+                  if (!($ini | Select-String -Quiet -SimpleMatch '1234:7A12=directinput ; mine')) { throw 'kept: player entry changed' }
+                  if (!($ini | Select-String -Quiet -SimpleMatch '; player choice, must survive')) { throw 'kept: comment lost' }
+                }
+                'off' {
+                  if (!($trace | Select-String -Quiet -Pattern 'sdl devices register=0 ')) { throw 'off: preference summary missing' }
+                  if ($ini | Select-String -Quiet -SimpleMatch '1234:7a12') { throw 'off: entry written while disabled' }
+                }
+              }
+              "--- $case" | Add-Content $log
+              $trace | Select-String 'sdl (devices|device registered|device kept|hidapi)' | ForEach-Object { $_.Line } | Add-Content $log
+              $ini | Add-Content $log
             } finally { Pop-Location }
           }
       - name: Verify per-device partial inventory isolation in exclusive and conservative hybrid modes

@@ -14,6 +14,7 @@
 #include "held_rumble.hpp"
 #include "session_metrics.hpp"
 #include "sdl_mappings.hpp"
+#include "hid_preferences.hpp"
 
 namespace unified {
 struct Config {
@@ -36,7 +37,21 @@ struct Config {
     // the DLL when relative; empty = off. Read once, SDL3/Hybrid only.
     std::wstring mappingsFile;
     bool mappingsPathTooLong=false;
+    // 1.7: [SDL3] RegisterDevices (default true) and [SDL3Devices] entries.
+    std::wstring ini;
+    bool registerDevices=true;
+    hid_preferences::Preferences hidPreferences;
+    bool hidSectionTruncated=false;
 };
+// Wide INI text to UTF-8 (device keys and driver words are ASCII).
+inline std::string narrow(std::wstring_view text) {
+    if(text.empty())return {};
+    const int n=WideCharToMultiByte(CP_UTF8,0,text.data(),static_cast<int>(text.size()),nullptr,0,nullptr,nullptr);
+    if(n<=0)return {};
+    std::string out(static_cast<std::size_t>(n),'\0');
+    WideCharToMultiByte(CP_UTF8,0,text.data(),static_cast<int>(text.size()),out.data(),n,nullptr,nullptr);
+    return out;
+}
 inline std::wstring modulePath(HMODULE module) {
     std::wstring name(32768,L'\0');
     const auto n=GetModuleFileNameW(module,name.data(),static_cast<DWORD>(name.size()));
@@ -53,6 +68,7 @@ inline Config loadConfig(const void* anchor) {
     if(slash==std::wstring::npos)return cfg;
     cfg.directory=path.substr(0,slash+1);
     const auto ini=cfg.directory+L"gameinput.ini";
+    cfg.ini=ini;
     const auto readBool=[&](const wchar_t* section,const wchar_t* key,bool fallback){
         wchar_t value[32]{};
         const auto n=GetPrivateProfileStringW(section,key,fallback?L"true":L"false",value,32,ini.c_str());
@@ -71,6 +87,16 @@ inline Config loadConfig(const void* anchor) {
         const auto mn=GetPrivateProfileStringW(L"SDL3",L"MappingsFile",L"",mappings.data(),static_cast<DWORD>(mappings.size()),ini.c_str());
         if(mn>=mappings.size()-1)cfg.mappingsPathTooLong=true;
         else cfg.mappingsFile=sdl_mappings::resolve(cfg.directory,std::wstring_view(mappings.data(),mn));
+    }
+    cfg.registerDevices=readBool(L"SDL3",L"RegisterDevices",true);
+    {
+        // "key=value\0key=value\0\0"; at most 64 KiB of entries.
+        std::wstring section(32768,L'\0');
+        const auto sn=GetPrivateProfileSectionW(L"SDL3Devices",section.data(),static_cast<DWORD>(section.size()),ini.c_str());
+        if(sn>=section.size()-2)cfg.hidSectionTruncated=true;
+        std::wstring lines(section.data(),sn);
+        for(auto& c:lines)if(c==L'\0')c=L'\n';
+        cfg.hidPreferences=hid_preferences::parseSection(narrow(lines));
     }
     wchar_t logCap[32]{},logBeat[32]{};
     const auto logCapN=GetPrivateProfileStringW(L"Logging",L"MaxFileMiB",L"64",logCap,32,ini.c_str());

@@ -85,6 +85,7 @@ Avec la **1.3.0-rc.1**, ou avec `FocusPolicy=Honor` à partir de la 1.4.0-rc.1, 
 3. Dans les deux cas, vérifiez que `gamecontrollerdb.txt` (fourni) est bien à côté de `gameinput.dll` et que `gameinput.ini` contient `MappingsFile=gamecontrollerdb.txt` (voir [Réglages → manette mal reconnue](REGLAGES.md#correspondances)), relancez et vérifiez `mapping=file`.
 4. Toujours rien : copiez la valeur `guid=` de la ligne `sdl device` et créez une ligne `guid,Nom de la manette,a:b0,b:b1,…,platform:Windows,` en fin de fichier (l'outil SDL2 Gamepad Tool aide à trouver les numéros des boutons). Une ligne du fichier communautaire ne s'applique que si son GUID correspond exactement, y compris le pilote : une ligne écrite pour `directinput` ne sert pas si la manette arrive par `hidapi`. Ou [signalez-le](SIGNALER_UN_RESULTAT.md) avec cette ligne du journal.
 5. `sdl mappings … status=missing` : le fichier n'est pas à côté de `gameinput.dll`, ou son nom ne correspond pas à `MappingsFile`.
+6. Candidate 1.7.0-rc.1 : manette en `driver=hidapi` avec des boutons mal placés → dans `gameinput.ini`, section `[SDL3Devices]`, remplacez `hidapi` par `directinput` sur la ligne de cette manette et relancez (voir [Réglages → HIDAPI ou DirectInput](REGLAGES.md#pilote-hid)).
 
 Les manettes Bluetooth ne passent pas en mode HID brut sous Proton : gardez le réglage Proton habituel (SDL activé) pour elles.
 

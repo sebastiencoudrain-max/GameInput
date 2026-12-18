@@ -1,6 +1,6 @@
-# Recette physique courante — GameInput unifié 1.6.0-rc.1 (FR)
+# Recette physique courante — GameInput unifié 1.7.0-rc.1 (FR)
 
-> Candidate : nouveautés par rapport à la 1.0.0 (stable, recommandée) : `CreateDispatcher` (1.1, section J), enregistrements de rappels acceptés (1.2, section K), politique de focus (1.3, section L, optionnelle depuis la 1.4) `GameInputInitialize` / API v2 (1.4, section M), bouton Guide, batterie, gyroscope, volants, sticks et retour de force (1.5, section N), et fichier de correspondances SDL3 avec journal des appareils SDL (1.6, section O). Rejouer la non-régression 1.0 puis les sections J à O.
+> Candidate : nouveautés par rapport à la 1.0.0 (stable, recommandée) : `CreateDispatcher` (1.1, section J), enregistrements de rappels acceptés (1.2, section K), politique de focus (1.3, section L, optionnelle depuis la 1.4) `GameInputInitialize` / API v2 (1.4, section M), bouton Guide, batterie, gyroscope, volants, sticks et retour de force (1.5, section N), fichier de correspondances SDL3 avec journal des appareils SDL (1.6, section O), et inscription des manettes HID avec choix du pilote (1.7, section P). Rejouer la non-régression 1.0 puis les sections J à P.
 
 Document de recette vivant. Les recettes RC1–RC3 d’origine restent dans le dépôt pour traçabilité ; suivre ce fichier pour les essais de compatibilité de la version courante.
 
@@ -178,5 +178,18 @@ But : faire fonctionner le mode HID brut de Proton (hidraw, SDL de Proton désac
 - **Erreurs à rapporter** : `status=missing` (mauvais nom ou dossier), `status=too_large`, `status=sdl_failed` et la ligne `sdl mappings error:` qui suit.
 - **Désactivation** : `MappingsFile=` vide → plus de ligne `sdl mappings`, comportement 1.5.
 - **Limites** : seules les lignes `platform:Windows` comptent (la DLL utilise le SDL Windows, même sous Wine) ; pas de Bluetooth en mode brut sous Proton ; le fichier n'est pas appliqué si `ShareSDL=true` avec un SDL déjà initialisé par le jeu.
+
+**Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :
+
+## P — 1.7.0-rc.1 : inscription des manettes HID et choix du pilote (HIDAPI ou DirectInput)
+
+Mode HID brut de Proton (hidraw activé, SDL de Proton désactivé), `Mode=SDL3`, manettes en filaire. Garder le `gameinput.ini` fourni (`RegisterDevices=true`).
+
+- **Inscription** : lancer le jeu avec la manette HORI branchée, puis quitter. `gameinput.ini` contient sous `[SDL3Devices]` une ligne `0f0d:00ee=hidapi ; …` (ou `=directinput`), et le journal `sdl device registered key=0f0d:00ee driver=…`. Même chose avec la manette Xbox One. Vérifier que les commentaires du fichier sont toujours là après l'écriture (comportement de Wine non vérifié).
+- **Réglage normal de Proton** : les manettes Xbox vues par `driver=xinput` ne sont pas inscrites (`[SDL3Devices]` reste vide).
+- **Changement de pilote** : si la HORI est inscrite `hidapi` et que ses boutons sont mal placés, remplacer `hidapi` par `directinput`, relancer. Journal : `sdl hidapi ignore count=1 devices=0x0f0d/0x00ee`, puis `sdl device … driver=directinput … mapping=file`. Vérifier les boutons en jeu. Revenir à `hidapi` doit rendre le comportement précédent.
+- **Ligne modifiée conservée** : après le changement, relancer : la ligne reste telle que vous l'avez écrite (journal : pas de nouveau `registered` pour cette manette).
+- **Désactivation** : `RegisterDevices=false` → plus rien n'est écrit ; les lignes existantes restent appliquées.
+- **Limites** : un pilote ne s'applique qu'au démarrage ; une manette que HIDAPI ne gère pas reste en DirectInput quoi qu'on écrive ; en `directinput`, une manette PlayStation perd vibrations, gyroscope, batterie et pavé tactile ; pas de Bluetooth en mode HID brut sous Proton.
 
 **Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :
