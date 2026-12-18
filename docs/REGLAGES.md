@@ -102,10 +102,10 @@ Voir [Dépannage → volant](DEPANNAGE.md#volant).
 <a id="correspondances"></a>
 ### 6. Manette mal reconnue (boutons mélangés) — `[SDL3]` `MappingsFile=` (candidate 1.6.0-rc.1)
 
-À partir de la candidate **1.6.0-rc.1**, vous pouvez donner à notre fichier une liste de correspondances de manettes au format [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB). C'est utile quand une manette est vue mais que ses boutons sont mélangés, ou quand elle n'est pas vue comme une manette, en particulier avec le mode HID brut de Proton (manette branchée en filaire). Cela ne fonctionne qu'avec `Mode=SDL3` ou `Mode=Hybrid`.
+À partir de la candidate **1.6.0-rc.1**, notre fichier utilise une liste de correspondances de manettes au format [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB). C'est utile quand une manette est vue mais que ses boutons sont mélangés, ou quand elle n'est pas vue comme une manette, en particulier avec le mode HID brut de Proton (manette branchée en filaire). Cela ne fonctionne qu'avec `Mode=SDL3` ou `Mode=Hybrid`.
 
-1. Téléchargez `gamecontrollerdb.txt` sur la page du projet SDL_GameControllerDB et posez-le **à côté de `gameinput.dll`**.
-2. Dans `gameinput.ini` :
+1. Copiez `gamecontrollerdb.txt` (fourni dans l'archive) **à côté de `gameinput.dll`**, comme les autres fichiers.
+2. Le `gameinput.ini` fourni contient déjà :
 
 ```ini
 [SDL3]
@@ -114,7 +114,8 @@ MappingsFile=gamecontrollerdb.txt
 
 3. Relancez le jeu. Le journal contient `sdl mappings file="gamecontrollerdb.txt" status=ok`, et la ligne `sdl device` de votre manette indique `mapping=file` si le fichier la connaît.
 
-- Vide (**fourni**) : seules les correspondances intégrées à SDL sont utilisées.
+- `gamecontrollerdb.txt` (**fourni**, avec le fichier lui-même dans l'archive) : la base communautaire [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) du 17/12/2026, copiée telle quelle (874 lignes Windows, dont la manette HORI Horipad Mini 4). Pour la mettre à jour, remplacez le fichier par une version plus récente du même projet.
+- Vide : seules les correspondances intégrées à SDL sont utilisées.
 - Seules les lignes marquées `platform:Windows` comptent, même sous Linux : notre fichier utilise la version Windows de SDL à l'intérieur de Wine.
 - Fichier ailleurs qu'à côté de la DLL : donnez un chemin Windows avec une lettre de lecteur, par exemple `Z:\userdata\gamecontrollerdb.txt` pour un dossier Linux. Enregistrez le fichier en UTF-8 (pas en « Unicode »).
 - Votre manette n'est pas dans le fichier ? Le journal donne son identifiant (`guid=…` sur la ligne `sdl device`) : il permet de créer une ligne pour elle. Voir [Dépannage → boutons mélangés](DEPANNAGE.md#correspondances).

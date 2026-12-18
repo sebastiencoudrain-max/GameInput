@@ -102,10 +102,10 @@ See [Troubleshooting → wheel](TROUBLESHOOTING.md#wheel).
 <a id="mappings"></a>
 ### 6. Badly recognised controller (mixed-up buttons) — `[SDL3]` `MappingsFile=` (1.6.0-rc.1 candidate)
 
-From the **1.6.0-rc.1** candidate, you can give our file a list of controller mappings in the [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) format. This helps when a controller is seen but its buttons are mixed up, or when it is not seen as a controller at all, especially with Proton's raw HID mode (wired controller). It only works with `Mode=SDL3` or `Mode=Hybrid`.
+From the **1.6.0-rc.1** candidate, our file uses a list of controller mappings in the [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) format. This helps when a controller is seen but its buttons are mixed up, or when it is not seen as a controller at all, especially with Proton's raw HID mode (wired controller). It only works with `Mode=SDL3` or `Mode=Hybrid`.
 
-1. Download `gamecontrollerdb.txt` from the SDL_GameControllerDB project page and put it **next to `gameinput.dll`**.
-2. In `gameinput.ini`:
+1. Copy `gamecontrollerdb.txt` (provided in the archive) **next to `gameinput.dll`**, like the other files.
+2. The provided `gameinput.ini` already contains:
 
 ```ini
 [SDL3]
@@ -114,7 +114,8 @@ MappingsFile=gamecontrollerdb.txt
 
 3. Restart the game. The log contains `sdl mappings file="gamecontrollerdb.txt" status=ok`, and the `sdl device` line of your controller says `mapping=file` if the file knows it.
 
-- Empty (**provided**): only the mappings built into SDL are used.
+- `gamecontrollerdb.txt` (**provided**, with the file itself in the archive): the community [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) of 17/12/2026, copied as is (874 Windows lines, including the HORI Horipad Mini 4). To update it, replace the file with a newer version from the same project.
+- Empty: only the mappings built into SDL are used.
 - Only lines marked `platform:Windows` count, even on Linux: our file uses the Windows build of SDL inside Wine.
 - File somewhere other than next to the DLL: give a Windows path with a drive letter, for example `Z:\userdata\gamecontrollerdb.txt` for a Linux folder. Save the file as UTF-8 (not "Unicode").
 - Your controller is not in the file? The log gives its identifier (`guid=…` on the `sdl device` line), which lets you write a line for it. See [Troubleshooting → mixed-up buttons](TROUBLESHOOTING.md#mappings).

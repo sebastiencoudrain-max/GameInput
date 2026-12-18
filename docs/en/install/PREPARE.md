@@ -120,7 +120,7 @@ Close the game (and its launcher) completely before continuing.
 <a id="copy"></a>
 ## 5. Copy the 3 files
 
-Copy `gameinput.dll`, `SDL3.dll` and `gameinput.ini` **together** into the folder found in step 4. Don't rename them. **Exception:** if the game already has its own `SDL3.dll`, leave it untouched, copy only our DLL and our INI, and select `Mode=XInput` as explained above. Write down which files you copied, for uninstalling later.
+Copy `gameinput.dll`, `SDL3.dll` and `gameinput.ini` **together** (from the 1.6.0-rc.1 candidate, also `gamecontrollerdb.txt`) into the folder found in step 4. Don't rename them. **Exception:** if the game already has its own `SDL3.dll`, leave it untouched, copy only our DLL and our INI, and select `Mode=XInput` as explained above. Write down which files you copied, for uninstalling later.
 
 The unified DLL is already named `gameinput.dll`. Only the historical standalone distribution containing `gameinput2xinput.dll` requires renaming that file to `gameinput.dll`; don't mix distributions.
 

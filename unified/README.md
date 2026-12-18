@@ -8,7 +8,7 @@
 
 For a player-first French walkthrough, use the [installation index](../docs/installer/README.md). This page remains the detailed technical reference. If a game already supplies SDL3.dll, leave it intact and use exclusive XInput.
 
-Use the archive matching the actual game EXE architecture (x64/x86). Back up the preceding game-local DLL and INI. Copy `gameinput.dll`, `SDL3.dll` and `gameinput.ini` beside the actual game EXE. Never install to System32. **For Steam / Proton, add the following to the game launch options:**
+Use the archive matching the actual game EXE architecture (x64/x86). Back up the preceding game-local DLL and INI. Copy `gameinput.dll`, `SDL3.dll`, `gameinput.ini` and (from 1.6) `gamecontrollerdb.txt` beside the actual game EXE. Never install to System32. **For Steam / Proton, add the following to the game launch options:**
 
 ```sh
 WINEDLLOVERRIDES="gameinput=n,b" %command%
@@ -34,10 +34,10 @@ SecondaryInclude=none
 
 [SDL3]
 ShareSDL=false
-; SDL3/Hybrid: extra controller mappings (SDL_GameControllerDB format), e.g.
-; gamecontrollerdb.txt next to gameinput.dll. Only platform:Windows lines apply.
-; Empty (default): SDL built-in mappings only.
-MappingsFile=
+; SDL3/Hybrid: extra controller mappings (SDL_GameControllerDB format), next
+; to gameinput.dll. The package ships the community gamecontrollerdb.txt.
+; Only platform:Windows lines apply. Empty: SDL built-in mappings only.
+MappingsFile=gamecontrollerdb.txt
 
 [Logging]
 Enabled=true
@@ -131,7 +131,7 @@ The unified facade now uses its own registry without changing the pinned SDL3 so
 <a id="mappings-16-candidate"></a>
 ## SDL3 mapping file and SDL device diagnostics (1.6 candidate)
 
-- **`[SDL3] MappingsFile`** (SDL3/Hybrid, empty by default). A text file in the [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) format, relative to `gameinput.dll` or absolute with a drive letter (`Z:\…` for a Linux path under Wine; a path starting with `/` is relative to the current drive under Wine, not a Linux path). Read once at startup, after `SDL_INIT_GAMEPAD`, and handed to `SDL_AddGamepadMappingsFromIO` (UTF-8 BOM removed). As in SDL itself, only lines carrying `platform:Windows,` apply: this DLL runs SDL's Windows build even under Wine, so `platform:Linux` lines (the ones Batocera or Steam generate for the Linux side) are ignored, and lines without a platform field are ignored too. A file mapping for a GUID SDL already knows replaces the built-in one; a joystick SDL did not map becomes a gamepad (and leaves the joystick path). Never applied when SDL is shared with the host (`ShareSDL=true` with an SDL already initialised: `status=skipped_shared`), never fatal, files above 4 MiB refused. Restart required, like every setting.
+- **`[SDL3] MappingsFile`** (SDL3/Hybrid). The shipped INI sets `gamecontrollerdb.txt`, and the package ships that file: an exact, unmodified copy of the community [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) at commit `3fcd764` (17 December 2026, zlib licence, `SDL_GameControllerDB-LICENSE.txt`; pin and SHA-256 in `UPSTREAM_SOURCES.json`, checked by CI; 874 `platform:Windows` lines). Missing key or empty value: SDL built-in mappings only. A missing file only logs `status=missing`. A text file in the [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) format, relative to `gameinput.dll` or absolute with a drive letter (`Z:\…` for a Linux path under Wine; a path starting with `/` is relative to the current drive under Wine, not a Linux path). Read once at startup, after `SDL_INIT_GAMEPAD`, and handed to `SDL_AddGamepadMappingsFromIO` (UTF-8 BOM removed). As in SDL itself, only lines carrying `platform:Windows,` apply: this DLL runs SDL's Windows build even under Wine, so `platform:Linux` lines (the ones Batocera or Steam generate for the Linux side) are ignored, and lines without a platform field are ignored too. A file mapping for a GUID SDL already knows replaces the built-in one; a joystick SDL did not map becomes a gamepad (and leaves the joystick path). Never applied when SDL is shared with the host (`ShareSDL=true` with an SDL already initialised: `status=skipped_shared`), never fatal, files above 4 MiB refused. Restart required, like every setting.
 - Evidence: `sdl mappings file="…" status=ok bytes=… lines=… comments=… windows=… other_platform=… no_platform=… malformed=… sdl_new=… bom=…` (`sdl_new` counts mappings for GUIDs SDL did not know; replaced ones are not counted), or `status=missing|open_failed|read_failed|too_large|utf16_unsupported|sdl_failed|skipped_shared|path_too_long`. As in SDL, a leading blank before the GUID makes a line useless (counted as malformed) and a `platform:` value that is a prefix of `Windows` is accepted. Only the file name is logged, never the folder.
 - **`sdl device`** (logging on, SDL3/Hybrid): one line per SDL joystick instance, gamepad or not, including those this DLL does not publish: `sdl device id=… role=gamepad|joystick bus=usb|bluetooth|virtual|unknown|other driver=xinput|hidapi|rawinput|directinput|wgi|virtual|gameinput|other|unknown VID=… PID=… type=… mapping=file|sdl|none guid=… name="…" path="…"`, then `sdl device gone id=…`. `bus` is what the SDL driver declares (SDL's XInput and RawInput drivers always declare USB); `driver` comes from the GUID signature byte; `mapping=file` means the GUID matches a `platform:Windows` line of `MappingsFile` (same CRC/version rule as SDL; a heuristic that ignores `hint:` conditions and legacy GUID conversions). SDL compares the whole GUID, driver byte included: community lines mostly carry DirectInput GUIDs and do not match the same pad opened through HIDAPI, RawInput or WGI, which `driver=` shows. The `guid` is the value to put at the start of a mapping line. At most 256 device lines per session. Purpose: see whether a controller reaches SDL through Wine's XInput emulation (`driver=xinput`, often `028e`) or as raw HID (`hidapi`/`directinput`, real VID/PID) when Proton's hidraw mode is enabled, and why it is mapped or not.
 - Portable logic: `unified/sdl_mappings.hpp` (summary, GUID source/bus/driver, path resolution, log safety). Not provided: per-button logging, SDL hint passthrough, Bluetooth through Proton raw HID (a Proton/Wine limitation outside this DLL).

@@ -37,8 +37,9 @@ bool collect(gi::IGameInput* input,gi::GameInputKind kind,Collected& out){
 // written as SDL mapping GUIDs are: without CRC.
 constexpr char fixtureGuid[]="ff00000034120000127a000000007600";
 int main(int argc,char** argv){
-    CHECK(argc==2&&(std::strcmp(argv[1],"mapped")==0||std::strcmp(argv[1],"unmapped")==0));
+    CHECK(argc==2&&(std::strcmp(argv[1],"mapped")==0||std::strcmp(argv[1],"unmapped")==0||std::strcmp(argv[1],"community")==0));
     const bool mapped=std::strcmp(argv[1],"mapped")==0;
+    const bool community=std::strcmp(argv[1],"community")==0;   // shipped DB copied by CI; fixture not in it
     wchar_t ini[MAX_PATH]{};
     const auto length=GetFullPathNameW(L"gameinput.ini",MAX_PATH,ini,nullptr);
     CHECK(length&&length<MAX_PATH);
@@ -46,6 +47,10 @@ int main(int argc,char** argv){
     CHECK(WritePrivateProfileStringW(L"SDL3",L"ShareSDL",L"false",ini));
     CHECK(WritePrivateProfileStringW(L"Input",L"Joysticks",L"false",ini));
     CHECK(WritePrivateProfileStringW(L"Logging",L"Enabled",L"true",ini));
+    if(community){
+        CHECK(GetFileAttributesW(L"gamecontrollerdb.txt")!=INVALID_FILE_ATTRIBUTES);
+        CHECK(WritePrivateProfileStringW(L"SDL3",L"MappingsFile",L"gamecontrollerdb.txt",ini));
+    }
     if(mapped){
         CHECK(WritePrivateProfileStringW(L"SDL3",L"MappingsFile",L"gamecontrollerdb.txt",ini));
         char db[1024]{};
@@ -103,7 +108,8 @@ int main(int argc,char** argv){
         CHECK(got&&(pad.buttons&gi::GameInputGamepadA)&&!(pad.buttons&gi::GameInputGamepadB)&&pad.leftThumbstickX>0.99f);
         std::puts("Unified SDK v1 1.6 MappingsFile PASS (unmapped SDL joystick exposed as a gamepad by the file)");
     }else{
-        std::puts("Unified SDK v1 1.6 MappingsFile control PASS (same joystick without the file is not a gamepad)");
+        std::puts(community?"Unified SDK v1 1.6 shipped community MappingsFile PASS (loaded, unrelated joystick unchanged)":
+            "Unified SDK v1 1.6 MappingsFile control PASS (same joystick without the file is not a gamepad)");
     }
     SDL_CloseJoystick(joy);CHECK(SDL_DetachVirtualJoystick(id));
     SDL_UpdateJoysticks();

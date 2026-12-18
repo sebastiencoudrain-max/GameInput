@@ -492,11 +492,12 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $log = Join-Path $PWD 'package/MAPPING_TESTS.txt'
-          foreach ($case in @('unmapped','mapped')) {
+          foreach ($case in @('unmapped','mapped','community')) {
             $dir = Join-Path $PWD "mapping-$case"
             New-Item -ItemType Directory -Path $dir | Out-Null
             Copy-Item package/gameinput.dll,mapping_facade_probe.exe $dir
             Copy-Item -LiteralPath $env:SDL_DLL -Destination "$dir/SDL3.dll"
+            if ($case -eq 'community') { Copy-Item unified/mappings/gamecontrollerdb.txt $dir }
             Push-Location $dir
             try {
               & .\mapping_facade_probe.exe $case 2>&1 | Tee-Object -FilePath $log -Append
@@ -507,6 +508,9 @@ jobs:
               if ($case -eq 'mapped') {
                 if (!($content | Select-String -Quiet -Pattern 'sdl mappings file="gamecontrollerdb.txt" status=ok bytes=\d+ lines=4 comments=1 windows=1 other_platform=1 no_platform=0 malformed=1 sdl_new=1 bom=1')) { throw 'Mappings summary trace missing' }
                 if (!($content | Select-String -Quiet -Pattern 'sdl device id=\d+ role=gamepad bus=virtual driver=virtual VID=1234 PID=7a12 type=\w+ mapping=file guid=ff00[0-9a-f]{4}34120000127a000000007600 name="Unified mapped fixture"')) { throw 'Mapped device trace missing' }
+              } elseif ($case -eq 'community') {
+                if (!($content | Select-String -Quiet -Pattern 'sdl mappings file="gamecontrollerdb.txt" status=ok bytes=\d+ lines=\d+ comments=\d+ windows=[1-9]\d* other_platform=\d+ no_platform=0 malformed=0 sdl_new=[1-9]\d* bom=0')) { throw 'Community mappings summary trace missing' }
+                if (!($content | Select-String -Quiet -Pattern 'sdl device id=\d+ role=joystick bus=virtual driver=virtual VID=1234 PID=7a12 type=none mapping=none')) { throw 'Community: fixture device should stay unmapped' }
               } else {
                 if ($content | Select-String -Quiet -SimpleMatch 'sdl mappings') { throw 'Unexpected mappings trace without MappingsFile' }
                 if (!($content | Select-String -Quiet -Pattern 'sdl device id=\d+ role=joystick bus=virtual driver=virtual VID=1234 PID=7a12 type=none mapping=none')) { throw 'Unmapped device trace missing' }
@@ -617,6 +621,7 @@ jobs:
           Copy-Item "unified/RELEASE_NOTES_$env:UNIFIED_VERSION.md" package
           Copy-Item -LiteralPath $env:SDL_DLL -Destination package/SDL3.dll
           Copy-Item -LiteralPath $env:SDL_LICENSE -Destination package/SDL3-LICENSE.txt
+          Copy-Item unified/mappings/gamecontrollerdb.txt,unified/mappings/SDL_GameControllerDB-LICENSE.txt package
           @("Source: $env:GITHUB_SHA","Version: $env:UNIFIED_VERSION","Architecture: ${{ matrix.arch }}","Provided INI: Hybrid, XInput primary, correlation observation only; missing INI defaults to XInput") | Set-Content -Encoding ascii package/BUILD_INFO.txt
           Push-Location package
           try {

@@ -120,7 +120,7 @@ Fermez complètement le jeu (et son lanceur) avant la suite.
 <a id="copier"></a>
 ## 5. Copier les 3 fichiers
 
-Copiez `gameinput.dll`, `SDL3.dll` et `gameinput.ini` **ensemble**, dans le dossier trouvé à l'étape 4. Ne les renommez pas. **Exception :** si le jeu possède déjà `SDL3.dll`, laissez-le intact, copiez seulement notre DLL et notre INI et sélectionnez `Mode=XInput` comme indiqué ci-dessus. Notez quels fichiers vous avez copiés pour la désinstallation.
+Copiez `gameinput.dll`, `SDL3.dll` et `gameinput.ini` **ensemble** (à partir de la candidate 1.6.0-rc.1, aussi `gamecontrollerdb.txt`), dans le dossier trouvé à l'étape 4. Ne les renommez pas. **Exception :** si le jeu possède déjà `SDL3.dll`, laissez-le intact, copiez seulement notre DLL et notre INI et sélectionnez `Mode=XInput` comme indiqué ci-dessus. Notez quels fichiers vous avez copiés pour la désinstallation.
 
 La DLL unifiée s'appelle déjà `gameinput.dll`. Seule la distribution indépendante historique contenant `gameinput2xinput.dll` nécessite de renommer ce fichier en `gameinput.dll` ; ne mélangez pas les distributions.
 
