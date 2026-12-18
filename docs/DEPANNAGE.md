@@ -64,6 +64,11 @@ Ouvrez le fichier `gameinput-unified-….log` et cherchez les mots suivants (Ctr
 
 > Les codes HRESULT sont des indices, pas des diagnostics exclusifs (par exemple une dépendance SDL3 manquante peut aussi empêcher son chargement). Les autres lignes du journal (`heartbeat`, `history_device`, `adjacent`, `correlation`…) sont destinées aux développeurs. Vous n'avez pas besoin de les comprendre.
 
+<a id="arriere-plan"></a>
+### La manette ne répond plus après un Alt+Tab, ou alors que le jeu est visible (candidate 1.3.0-rc.1)
+
+À partir de la 1.3.0-rc.1, si le jeu le demande, la manette est mise au repos quand une **autre** fenêtre passe au premier plan : c'est voulu, elle revient quand vous revenez au jeu (cliquez dans sa fenêtre si besoin). Le journal contient alors `focus background` puis `focus foreground`. Si la manette reste muette alors que le jeu est au premier plan, ou si `focus background` apparaît sans que vous ayez changé de fenêtre, mettez `FocusPolicy=Ignore` dans la section `[Input]` de `gameinput.ini` (voir [Réglages](REGLAGES.md#arriere-plan)) et [signalez-le](SIGNALER_UN_RESULTAT.md).
+
 <a id="ne-demarre-plus"></a>
 ## 4. Le jeu ne démarre plus
 

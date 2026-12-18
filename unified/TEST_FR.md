@@ -1,6 +1,6 @@
-# Recette physique courante — GameInput unifié 1.2.0-rc.1 (FR)
+# Recette physique courante — GameInput unifié 1.3.0-rc.1 (FR)
 
-> Candidate : nouveautés par rapport à la 1.0.0 (stable, recommandée) : `CreateDispatcher` (1.1, section J) et enregistrements de rappels acceptés (1.2, section K). Rejouer la non-régression 1.0 puis les sections J et K.
+> Candidate : nouveautés par rapport à la 1.0.0 (stable, recommandée) : `CreateDispatcher` (1.1, section J), enregistrements de rappels acceptés (1.2, section K) et politique de focus (1.3, section L). Rejouer la non-régression 1.0 puis les sections J, K et L.
 
 Document de recette vivant. Les recettes RC1–RC3 d’origine restent dans le dépôt pour traçabilité ; suivre ce fichier pour les essais de compatibilité de la version courante.
 
@@ -125,5 +125,15 @@ Pour la RC4, suivre toutes les sections applicables. Un succès des simulations 
 - **Journal** : chercher `reading callback registered … analog_threshold=` (un jeu demande-t-il un seuil ?), `device callback registered … gamepad=0` (enregistrement pour clavier, souris ou contrôleur générique), `guide button callback registered … inert=1` / `system button callback registered … inert=1`, et les lignes `api_gap` correspondantes. Leur présence prouve qu'un jeu utilise ces voies ; les rapporter (journal privé).
 - **Jeu qui échouait** : si un jeu ne détectait pas la manette en 1.0/1.1 et que le journal montrait `api_gap name=v0_reading_callback_threshold`, `v0_device_callback_non_gamepad` ou `v0_guide_button_callback`, le retester en 1.2 à configuration identique.
 - **Limites** : le bouton Guide/Xbox et les boutons système ne sont toujours pas transmis au jeu ; clavier, souris et volants non plus.
+
+**Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :
+
+## L — 1.3.0-rc.1 : politique de focus (SetFocusPolicy)
+
+- **Non-régression** : RENNSPORT / Batocera 44 / Proton, configuration habituelle, sans changer de fenêtre ; commandes, vibrations, reconnexion, fermeture. Si le journal ne contient aucune ligne `focus policy requested`, le jeu ne demande pas de politique : rien ne change par rapport à la 1.2.
+- **Alt-tab (jeu qui demande une politique, par ex. Shrek 2 Remastered)** : en jeu, manette en main, passer sur une autre fenêtre (Alt+Tab, bureau, overlay d'un autre programme). Attendu : le jeu ne réagit plus à la manette, une vibration en cours s'arrête ; au retour, la manette répond immédiatement. Journal : `focus background policy=… neutral_input=1` puis `focus foreground …`.
+- **Pas de faux arrière-plan** : jeu au premier plan pendant toute la session (plein écran, gamescope, Batocera) : aucune ligne `focus background`, et dans le bilan final `background_transitions=0`. Une manette qui ne répond pas alors que le jeu est visible est un **KO** : noter le contexte, puis vérifier que `[Input] FocusPolicy=Ignore` rétablit la manette.
+- **Overlay Steam** (Maj+Tab) : noter si une ligne `focus background` apparaît (l'overlay peut appartenir au même processus ou non).
+- **Limites** : `ExclusiveForeground` et les drapeaux Guide/Share n'ont aucun effet ; pas de reprise automatique d'une vibration interrompue.
 
 **Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :

@@ -66,6 +66,21 @@ Old logs are **never deleted automatically**. You can delete them yourself. See 
 
 Steam tip: `GAMEINPUT_LOGGING=0` (or `1`) in the launch options overrides `Enabled`.
 
+<a id="background"></a>
+### 4. The game in the background — `[Input]` `FocusPolicy=` (1.3.0-rc.1 candidate)
+
+This setting only exists from the **1.3.0-rc.1** candidate on; 1.0.0 ignores it. Some games ask to stop receiving the controller when their window is no longer in front (as on Windows). With the provided value, our file follows that request: if you switch to **another** window (Alt+Tab, desktop, another program), the game sees the controller at rest and vibrations stop; everything comes back as soon as you return to the game. When in doubt, the game is treated as being in front.
+
+```ini
+[Input]
+FocusPolicy=Honor
+```
+
+- `Honor` (**provided**, and the default): follow the game's request. Nothing changes for a game that asks for nothing.
+- `Ignore`: always deliver the controller, even in the background (1.2 behaviour).
+
+If the controller stops responding while the game is clearly visible, set `FocusPolicy=Ignore` and [report it](SHARE_YOUR_RESULT.md). See [Troubleshooting → background](TROUBLESHOOTING.md#background).
+
 ## The other settings: leave them alone
 
 The `[Hybrid]` and `[SDL3]` sections and the other `[Rumble]` keys (`Mode=Held`, `HoldLivenessMs`, `HoldCapMs`) are for **developer experiments**. `ShareSDL=false` forbids deliberately sharing an already-loaded SDL module; `true` attempts experimental sharing of that same already-loaded SDL module, under strict conditions, and is not a universal fix. Some options enable **experimental** features that can cut vibrations or change how controllers are presented to the game.

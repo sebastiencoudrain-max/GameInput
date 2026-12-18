@@ -25,6 +25,8 @@ struct Config {
     std::uint32_t rumblePulseMs=250,logCap=64,logHeartbeat=5000;
     HeldConfig held;
     bool envMode=false,envLogging=false;
+    // 1.3: [Input] FocusPolicy=Honor (default) or Ignore.
+    bool focusHonor=true;
 };
 inline std::wstring modulePath(HMODULE module) {
     std::wstring name(32768,L'\0');
@@ -48,6 +50,11 @@ inline Config loadConfig(const void* anchor) {
         return n<31?boolOr(std::wstring_view(value,n),fallback):fallback;
     };
     cfg.logging=readBool(L"Logging",L"Enabled",true);
+    // 1.3: honour IGameInput::SetFocusPolicy (default) unless explicitly Ignore.
+    // Any other value keeps the default; restart required like every setting.
+    wchar_t focus[16]{};
+    const auto focusN=GetPrivateProfileStringW(L"Input",L"FocusPolicy",L"Honor",focus,16,ini.c_str());
+    if(focusN<15&&same(std::wstring_view(focus,focusN),L"ignore"))cfg.focusHonor=false;
     wchar_t logCap[32]{},logBeat[32]{};
     const auto logCapN=GetPrivateProfileStringW(L"Logging",L"MaxFileMiB",L"64",logCap,32,ini.c_str());
     const auto logBeatN=GetPrivateProfileStringW(L"Logging",L"HeartbeatMs",L"5000",logBeat,32,ini.c_str());

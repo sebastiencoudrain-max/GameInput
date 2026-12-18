@@ -1,6 +1,6 @@
 # GameInput unifié
 
-> 🧪 **Candidate en test : GameInput unifié 1.2.0-rc.1** (`CreateDispatcher`, enregistrements de rappels qui ne renvoient plus d'erreur, [notes](unified/RELEASE_NOTES_1.2.0-rc.1.md)). La version recommandée reste la **1.0.0** ci-dessous.
+> 🧪 **Candidate en test : GameInput unifié 1.3.0-rc.1** (`CreateDispatcher`, enregistrements de rappels, et manette au repos quand le jeu passe en arrière-plan s'il le demande ; [notes](unified/RELEASE_NOTES_1.3.0-rc.1.md)). La version recommandée reste la **1.0.0** ci-dessous.
 
 ### Votre manette ne fonctionne pas dans un jeu Windows sous Linux ? Ce petit fichier peut régler ça.
 

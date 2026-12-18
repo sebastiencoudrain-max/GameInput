@@ -1156,3 +1156,43 @@ Non vérifié :
 - MSVC et SDK réel (rôle de la CI) ;
 - Windows réel, Proton, Batocera ;
 - un jeu qui utiliserait réellement ces voies.
+
+## Candidate 1.3.0-rc.1 — politique de focus (18/12/2026, à la demande de Sébastien)
+
+Branche `candidate/unified-1.3.0-rc.1` (depuis `main` 523d410). Point de départ : le journal privé de Shrek 2 Remastered (1.0.0, Wine, propre). Le seul manque d'API qu'il montrait était `SetFocusPolicy`, appelé et ignoré. Sébastien a choisi l'option « respecter, prudemment ».
+
+Comportement :
+- Rien ne change tant que le jeu n'appelle pas `SetFocusPolicy`.
+- Ensuite, sauf si le jeu demande `EnableBackgroundInput` (0x40), la manette est présentée au repos et les moteurs sont arrêtés pendant qu'une fenêtre **d'un autre processus** est au premier plan.
+- La détection est prudente (fail-open) : on considère le jeu au premier plan dans trois cas.
+  - L'état est inconnu, ou aucune fenêtre n'est au premier plan.
+  - L'API `user32` est indisponible ; elle est résolue dynamiquement, et KERNEL32 reste le seul import statique.
+  - Aucune fenêtre du jeu n'a encore été vue au premier plan.
+- Le repos et le retour sont de vraies nouvelles lectures, avec une séquence et un horodatage plus élevés ; l'historique passé n'est jamais réécrit.
+- Pendant l'arrière-plan, les démarrages de vibration sont refusés (`output_denied`), et rien ne redémarre automatiquement au retour.
+- Le réglage `[Input] FocusPolicy=Ignore` rétablit le comportement de la 1.2.
+- `ExclusiveForeground` et les drapeaux Guide/Share restent sans effet.
+
+Preuves :
+- Lignes de journal `focus policy requested`, `focus background|foreground` et la ligne de bilan `focus policy=…`.
+- Clés `focus.*` dans le rapport public.
+- Les compteurs api_gap `set_focus_policy` sont retirés.
+
+Tests :
+- Nouvelle suite portable `focus_policy` : table de décision, silence sans demande, garde « jamais vu au premier plan », lignes de référence, concurrence.
+- Sonde SDK v0 étendue, via un forçage de l'état réservé aux bancs d'essai (`GAMEINPUT_UNIFIED_TEST_FOREGROUND`, absent de la DLL livrée) :
+  - pas d'effet sans demande ;
+  - pas d'effet avant d'avoir vu le premier plan ;
+  - repos neutre avec une séquence plus élevée ;
+  - aucune vibration en arrière-plan ;
+  - retour à l'état réel quand l'état est inconnu ;
+  - 0x40 respecté.
+
+Vérifié ici :
+- Les 20 suites portables sous UBSan et ASan+UBSan, et 8 sous TSan.
+- Les scripts de cohérence et la matrice régénérée (implemented 19, not_implemented 17, partial 26, stub 39).
+- La compilation MinGW `-Werror` de la sonde v0.
+
+Non vérifié :
+- La compilation MSVC et le SDK réel (c'est le rôle de la CI).
+- **La détection du premier plan sous Wine/Proton, gamescope et Batocera.** C'est le principal risque : un faux « arrière-plan » couperait la manette. La recette L de `TEST_FR.md` le couvre, et `FocusPolicy=Ignore` sert de repli.

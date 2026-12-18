@@ -14,8 +14,8 @@
 | IGameInput | v1 | `GetCurrentReading` | partial | Gamepad seulement ; autres kinds -> READING_NOT_FOUND | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `held_facade_probe.cpp`, `history_facade_probe.cpp` (+4) |
 | IGameInput | v0 | `GetCurrentTimestamp` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `partial_facade_probe.cpp` |
 | IGameInput | v1 | `GetCurrentTimestamp` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `partial_facade_probe.cpp` |
-| IGameInput | v0 | `GetNextReading` | partial | Gamepad seulement ; historique global 512 | `history_facade_probe.cpp`, `history_facade_probe_v1.cpp`, `hybrid_facade_probe.cpp`, `stress_facade_common.hpp` |
-| IGameInput | v1 | `GetNextReading` | partial | Gamepad seulement ; historique global 512 | `history_facade_probe.cpp`, `history_facade_probe_v1.cpp`, `hybrid_facade_probe.cpp`, `stress_facade_common.hpp` |
+| IGameInput | v0 | `GetNextReading` | partial | Gamepad seulement ; historique global 512 | `facade_probe_v0.cpp`, `history_facade_probe.cpp`, `history_facade_probe_v1.cpp`, `hybrid_facade_probe.cpp` (+1) |
+| IGameInput | v1 | `GetNextReading` | partial | Gamepad seulement ; historique global 512 | `facade_probe_v0.cpp`, `history_facade_probe.cpp`, `history_facade_probe_v1.cpp`, `hybrid_facade_probe.cpp` (+1) |
 | IGameInput | v0 | `GetPreviousReading` | partial | Gamepad seulement ; historique global 512 | `history_facade_probe.cpp`, `history_facade_probe_v1.cpp`, `stress_facade_common.hpp` |
 | IGameInput | v1 | `GetPreviousReading` | partial | Gamepad seulement ; historique global 512 | `history_facade_probe.cpp`, `history_facade_probe_v1.cpp`, `stress_facade_common.hpp` |
 | IGameInput | v0 | `GetTemporalReading` | partial | borné par la dernière observation confirmée | `partial_facade_probe.cpp` |
@@ -27,8 +27,8 @@
 | IGameInput | v0 | `RegisterReadingCallback` | partial | Gamepad ; seuil analogique filtré, autres kinds acceptés sans rappel (1.2) | `facade_probe_v0.cpp` |
 | IGameInput | v1 | `RegisterReadingCallback` | partial | Gamepad ; seuil analogique filtré, autres kinds acceptés sans rappel (1.2) | `facade_probe_v0.cpp` |
 | IGameInput | v1 | `RegisterSystemButtonCallback` | partial | 1.2 : accepté, jeton réel, jamais déclenché (boutons non lus) | `facade_probe_v1.cpp` |
-| IGameInput | v0 | `SetFocusPolicy` | stub |  | — |
-| IGameInput | v1 | `SetFocusPolicy` | stub |  | — |
+| IGameInput | v0 | `SetFocusPolicy` | partial | 1.3 : arrière-plan -> état neutre, vibrations coupées ; prudent (fail-open), INI Ignore ; drapeaux Exclusive/Guide/Share sans effet | `facade_probe_v0.cpp` |
+| IGameInput | v1 | `SetFocusPolicy` | partial | 1.3 : arrière-plan -> état neutre, vibrations coupées ; prudent (fail-open), INI Ignore ; drapeaux Exclusive/Guide/Share sans effet | `facade_probe_v0.cpp` |
 | IGameInput | v0 | `StopCallback` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp` |
 | IGameInput | v1 | `StopCallback` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp` |
 | IGameInput | v0 | `UnregisterCallback` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `held_facade_probe.cpp`, `history_facade_probe.cpp` (+2) |
@@ -90,7 +90,7 @@
 | IGameInputReading | v0 | `GetRacingWheelState` | stub |  | — |
 | IGameInputReading | v1 | `GetRacingWheelState` | stub |  | — |
 | IGameInputReading | v0 | `GetRawReport` | stub |  | — |
-| IGameInputReading | v0 | `GetSequenceNumber` | implemented |  | — |
+| IGameInputReading | v0 | `GetSequenceNumber` | implemented |  | `facade_probe_v0.cpp` |
 | IGameInputReading | v0 | `GetTimestamp` | implemented |  | `partial_facade_probe.cpp`, `stress_facade_common.hpp` |
 | IGameInputReading | v1 | `GetTimestamp` | implemented |  | `partial_facade_probe.cpp`, `stress_facade_common.hpp` |
 | IGameInputReading | v0 | `GetTouchCount` | stub |  | — |
@@ -102,4 +102,4 @@
 | IGameInputDispatcher | v0 | `OpenWaitHandle` | implemented |  | `stress_facade_common.hpp` |
 | IGameInputDispatcher | v1 | `OpenWaitHandle` | implemented |  | `stress_facade_common.hpp` |
 
-Totaux : implemented 19, not_implemented 17, partial 24, stub 41
+Totaux : implemented 19, not_implemented 17, partial 26, stub 39
