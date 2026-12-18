@@ -1,6 +1,6 @@
-# GameInput unified — 1.4.0-rc.1
+# GameInput unified — 1.5.0-rc.1
 
-**Candidate on top of stable 1.0.0 (still recommended):** `CreateDispatcher` (v0/v1, 1.1) and [callback registrations](#callback-registrations-12-candidate) that no longer fail with `E_NOTIMPL` (1.2), an opt-in cautious [focus policy](#focus-policy-13-candidate) (1.3, off by default since 1.4), and [`GameInputInitialize` with a partial API v2](#api-v2-14-candidate) (1.4). See the [1.4 release notes](RELEASE_NOTES_1.4.0-rc.1.md). The 1.0.0 description below remains valid.
+**Candidate on top of stable 1.0.0 (still recommended):** `CreateDispatcher` (v0/v1, 1.1) and [callback registrations](#callback-registrations-12-candidate) that no longer fail with `E_NOTIMPL` (1.2), an opt-in cautious [focus policy](#focus-policy-13-candidate) (1.3, off by default since 1.4), [`GameInputInitialize` with a partial API v2](#api-v2-14-candidate) (1.4), and [system buttons, battery, motion, wheels, sticks and force feedback](#devices-15-candidate) (1.5). See the [1.5 release notes](RELEASE_NOTES_1.5.0-rc.1.md). The 1.0.0 description below remains valid.
 
 **Major unified release source requested by the maintainer.** Incorporates the 0.1.1 concurrency/trace hardening, evidence-only API and correlation diagnostics, configurable session metrics, offline reports and stronger SDK fixture tests. XInput, SDL3, conservative Hybrid, ABI coverage and rumble defaults remain unchanged; no claim of full Microsoft GameInput equivalence. Prior 0.1.0 acceptance is historical. On 18 December 2026 the maintainer independently reported an overall successful physical 1.0.0 acceptance in RENNSPORT on Batocera 44/Proton; exact runner build and individual test details were not supplied. See [game register](../docs/compatibility/GAMES.md); no general platform, API or multiplayer certification.
 
@@ -44,6 +44,13 @@ HeartbeatMs=5000
 ; Ignore (default): always deliver input. Honor (optional): follow the game's
 ; SetFocusPolicy request (controller at rest and rumble stopped in background).
 FocusPolicy=Ignore
+; SDL3/Hybrid: also present wheels, arcade/flight sticks and other controllers
+; that SDL does not recognise as gamepads (false: gamepads only).
+Joysticks=true
+
+[Wheel]
+; Set true if the pedals read pressed when released.
+InvertPedals=false
 
 [Rumble]
 Mode=Pulse
@@ -116,6 +123,17 @@ The unified facade now uses its own registry without changing the pinned SDL3 so
 - Motors: entering the background queues a zero-motor stop on each lease (Held: retained stop); starts are refused and counted as `output_denied`, Held credits are cleared. No automatic restart on return.
 - `ExclusiveForeground` (0x2) and the Guide/Share flags (0x4–0x20) are accepted and ignored. Test fixtures may force the state with `GAMEINPUT_UNIFIED_TEST_FOREGROUND=fg|bg|unknown` (diagnostic, not a player setting).
 - Evidence: `focus policy requested=… api=… mode=…` (first eight), `focus background|foreground policy=… neutral_input=…`, and the additive heartbeat line `focus policy=… requests=… mode=… seen_foreground=… background=… background_transitions=… background_ms=… final=…` (only after a request, when changed or final). Portable logic: `unified/focus_policy.hpp`.
+
+<a id="devices-15-candidate"></a>
+## System buttons, battery, motion, joysticks and force feedback (1.5 candidate)
+
+- **Guide/Share.** XInput is read through `XInputGetStateEx` (ordinal 100 of `xinput1_4`/`xinput1_3`, same signature, falls back to `XInputGetState`), which adds the Guide bit; SDL3 pads report Guide and Share (`SDL_GAMEPAD_BUTTON_MISC1`). The owner samples them every poll; `RegisterGuideButtonCallback` (v0) and `RegisterSystemButtonCallback` (v1/v2, filtered by the requested buttons) now fire on press and release, never repeat while held, and never fabricate a release for a new generation. Device info reports `supportedSystemButtons`. While focus-suppressed, system buttons rest like every other input. The XInput read buffer has room for `XINPUT_STATE_EX`. A source without Guide keeps the 1.2 behaviour (real token, never fires). Guide never appears in `GameInputGamepadState`.
+- **Battery.** `GetBatteryState` (v0) reports `XInputGetBatteryInformation` (wired: NotPresent; alkaline/NiMH: Discharging with four estimated levels 5/30/65/100 %) or `SDL_GetGamepadPowerInfo` (percentage, charging/charged). Capacities are fractions of a full charge (`fullChargeCapacity` 1, `remainingCapacity` 0..1), rates 0; no source: Unknown as before. Polled every 2 s and at arrival.
+- **Motion sensors (API v2).** For SDL3 pads with an accelerometer/gyroscope (DualSense, DualShock 4, Switch Pro, …), sampling starts the first time the game asks for `GameInputKindSensors` through the v2 API or reads `GetSensorsState`; until then nothing changes for any game. Readings then carry acceleration in g and angular velocity in rad/s (SDL axes); v2 `GetInputKind` adds Sensors and the v2 device info `sensorsInfo`. No compass or fused orientation. Rest state (zero) while focus-suppressed. XInput sources have no sensors.
+- **Joysticks (SDL3/Hybrid, `[Input] Joysticks=true` by default).** SDL3 joysticks that SDL does not map as gamepads (wheels, arcade/flight sticks, other controllers; at most 8) become GameInput devices with `ControllerAxis/Button/Switch` (axes 0..1, buttons, 8-way switches from hats) and, by SDL joystick type, `RacingWheel`, `FlightStick` or `ArcadeStick`. The family states are heuristic (SDL does not name axes): wheel = axis 0 (−1..1), throttle/brake/clutch = axes 1/2/3 (0..1, `[Wheel] InvertPedals=true` for pedals that read pressed at rest), hat = D-pad; flight stick = roll/pitch/yaw axes 0–2, throttle axis 3, hat, fire buttons 0/1; arcade stick = hat + six action buttons. Every element stays available through the generic controller readings. Readings, callbacks and enumeration are filtered by input kind: a game asking for `GameInputKindGamepad` never sees a joystick. Joystick devices have their own logical IDs/epochs, no rumble motors, and present a rest state (centred axes, released pedals) while focus-suppressed. Exclusive XInput mode has no joysticks. Evidence: `joystick connect … family=… axes=… buttons=… hats=… kinds=… ffb=…` and `joystick disconnect`.
+- **Force feedback.** A joystick with an SDL3 haptic device exposes one motor (`forceFeedbackMotorCount=1`, supported effects and axes from `SDL_GetHapticFeatures`/`SDL_GetNumHapticAxes`; one axis = steering axis). `CreateForceFeedbackEffect` (v0/v1/v2) creates an SDL haptic effect: constant, ramp, sine/square/triangle/sawtooth, spring/friction/damper/inertia. Envelope durations are µs, gains 0..1, magnitude from the motor's first linear axis, `playCount` 0 plays once, periodic `phase` is a fraction of the cycle, conditions run until stopped. `SetState(Running/Stopped)` runs/stops the effect, `Paused` stops it (SDL has no per-effect pause), `SetGain`/`SetParams` update it (same effect kind only), `SetForceFeedbackMotorGain` uses `SDL_SetHapticGain` when available. All SDL haptic calls run on the owner thread (the SDL haptic subsystem is initialised with the gamepad one when `Joysticks=true`). Effects stop when focus is lost (opt-in `FocusPolicy=Honor`), starts are refused while suppressed (checked on the owner), and effects that run until stopped (conditions, infinite play) resume when focus comes back. Pads keep XInput/SDL rumble; their `CreateForceFeedbackEffect` still returns `E_NOTIMPL`. Evidence: `ffb effect created epoch=… kind=… sdl_id=… hr=…` (first sixteen).
+- Not provided: keyboards, mice, touch, raw HID reports, pattern shifters/handbrakes as dedicated fields, per-effect pause, API v3/v4. Physical behaviour under Wine/Proton (which devices and haptics Wine exposes to the Windows SDL3) is not verified.
+- Evidence line (heartbeat, when changed or final): `extras system_edges=… battery_updates=… motion_readings=… guide_devices=… battery_devices=… sensor_devices=… sensors_requested=… final=…`.
 
 <a id="api-v2-14-candidate"></a>
 ## GameInputInitialize and API v2 (1.4 candidate)

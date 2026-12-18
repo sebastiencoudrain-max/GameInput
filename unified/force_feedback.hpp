@@ -105,7 +105,9 @@ inline Spec toSpec(const Params& p,float effectGain,std::uint32_t axes) noexcept
 // Running time of a finite effect, for GetState without asking the device.
 inline bool finished(const Spec& s,std::uint64_t startedUs,std::uint64_t nowUs) noexcept {
     if(s.infinite)return false;
-    const std::uint64_t duration=static_cast<std::uint64_t>(s.lengthMs)*1000u*s.iterations;
+    // Saturating: playCount comes from the game.
+    const std::uint64_t once=static_cast<std::uint64_t>(s.lengthMs)*1000u;
+    const std::uint64_t duration=s.iterations&&once>UINT64_MAX/s.iterations?UINT64_MAX:once*s.iterations;
     return nowUs>=startedUs&&nowUs-startedUs>=duration;
 }
 

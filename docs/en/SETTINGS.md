@@ -81,6 +81,24 @@ FocusPolicy=Ignore
 
 With `Honor`, if the controller stops responding while the game is clearly visible, set `FocusPolicy=Ignore` back and [report it](SHARE_YOUR_RESULT.md). See [Troubleshooting → background](TROUBLESHOOTING.md#background).
 
+<a id="wheel"></a>
+### 5. Wheels and other controllers — `[Input]` `Joysticks=` and `[Wheel]` `InvertPedals=` (1.5.0-rc.1 candidate)
+
+From the **1.5.0-rc.1** candidate on, our file also presents racing wheels, arcade sticks, flight sticks and other controllers that SDL3 does not recognise as gamepads, with their force feedback when available. This only works with `Mode=Hybrid` (provided) or `Mode=SDL3`, not with `Mode=XInput`.
+
+```ini
+[Input]
+Joysticks=true
+
+[Wheel]
+InvertPedals=false
+```
+
+- `Joysticks=true` (**provided**, and the default): wheels and other controllers are presented to the game. `false`: gamepads only (1.4 behaviour). A game that only asks for gamepads never sees the wheel.
+- `InvertPedals=false` (**provided**): set `true` if, in the game, the throttle or brake look pressed while you are not touching the pedals.
+
+See [Troubleshooting → wheel](TROUBLESHOOTING.md#wheel).
+
 ## The other settings: leave them alone
 
 The `[Hybrid]` and `[SDL3]` sections and the other `[Rumble]` keys (`Mode=Held`, `HoldLivenessMs`, `HoldCapMs`) are for **developer experiments**. `ShareSDL=false` forbids deliberately sharing an already-loaded SDL module; `true` attempts experimental sharing of that same already-loaded SDL module, under strict conditions, and is not a universal fix. Some options enable **experimental** features that can cut vibrations or change how controllers are presented to the game.

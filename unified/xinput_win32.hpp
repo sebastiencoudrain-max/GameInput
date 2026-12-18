@@ -44,10 +44,13 @@ public:
         return fromXInputBattery(ok,info.BatteryType,info.BatteryLevel);
     }
     SampleStatus read(unsigned slot,XInputSample& sample) noexcept override {
-        XINPUT_STATE native{};
+        // XInputGetStateEx writes XINPUT_STATE_EX (one more DWORD): always
+        // pass room for it, harmless for XInputGetState.
+        struct StateEx {XINPUT_STATE state;DWORD reserved;} buffer{};
+        XINPUT_STATE& native=buffer.state;
         if(slot>=4)return SampleStatus::unavailable;
         if(!get_){if(diagnosticEnabled_)diagnostics_.missing(slot);return SampleStatus::unavailable;}
-        auto code=get_(slot,&native);
+        auto code=get_(slot,&buffer.state);
         if(diagnosticEnabled_)diagnostics_.record(slot,code,micros());
         if(code==ERROR_DEVICE_NOT_CONNECTED){raw_[slot]=0;return SampleStatus::disconnected;}
         if(code!=ERROR_SUCCESS)return SampleStatus::unavailable;

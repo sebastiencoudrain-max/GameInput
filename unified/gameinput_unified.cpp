@@ -45,6 +45,7 @@
 #include <atomic>
 #include <cstring>
 #include <mutex>
+#include <set>
 #include <new>
 
 // Build-generated from unified/VERSION, also used by the PE resource.
@@ -681,6 +682,7 @@ class JoystickProvider {
         bool sampled=false;
     };
     std::map<SDL_JoystickID,Entry> entries_;
+    std::set<std::pair<uint64_t,int>> resumable_; // (epoch, SDL effect id) running until stopped
     uint32_t nextId_=0;uint64_t nextEpoch_=0,order_=0;
     const unified::WheelOptions wheel_;
     static void close(Entry& e) noexcept {
@@ -752,7 +754,9 @@ public:
             for(auto it=entries_.begin();it!=entries_.end();){
                 const bool present=std::find(ids.get(),ids.get()+count,it->first)!=ids.get()+count;
                 if(!present||!SDL_JoystickConnected(it->second.handle)){
-                    trace("joystick disconnect epoch=%llu",static_cast<unsigned long long>(it->second.value.connection.epoch));
+                    const auto gone=it->second.value.connection.epoch;
+                    trace("joystick disconnect epoch=%llu",static_cast<unsigned long long>(gone));
+                    for(auto r=resumable_.begin();r!=resumable_.end();)r=r->first==gone?resumable_.erase(r):std::next(r);
                     close(it->second);it=entries_.erase(it);
                 }else ++it;
             }
@@ -825,19 +829,29 @@ public:
         auto effect=toSdl(spec,axes);
         return SDL_UpdateHapticEffect(e->haptic,id,&effect);
     }
-    bool runEffect(uint64_t epoch,int id,uint32_t iterations) {
+    // Effects running until stopped (conditions, infinite play) are resumed
+    // when focus comes back; finite effects simply end.
+    bool runEffect(uint64_t epoch,int id,uint32_t iterations,bool infinite) {
         gi_sdl::JoystickLock lock;
         auto* e=byEpoch(epoch);if(!e||!e->haptic||id<0)return false;
-        return SDL_RunHapticEffect(e->haptic,id,iterations);
+        if(!SDL_RunHapticEffect(e->haptic,id,iterations))return false;
+        if(infinite)resumable_.insert({epoch,id});
+        return true;
     }
     bool stopEffect(uint64_t epoch,int id) {
         gi_sdl::JoystickLock lock;
+        resumable_.erase({epoch,id});
         auto* e=byEpoch(epoch);if(!e||!e->haptic||id<0)return false;
         return SDL_StopHapticEffect(e->haptic,id);
     }
     void destroyEffect(uint64_t epoch,int id) {
         gi_sdl::JoystickLock lock;
+        resumable_.erase({epoch,id});
         auto* e=byEpoch(epoch);if(e&&e->haptic&&id>=0)SDL_DestroyHapticEffect(e->haptic,id);
+    }
+    void resumeEffects() {
+        gi_sdl::JoystickLock lock;
+        for(const auto& r:resumable_)if(auto* e=byEpoch(r.first))if(e->haptic)SDL_RunHapticEffect(e->haptic,r.second,SDL_HAPTIC_INFINITY);
     }
     bool setGain(uint64_t epoch,float gain) {
         gi_sdl::JoystickLock lock;
@@ -1420,7 +1434,8 @@ struct Runtime {
             for(const auto& item:view.devices){
                 const auto sample=extrasNow.find(item.first);
                 if(sample==extrasNow.end())continue;
-                if(const auto edge=systemButtons.update(item.first,sample->second.system)){
+                // Like every other input, system buttons rest while focus-suppressed.
+                if(const auto edge=systemButtons.update(item.first,focus.suppressed()?0u:sample->second.system)){
                     ++extrasStats.systemEdges;
                     Event e{item.second,{},micros(),connectedStatus,connectedStatus};
                     e.systemEvent=true;e.system=edge->current;e.systemPrevious=edge->previous;
@@ -1451,9 +1466,11 @@ struct Runtime {
         // game's next request (Pulse) drives the motors again.
         // 1.5: force feedback stops with the haptics when focus is lost.
         if(focusChange==unified::FocusChange::entered&&joysticks)joysticks->stopAllEffects();
+        if(focusChange==unified::FocusChange::left&&joysticks)joysticks->resumeEffects();
         if(gameMode&&focus.suppressed()){
             state.locked([&](Data& d){
                 if(focusChange==unified::FocusChange::entered)for(const auto& item:d.devices){
+                    if(item.second->joystick())continue; // no rumble motors: force feedback is stopped separately
                     const PendingMotor stop{item.second->lease(),Motors{},0,micros()};
                     if(heldEnabled){d.extra.heldStops[item.first]=stop;d.extra.motors.erase(item.first);}
                     else d.extra.motors[item.first]=stop;
@@ -1841,11 +1858,12 @@ public:
         const auto wanted=static_cast<unified::ffb::State>(static_cast<int32_t>(requested));
         const auto epoch=epoch_;const int id=id_;
         if(wanted==unified::ffb::State::running){
-            // Haptics are off while focus-suppressed (Microsoft focus model).
-            if(runtime_.focus.suppressed())return;
-            uint32_t iterations=1;
-            {std::lock_guard<std::mutex> g(lock_);iterations=spec_.infinite?SDL_HAPTIC_INFINITY:spec_.iterations;}
-            if(owner([&](JoystickProvider& j){return j.runEffect(epoch,id,iterations);})){
+            uint32_t iterations=1;bool infinite=false;
+            {std::lock_guard<std::mutex> g(lock_);infinite=spec_.infinite;iterations=infinite?SDL_HAPTIC_INFINITY:spec_.iterations;}
+            // Haptics are off while focus-suppressed (Microsoft focus model);
+            // the focus state is only read on the owner thread.
+            auto& rt=runtime_;
+            if(owner([&](JoystickProvider& j){return !rt.focus.suppressed()&&j.runEffect(epoch,id,iterations,infinite);})){
                 std::lock_guard<std::mutex> g(lock_);state_=wanted;started_=micros();
             }
             return;
@@ -2085,6 +2103,7 @@ public:
 Runtime* runtime=nullptr; // pinned; backend disposed only by explicit shutdown
 Worker* ownerWorker=nullptr; // intentionally no static thread destructor under loader lock
 std::mutex factoryLock;
+bool sdlHapticInit=false; // 1.5: SDL_INIT_HAPTIC taken by this facade (init thread)
 std::thread::id initThread;
 bool starting=false,stopping=false;
 HRESULT workerClose=E_FAIL;
@@ -2095,8 +2114,8 @@ int moduleAnchor=0;
 HRESULT startBackend(const unified::Config& cfg,unified::Mode selected) {
         unified::XInputBinding binding{};
         struct InitGuard {
-            bool sdl=false;HMODULE xinput=nullptr;bool keep=false;
-            ~InitGuard(){if(!keep){if(sdl)SDL_QuitSubSystem(SDL_INIT_GAMEPAD);if(xinput)FreeLibrary(xinput);}}
+            bool sdl=false,haptic=false;HMODULE xinput=nullptr;bool keep=false;
+            ~InitGuard(){if(!keep){if(haptic)SDL_QuitSubSystem(SDL_INIT_HAPTIC);if(sdl)SDL_QuitSubSystem(SDL_INIT_GAMEPAD);if(xinput)FreeLibrary(xinput);}}
         } guard;
         if(selected==unified::Mode::sdl3||selected==unified::Mode::hybrid){
             const auto loaded=unified::loadSdl(cfg.directory);
@@ -2127,6 +2146,11 @@ HRESULT startBackend(const unified::Config& cfg,unified::Mode selected) {
             }
             if(!SDL_InitSubSystem(SDL_INIT_GAMEPAD)){trace("SDL init failed: %s",SDL_GetError());return E_FAIL;}
             guard.sdl=true;
+            // 1.5: force feedback needs the haptic subsystem; optional, never fatal.
+            if(cfg.joysticks){
+                guard.haptic=SDL_InitSubSystem(SDL_INIT_HAPTIC);
+                if(!guard.haptic)trace("SDL haptic init failed: %s",SDL_GetError());
+            }
         }
         if(selected==unified::Mode::xinput||selected==unified::Mode::hybrid){
             binding=unified::loadXInput();
@@ -2153,6 +2177,7 @@ HRESULT startBackend(const unified::Config& cfg,unified::Mode selected) {
             std::lock_guard<std::mutex> lock(factoryLock);
             runtime=candidate;ownerWorker=w.release();initThread=std::this_thread::get_id();
             guard.keep=true; // module reference and optional SDL init live until explicit shutdown
+            sdlHapticInit=guard.haptic;
         }
         return S_OK;
 }
@@ -2260,7 +2285,10 @@ extern "C" __declspec(dllexport) HRESULT WINAPI GameInputUnifiedShutdown() noexc
         HRESULT hr=E_FAIL;
         if(w){if(w->stop())hr=workerClose;}
         else hr=r->shutdown();
-        if(r->state.closed()&&(r->mode==unified::Mode::sdl3||r->mode==unified::Mode::hybrid))SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+        if(r->state.closed()&&(r->mode==unified::Mode::sdl3||r->mode==unified::Mode::hybrid)){
+            if(sdlHapticInit){SDL_QuitSubSystem(SDL_INIT_HAPTIC);sdlHapticInit=false;}
+            SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+        }
         {std::lock_guard<std::mutex> lock(factoryLock);stopping=false;}
         return hr;
     });

@@ -82,10 +82,13 @@ struct MotionSample {
 };
 // SDL_STANDARD_GRAVITY: SDL reports acceleration in m/s^2.
 constexpr float standardGravity=9.80665f;
+// Non-finite sensor values read as 0, so a faulty sensor cannot publish a
+// "changed" reading on every poll.
+inline float finiteOrZero(float v) noexcept {return v-v==0.0f?v:0.0f;}
 inline MotionSample fromSdlSensors(bool hasAccel,const float* accel,bool hasGyro,const float* gyro) noexcept {
     MotionSample m{};
-    if(hasAccel&&accel){m.kinds|=sensor_kind::accelerometer;for(int i=0;i<3;++i)m.accel[i]=accel[i]/standardGravity;}
-    if(hasGyro&&gyro){m.kinds|=sensor_kind::gyrometer;for(int i=0;i<3;++i)m.gyro[i]=gyro[i];}
+    if(hasAccel&&accel){m.kinds|=sensor_kind::accelerometer;for(int i=0;i<3;++i)m.accel[i]=finiteOrZero(accel[i]/standardGravity);}
+    if(hasGyro&&gyro){m.kinds|=sensor_kind::gyrometer;for(int i=0;i<3;++i)m.gyro[i]=finiteOrZero(gyro[i]);}
     return m;
 }
 

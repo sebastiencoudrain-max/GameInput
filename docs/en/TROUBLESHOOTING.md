@@ -69,6 +69,14 @@ Open the `gameinput-unified-….log` file and search for the following words (Ct
 
 With **1.3.0-rc.1**, or with `FocusPolicy=Honor` from 1.4.0-rc.1 on, the controller is put at rest, if the game asks for it, when **another** window comes to the front: this is intended, and it comes back when you return to the game (click its window if needed). The log then contains `focus background` followed by `focus foreground`. If the controller stays silent while the game is in front, or `focus background` appears without you switching windows, set `FocusPolicy=Ignore` in the `[Input]` section of `gameinput.ini` (the default since 1.4.0-rc.1, see [Settings](SETTINGS.md#background)) and [report it](SHARE_YOUR_RESULT.md).
 
+<a id="wheel"></a>
+### The wheel is not recognised, or the pedals are inverted (1.5.0-rc.1 candidate)
+
+1. Check `Mode=Hybrid` or `Mode=SDL3` in `gameinput.ini` (not `XInput`) and `Joysticks=true` in the `[Input]` section.
+2. Look for `joystick connect` in the log. Missing: Wine/Proton does not show the wheel to SDL3; check that it works in another game under the same Proton. Present with `family=generic`: the wheel is seen as a generic controller; its axes and buttons remain available to games with their own controls setup.
+3. Throttle or brake "pressed" at rest: set `InvertPedals=true` in the `[Wheel]` section.
+4. No force feedback: the `joystick connect` line ends with `ffb=0x0` when Wine does not expose the wheel's force feedback. [Report it](SHARE_YOUR_RESULT.md) with the wheel model.
+
 <a id="no-longer-starts"></a>
 ## 4. The game no longer starts
 

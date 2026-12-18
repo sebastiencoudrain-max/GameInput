@@ -81,6 +81,24 @@ FocusPolicy=Ignore
 
 Avec `Honor`, si la manette ne répond plus alors que le jeu est bien visible, remettez `FocusPolicy=Ignore` et [signalez-le](SIGNALER_UN_RESULTAT.md). Voir [Dépannage → arrière-plan](DEPANNAGE.md#arriere-plan).
 
+<a id="volant"></a>
+### 5. Volants et autres contrôleurs — `[Input]` `Joysticks=` et `[Wheel]` `InvertPedals=` (candidate 1.5.0-rc.1)
+
+À partir de la candidate **1.5.0-rc.1**, notre fichier présente aussi au jeu les volants, sticks arcade, joysticks de vol et autres contrôleurs que SDL3 ne reconnaît pas comme des manettes, avec leur retour de force quand il est disponible. Cela ne fonctionne qu'avec `Mode=Hybrid` (fourni) ou `Mode=SDL3`, pas avec `Mode=XInput`.
+
+```ini
+[Input]
+Joysticks=true
+
+[Wheel]
+InvertPedals=false
+```
+
+- `Joysticks=true` (**fourni**, et valeur par défaut) : volants et autres contrôleurs présentés au jeu. `false` : manettes uniquement (comportement 1.4). Un jeu qui ne demande que des manettes ne voit jamais le volant.
+- `InvertPedals=false` (**fourni**) : mettez `true` si, dans le jeu, l'accélérateur ou le frein semblent enfoncés alors que vous ne touchez pas les pédales.
+
+Voir [Dépannage → volant](DEPANNAGE.md#volant).
+
 ## Les autres réglages : ne pas y toucher
 
 Les sections `[Hybrid]`, `[SDL3]` et les autres clés de `[Rumble]` (`Mode=Held`, `HoldLivenessMs`, `HoldCapMs`) servent aux **essais des développeurs**. `ShareSDL=false` interdit le partage volontaire d'un module SDL déjà chargé ; `true` tente le partage expérimental du même module SDL déjà chargé, sous conditions strictes, et ne constitue pas un correctif universel. Certaines options activent des fonctions **expérimentales** qui peuvent couper les vibrations ou changer la façon dont les manettes sont présentées au jeu.

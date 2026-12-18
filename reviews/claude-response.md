@@ -1220,3 +1220,39 @@ Non vérifié localement (pas de SDK, nuget.org inaccessible) : la compilation M
 - comment la bibliothèque NuGet trouve le runtime sous Wine ;
 - un jeu réel en v2 ;
 - un jeu qui embarque son propre runtime.
+
+## Candidate 1.5.0-rc.1 — manette complète, volants, sticks et retour de force (18/12/2026, à la demande de Sébastien)
+
+Branche `candidate/unified-1.5.0-rc.1`, PR #6. Sébastien a demandé « tout » dans une seule RC.
+
+1. **Manette complète**
+   - Guide : lu par `XInputGetStateEx` (ordinal 100) ou SDL3. Share : lu par SDL3. Les rappels v0 Guide et v1/v2 système se déclenchent désormais.
+   - Batterie : XInput (4 niveaux estimés) ou SDL3.
+   - Accéléromètre et gyroscope pour l'API v2 via SDL3, activés seulement à la première demande d'un jeu.
+2. **Joysticks SDL3 qui ne sont pas des manettes** (volants, sticks arcade et de vol, contrôleurs génériques)
+   - Publiés avec axes, boutons et chapeaux génériques, plus un état volant/vol/arcade heuristique.
+   - Lectures et rappels filtrés par type : un jeu « manette » ne voit rien de nouveau.
+   - Réglages `[Input] Joysticks=true` et `[Wheel] InvertPedals`.
+3. **Retour de force** via l'haptique SDL3 : objets `IGameInputForceFeedbackEffect` v0, v1 et v2, 11 types d'effets selon le matériel.
+
+Relecture indépendante par un agent, faite sur le code et sans mes conclusions. Défauts corrigés :
+- sous-système `SDL_INIT_HAPTIC` non initialisé ;
+- tampon `XINPUT_STATE_EX` trop petit ;
+- lecture du focus hors du thread propriétaire ;
+- effets infinis non relancés au retour du focus ;
+- arrêts de vibration envoyés aux joysticks ;
+- valeurs NaN des capteurs ;
+- recherche adjacente quadratique ;
+- débordement du calcul de durée ;
+- Guide actif en arrière-plan.
+
+Risque accepté et documenté : `Joysticks=true` par défaut, puisque c'est ce que demande Sébastien.
+
+Vérifié :
+- en CI : suites portables `device_extras`, `joystick_state` et `force_feedback` ; sondes SDK v0 (Guide, batterie), v2 (disposition des capteurs, IID de l'effet) et v1 (volant virtuel SDL3 : état volant, filtrage par type, débranchement) ;
+- localement : scripts de cohérence.
+
+Non vérifié :
+- retour de force réel (un joystick virtuel SDL n'a pas d'haptique) ;
+- ce que Wine/Proton expose à SDL3 (type de volant, haptique, gyroscope, batterie) ;
+- tout matériel réel.
