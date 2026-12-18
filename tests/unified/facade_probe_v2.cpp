@@ -10,7 +10,7 @@
 namespace gi2=GameInput::v2;
 static_assert(GAMEINPUT_API_VERSION==2,"archived SDK v2 header expected");
 // 1.5: same layout as unified/gameinput_v2.hpp.
-static_assert(sizeof(gi2::GameInputSensorsState)==56&&sizeof(gi2::GameInputSensorsInfo)==4,"v2 sensor layout");
+static_assert(sizeof(gi2::GameInputSensorsState)==48&&sizeof(gi2::GameInputSensorsInfo)==4,"v2 sensor layout");
 bool DescribeV1Device(IUnknown* device,uint16_t& vendor,uint16_t& product,const char*& name);
 bool V1InterfaceIid(GUID& iid);
 using Initialize=HRESULT(WINAPI*)(REFIID,void**);
