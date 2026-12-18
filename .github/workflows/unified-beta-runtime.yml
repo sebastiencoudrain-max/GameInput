@@ -140,6 +140,10 @@ jobs:
           if errorlevel 1 exit /b 1
           device_extras_tests.exe
           if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT tests\unified\joystick_state_tests.cpp /Fe:joystick_state_tests.exe
+          if errorlevel 1 exit /b 1
+          joystick_state_tests.exe
+          if errorlevel 1 exit /b 1
           cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT tests\unified\owner_loop_tests.cpp /Fe:owner_loop_tests.exe
           if errorlevel 1 exit /b 1
           owner_loop_tests.exe

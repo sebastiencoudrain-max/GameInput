@@ -17,13 +17,17 @@ template<class Value> struct AdjacentResult {
     const Value* value=nullptr;
     AdjacentReason reason=AdjacentReason::unknown_reference;
 };
-template<class Value,std::size_t Limit,class Reference,class Identity>
+// 1.5: Accept filters entries by input kind (gamepad, controller, wheel...);
+// skipped entries are other streams, never gaps of the requested one.
+struct AcceptAll {template<class V> bool operator()(const V&) const noexcept {return true;}};
+template<class Value,std::size_t Limit,class Reference,class Identity,class Accept=AcceptAll>
 AdjacentResult<Value> findAdjacent(
     const gi_sdl::History<Value,Limit>& history,
     const std::map<std::uint64_t,Value>& latest,
-    Reference reference,std::uint64_t epoch,bool next,bool filterReadable,Identity identity) noexcept {
+    Reference reference,std::uint64_t epoch,bool next,bool filterReadable,Identity identity,Accept accept={}) noexcept {
     for(const auto& entry:history.entries())if(reference==identity(entry.value)){
         const auto* found=history.adjacent(entry.snapshot.order,epoch,next);
+        while(found&&!accept(found->value))found=history.adjacent(found->snapshot.order,epoch,next);
         return found?AdjacentResult<Value>{&found->value,AdjacentReason::retained_found}
                     :AdjacentResult<Value>{nullptr,AdjacentReason::retained_end};
     }

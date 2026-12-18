@@ -52,5 +52,26 @@ int main(){
     CHECK(ledger.connect(1));auto replacement=record(1,wake,1800);
     CHECK(replacement->epoch!=ae&&search(a2.get(),replacement->epoch,true).reason==AdjacentReason::unknown_reference);
     CHECK(search(replacement.get(),replacement->epoch,true).reason==AdjacentReason::retained_end);
-    std::puts("Adjacent history: quiet current, retained order, filters, previous, stale, foreign and generation PASS");
+    {   // 1.5: kind filter skips other streams, in both directions.
+        Ledger l2;History<Reading> h2;std::map<std::uint64_t,Reading> cur;
+        CHECK(l2.connect(1)&&l2.connect(2));
+        auto add=[&](unsigned id,std::uint32_t buttons,std::uint64_t now){
+            State st{};st.buttons=buttons;auto sample=l2.record(id,st,now);CHECK(sample);
+            auto r=std::make_shared<const Snapshot>(*sample);cur[sample->epoch]=r;CHECK(h2.append(*sample,r));return r;
+        };
+        auto p1=add(1,A,1);auto j1=add(2,A,2);auto j2=add(2,B,3);auto p2=add(1,B,4);
+        const auto pe=p1->epoch;
+        const auto gamepadOnly=[pe](const Reading& r){return r->epoch==pe;};
+        const auto id=[](const Reading& value){return value.get();};
+        auto f=findAdjacent(h2,cur,p1.get(),0,true,true,id,gamepadOnly);
+        CHECK(f.value&&*f.value==p2&&f.reason==AdjacentReason::retained_found);
+        f=findAdjacent(h2,cur,p2.get(),0,false,true,id,gamepadOnly);
+        CHECK(f.value&&*f.value==p1);
+        f=findAdjacent(h2,cur,p2.get(),0,true,true,id,gamepadOnly);
+        CHECK(!f.value&&f.reason==AdjacentReason::retained_end);
+        f=findAdjacent(h2,cur,p1.get(),0,true,true,id);                 // unfiltered: next is the joystick
+        CHECK(f.value&&*f.value==j1);
+        (void)j2;
+    }
+    std::puts("Adjacent history: quiet current, retained order, filters, previous, stale, foreign, generation and kind filter PASS");
 }

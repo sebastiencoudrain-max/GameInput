@@ -116,19 +116,20 @@ std::uint64_t epochFor(const Data& d,const Raw* device,bool includeHistory,Devic
     return unknownEpoch;
 }
 // 0.1.0 l. 635-637 : lecture la plus récente parmi les générations lisibles.
-template<class Data>
-const typename decltype(Data::latest)::mapped_type* selectCurrent(const Data& d,std::uint64_t epoch) noexcept {
+// 1.5: accept() restricts to readings of the requested input kinds.
+template<class Data,class Accept=AcceptAll>
+const typename decltype(Data::latest)::mapped_type* selectCurrent(const Data& d,std::uint64_t epoch,Accept accept={}) noexcept {
     const typename decltype(Data::latest)::mapped_type* result=nullptr;
     for(const auto& item:d.latest)
-        if((!epoch||item.first==epoch)&&std::find(d.readable.begin(),d.readable.end(),item.first)!=d.readable.end())
+        if((!epoch||item.first==epoch)&&accept(item.second)&&std::find(d.readable.begin(),d.readable.end(),item.first)!=d.readable.end())
             if(!result||item.second->snapshot().order>(*result)->snapshot().order)result=&item.second;
     return result;
 }
 // 0.1.0 l. 653-656 : recherche adjacente + compteur de raison (sous verrou).
-template<class Data,class Reference,class Identity>
-auto selectAdjacent(Data& d,Reference reference,std::uint64_t epoch,bool next,bool count,Identity&& identity) noexcept {
+template<class Data,class Reference,class Identity,class Accept=AcceptAll>
+auto selectAdjacent(Data& d,Reference reference,std::uint64_t epoch,bool next,bool count,Identity&& identity,Accept accept={}) noexcept {
     const bool fresh=epoch&&std::find(d.readable.begin(),d.readable.end(),epoch)!=d.readable.end();
-    const auto result=findAdjacent(d.history,d.latest,reference,epoch,next,fresh,identity);
+    const auto result=findAdjacent(d.history,d.latest,reference,epoch,next,fresh,identity,accept);
     if(count)++(next?d.nextCounts:d.previousCounts)[static_cast<std::size_t>(result.reason)];
     return result;
 }
