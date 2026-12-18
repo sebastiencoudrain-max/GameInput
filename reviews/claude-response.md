@@ -962,3 +962,9 @@ Un troisième backend de production ; tout nouvel IID ou méthode « succès vid
 
 ### W6. Limites de vérification
 Analyse par lecture et tests portables Linux uniquement. Non vérifié : compilation MSVC, comportement Win32 réel (modes de partage, `FindFirstFileExW`, Application Verifier), Wine/Proton/Batocera, manettes, jeux, runtime Microsoft, licences Steamworks et du redistribuable GameInput (non relues pour cette veille), `scripts/audit-sdk-interfaces.py` (non relu). Les estimations de coût/contention (W2.6, A.5) sont des hypothèses à mesurer. Aucune modification de code, DLL, snapshot, version, tag, workflow ou release de ma part.
+
+### W7. Décisions de Sébastien (18 décembre 2026, reçues en réponse à la veille 23:02)
+Transmises telles quelles par Sébastien dans la session Claude :
+- **Q2 — conservation des journaux : « tous les journaux ».** Le défaut 0.1.0 est conservé : `[Logging] Enabled=true`, aucune suppression automatique. Si la rotation (option C de A.3) est implémentée en 0.1.1, elle reste strictement opt-in avec `KeepFiles=0` (ne rien supprimer) par défaut ; la documentation ne doit pas recommander de valeur qui supprime par défaut. L'option E (`MaxFileMiB`, défaut 64) reste une proposition non tranchée.
+- **Q1 — refactorisation : acceptée.** L'extraction mécanique de l'état publié (`unified/published_state.hpp`, option (c) de A.1) entre dans le périmètre 0.1.1, aux conditions écrites en A.1/A.6/A.8 : déplacement sans changement de logique, diff revu ligne à ligne, probes de façade Windows verts, journal fixture identique à 0.1.0 hors ligne de version et position des lignes connect/disconnect, nouveaux tests TSan sur le code réel.
+Questions encore ouvertes : Q3 (`format=rc5`), Q4 (preuves d'appels `E_NOTIMPL`), Q5 (Application Verifier). Rien n'est implémenté par moi ; le développement reste à lancer sur décision distincte.
