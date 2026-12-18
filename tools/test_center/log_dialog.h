@@ -7,6 +7,7 @@ struct Dialog {
     center_theme::Palette palette;
     std::wstring directory;
     bool rich=false;
+    std::vector<LogFile> files;
     HWND archive{},level{},search{},body{},status{};
     HWND Add(HWND h,const wchar_t* cls,const wchar_t* text,DWORD style,int x,int y,int w,int height,int id=0){
         auto child=CreateWindowExW(0,cls,text,WS_CHILD|WS_VISIBLE|center_theme::ButtonStyle(cls,style),x,y,w,height,h,
@@ -45,11 +46,11 @@ struct Dialog {
     void Refresh(){
         const auto a=SendMessageW(archive,CB_GETCURSEL,0,0);
         const auto l=SendMessageW(level,CB_GETCURSEL,0,0);
-        if(a<0||a>9||l<0||l>7)return;
+        if(a<0||static_cast<size_t>(a)>=files.size()||l<0||l>7)return;
         const wchar_t* levels[]={L"",L"error",L"warning",L"info",L"debug",L"trace",L"notice",L"fatal"};
         wchar_t query[256]{};
         GetWindowTextW(search,query,256);
-        auto snapshot=Read(Path(directory,static_cast<unsigned>(a)));
+        auto snapshot=Read(files[static_cast<size_t>(a)].path);
         if(snapshot.status!=Status::Ok){
             SetWindowTextW(body,L"");
             SetWindowTextW(status,snapshot.status==Status::Missing?L"No log file at this location.":L"Log temporarily unavailable. Try Refresh.");
@@ -70,9 +71,9 @@ struct Dialog {
         case WM_CREATE:{
             if(!d->palette.Ready())return -1;
             d->Add(h,L"EDIT",d->directory.c_str(),ES_READONLY|ES_AUTOHSCROLL|WS_BORDER,12,12,830,24);
-            d->archive=d->Add(h,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP,12,48,180,250,101);
-            d->level=d->Add(h,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP,202,48,130,220,102);
-            d->search=d->Add(h,L"EDIT",L"",WS_BORDER|ES_AUTOHSCROLL|WS_TABSTOP,342,48,280,24,103);
+            d->archive=d->Add(h,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP,12,48,300,250,101);
+            d->level=d->Add(h,L"COMBOBOX",L"",CBS_DROPDOWNLIST|WS_TABSTOP,322,48,130,220,102);
+            d->search=d->Add(h,L"EDIT",L"",WS_BORDER|ES_AUTOHSCROLL|WS_TABSTOP,462,48,160,24,103);
             SendMessageW(d->search,EM_SETLIMITTEXT,255,0);
             d->Add(h,L"BUTTON",L"Refresh / Search",BS_PUSHBUTTON|WS_TABSTOP,632,48,145,26,104);
             constexpr DWORD bodyStyle=WS_BORDER|ES_MULTILINE|ES_READONLY|ES_AUTOVSCROLL|WS_VSCROLL|ES_AUTOHSCROLL|WS_HSCROLL;
@@ -86,10 +87,8 @@ struct Dialog {
             d->Add(h,L"BUTTON",L"Close",BS_PUSHBUTTON|WS_TABSTOP,732,480,110,30,IDCANCEL);
             if(!d->archive||!d->level||!d->search||!d->body||!d->status)return -1;
             if(!d->rich)SendMessageW(d->body,EM_SETLIMITTEXT,TailLimit*2,0);
-            for(unsigned i=0;i<10;++i){
-                auto label=i?L"Archive ."+std::to_wstring(i):std::wstring(L"Current log");
-                SendMessageW(d->archive,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(label.c_str()));
-            }
+            d->files=Files(d->directory);
+            for(const auto& file:d->files)SendMessageW(d->archive,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(file.label.c_str()));
             for(const auto* name:{L"All levels",L"Error + fatal",L"Warning",L"Info",L"Debug",L"Trace",L"Notice",L"Fatal"})
                 SendMessageW(d->level,CB_ADDSTRING,0,reinterpret_cast<LPARAM>(name));
             SendMessageW(d->archive,CB_SETCURSEL,0,0);SendMessageW(d->level,CB_SETCURSEL,0,0);

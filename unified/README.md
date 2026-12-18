@@ -1,10 +1,16 @@
-# GameInput unified — 0.1.1-rc.1
+# GameInput unified — 1.0.0
 
-**Maintenance candidate based on stable 0.1.0.** Published reading state and reporting are isolated to improve maintainability; diagnostic formatting and version identity are tested. Backend selection, default INI, ABI, rumble modes and upstream pins stay unchanged. Stable 0.1.0 remains the recommended release; its acceptance covers RENNSPORT on Batocera 44/Proton only. The new candidate requires independent regression testing. Simulation/CI acceptance is not physical certification.
+**Major unified release source requested by the maintainer.** Incorporates the 0.1.1 concurrency/trace hardening, evidence-only API and correlation diagnostics, configurable session metrics, offline reports and stronger SDK fixture tests. XInput, SDL3, conservative Hybrid, ABI coverage and rumble defaults remain unchanged; no claim of full Microsoft GameInput equivalence. Prior 0.1.0 acceptance is scoped to RENNSPORT on Batocera 44/Proton, and cannot certify 1.0.0 or other platforms.
 
 ## Installation
 
-Use the archive matching the actual game EXE architecture (x64/x86). Back up the preceding game-local DLL and INI. Copy gameinput.dll, SDL3.dll and gameinput.ini beside the game EXE, preserve the Wine/Proton gameinput=n,b override when needed. Never install to System32. See [Current French physical acceptance checklist](TEST_FR.md).
+Use the archive matching the actual game EXE architecture (x64/x86). Back up the preceding game-local DLL and INI. Copy `gameinput.dll`, `SDL3.dll` and `gameinput.ini` beside the actual game EXE. Never install to System32. **For Steam / Proton, add the following to the game launch options:**
+
+```sh
+WINEDLLOVERRIDES="gameinput=n,b" %command%
+```
+
+For non-Steam Wine use `WINEDLLOVERRIDES="gameinput=n,b" wine ./Game.exe`; on Batocera/UMU set the same variable in the existing per-game runner. See the [complete installation guide](INSTALL.md) and [French physical acceptance checklist](TEST_FR.md).
 
 ## Configuration
 
@@ -27,6 +33,8 @@ ShareSDL=false
 
 [Logging]
 Enabled=true
+MaxFileMiB=64
+HeartbeatMs=5000
 
 [Rumble]
 Mode=Pulse
@@ -104,15 +112,23 @@ gameinput-unified-PID-STARTTICK.log records inventories, routes, partition, adap
 
 Additional diagnostics: `observation unavailable` once per logical generation and gap reaching 2 s; `observation recovered` on the next successful publication; `uncertain_ms` measures that publication gap, not proven physical absence. `callback quota reached` is logged once per full-registry episode; a slow v1 unregister logs after 5 s and then at 30 s intervals while still blocked; final scope cancellation with an admitted invocation is logged. Diagnostics do not change SDK return values, cancellation behavior or route ownership.
 
-With logging enabled, cumulative `xinput probes` and `xinput result` report raw XInputGetState codes per logical slot, count, first/last monotonic probe time and the longest observed consecutive run (sample count and span, independently maximized). Two normal codes are reserved and up to eight unexpected codes tracked per slot; further codes are counted in `overflow_samples`. A missing function is a separate counter. Snapshots at startup, every 60 s, on new anomalies (at most once per second), and explicit shutdown; the 64 MiB per-session log cap can suppress later snapshots (an explicit limit marker is written if the file is writable). No new allocation or log I/O per probe, no change to status classification. Logging disabled skips collection. A slot is not a physical identity; the times do not prove continuous failure between probes. The Hybrid stop barrier logs once after 2 s observed pending and on recovery without relaxing any stop or routing rule.
+With logging enabled, cumulative `xinput probes` and `xinput result` report raw XInputGetState codes per logical slot, count, first/last monotonic probe time and the longest observed consecutive run (sample count and span, independently maximized). Two normal codes are reserved and up to eight unexpected codes tracked per slot; further codes are counted in `overflow_samples`. A missing function is a separate counter. Snapshots at startup, every 60 s, on new anomalies (at most once per second), and explicit shutdown; the configurable per-session log cap (default 64 MiB) can suppress later snapshots (an explicit limit marker is written if the file is writable). No new allocation or log I/O per probe, no change to status classification. Logging disabled skips collection. A slot is not a physical identity; the times do not prove continuous failure between probes. The Hybrid stop barrier logs once after 2 s observed pending and on recovery without relaxing any stop or routing rule.
 
 The Windows synthetic SDK probe also releases an independent COM scope during an admitted async enumeration, holds its callback context until owner completion, and checks no new callback is admitted. This is a facade regression test, not a comparison with the native Microsoft runtime.
 
 Held remains experimental; see the scope and research gates below.
 
-## Long-session diagnostics (schema rc5)
+## Advanced 1.0 diagnostics (backward-compatible extension of rc5)
 
-With logging enabled, every five seconds and at explicit shutdown, cumulative `adjacent` lines distinguish retained success/end, quiet-current end, current with other/global filter, previous, unavailable, and unknown (not in ring or current map) reference. `api_reads` counts calls to the v0 core (including v1 forwarding) and separately to v1 entry points; do not sum them to derive total calls. `history_window` reports global retained orders; `history_device` reports current logical generation, sequence (state changes including initial state), latest order, age since last change, count retained, presence of latest in the ring and whether sampled successfully on the last poll. Age is not input latency. Device IDs are session-local. No button or axis values, file paths or per-read log spam are added. Reports are aggregate snapshots rather than atomic counts across independent API counters. The per-process file name includes a start tick to avoid overwriting a reused PID; 64 MiB maximum per launch (not a total disk quota; all previous logs are retained; no automatic deletion or rotation), explicit `trace_limit_reached` marker on saturation, no automatic uploads. Logging can still be disabled with existing INI/environment options. The trace format identifier `rc5` denotes the existing schema, not the software version. A partial write stops further appends to avoid concatenating malformed records; the 64 MiB cap includes transferred bytes. Zero-byte failures receive at most one best-effort diagnostic. Shutdown summaries require explicit shutdown; an abrupt process exit may lack a final line.
+`runtime_info` gives architecture, Wine indication (not a Proton distribution detector), exact CI build commit and nominal worker period. `session_poll` accumulates complete/partial/failed polls, backend poll duration and observed start-to-start interval average/max, intervals >=50 ms and clock regressions. These are independently sampled owner-loop timings, **not input-to-display latency**. `session_topology` counts connects/disconnects and mailbox busy refusals; `session_output` counts queued/coalesced/denied requests and drained/expired/rejected/error outcomes. Counters need not sum across asynchronous producers, and do not measure physical motor intensity or successful felt output. Existing XInput codes, Held, history and callback diagnostics remain.
+
+`api_gap` identifies calls to 26 categories of partial or unimplemented behavior; a nonzero count means queried, not necessarily a failure or reason a game malfunctions. V1 forwarding is included in core v0 counters for delegated readings. `correlation rejections` reports observation-only reasons for ambiguity, mismatch, competing evidence, revocation, expiry and fail-closed scans; no decision consults the counters. `trace_health` gives bytes written, oversized records and write failures. `format=rc5` is retained for existing readers, `runtime_info schema=1` identifies the additive fields. No raw axis/button values are introduced. A partial write can end the journal; no counter can be reliably recorded after disk failure or cap saturation.
+
+`[Logging] MaxFileMiB=64` (16–1024), `HeartbeatMs=5000` (1000–60000) are optional and backward-compatible. All sessions remain on disk; no automatic deletion. For extended debugging use 256 MiB / 1000 ms, after checking disk space. See [installation and reporting](INSTALL.md). The package also contains `API_COVERAGE.md` (heuristic method coverage, not certification) and offline `unified-log-report.exe` for bounded, allowlisted public summaries. Old logs can still be analyzed, but lack new metrics; keep raw journals private. Test Center lists up to 64 newest matching session logs plus legacy archives.
+
+## Long-session diagnostics (legacy fields)
+
+With logging enabled, at the configured heartbeat interval (five seconds by default) and at explicit shutdown, cumulative `adjacent` lines distinguish retained success/end, quiet-current end, current with other/global filter, previous, unavailable, and unknown (not in ring or current map) reference. `api_reads` counts calls to the v0 core (including v1 forwarding) and separately to v1 entry points; do not sum them to derive total calls. `history_window` reports global retained orders; `history_device` reports current logical generation, sequence (state changes including initial state), latest order, age since last change, count retained, presence of latest in the ring and whether sampled successfully on the last poll. Age is not input latency. Device IDs are session-local. No button or axis values, file paths or per-read log spam are added. Reports are aggregate snapshots rather than atomic counts across independent API counters. The per-process file name includes a start tick to avoid overwriting a reused PID; 64 MiB default maximum per launch (16–1024 MiB configurable, not a total disk quota; all previous logs are retained; no automatic deletion or rotation), explicit `trace_limit_reached` marker on saturation, no automatic uploads. Logging can still be disabled with existing INI/environment options. The trace format identifier `rc5` denotes the existing schema, not the software version. A partial write stops further appends to avoid concatenating malformed records; the configured cap includes transferred bytes. Zero-byte failures receive at most one best-effort diagnostic. Shutdown summaries require explicit shutdown; an abrupt process exit may lack a final line.
 
 ## Candidate history
 

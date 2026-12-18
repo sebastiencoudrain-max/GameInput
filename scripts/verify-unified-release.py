@@ -12,7 +12,7 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def validate_pe(path, arch):
+def validate_pe(path, arch, dll=True):
     data = path.read_bytes()
     if len(data) < 64 or data[:2] != b"MZ":
         raise ValueError(f"{path}: invalid DOS header")
@@ -24,8 +24,8 @@ def validate_pe(path, arch):
     expected = (0x14c, 0x10b) if arch == "x86" else (0x8664, 0x20b)
     if (machine, magic) != expected:
         raise ValueError(f"{path}: architecture mismatch")
-    if not struct.unpack_from("<H", data, pe + 22)[0] & 0x2000:
-        raise ValueError(f"{path}: not a DLL")
+    if bool(struct.unpack_from("<H", data, pe + 22)[0] & 0x2000) != dll:
+        raise ValueError(f"{path}: wrong PE image type")
 
 
 def verify(directory, version, source, arch):
@@ -34,6 +34,8 @@ def verify(directory, version, source, arch):
         raise ValueError(f"{directory}: unexpected nested directory or symlink")
     required = {"gameinput.dll", "SDL3.dll", "gameinput.ini", "README.md", "TEST_FR.md",
                 "VERSION", "BUILD_INFO.txt", "SHA256SUMS.txt"}
+    if int(version.split(".",1)[0])>=1:
+        required |= {"INSTALL.md", "API_COVERAGE.md", "unified-log-report.exe", "STRESS_TESTS.txt"}
     if not required <= files.keys():
         raise ValueError(f"{directory}: incomplete artifact")
     if files["VERSION"].read_text().strip() != version:
@@ -55,6 +57,8 @@ def verify(directory, version, source, arch):
             raise ValueError(f"Checksum mismatch: {name}")
     for name in ("gameinput.dll", "SDL3.dll"):
         validate_pe(files[name], arch)
+    if "unified-log-report.exe" in files:
+        validate_pe(files["unified-log-report.exe"], arch, dll=False)
     return sorted(files.values())
 
 

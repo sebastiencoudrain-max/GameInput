@@ -2,6 +2,8 @@
 
 ## GameInput unified (main; historical Gameinput branch)
 
+- **1.0.0** — major milestone requested by the maintainer, jumping over intermediate releases: integrates 0.1.1 and Claude’s 0.2 evidence proposal, 26 categories of API gaps, seven correlation rejection counters, generated coverage matrix, bounded offline compatibility reports, Test Center unified session browsing, exact build identification, poll/topology/output/trace-health reports, optional per-session cap and heartbeat interval, explicit Wine/Proton loader override guide, concurrent SDK v0/v1 stress with shutdown and retention checks. No new backend, fabricated API support, default ownership/rumble change or physical certification.
+
 - **0.1.1-rc.1** — maintenance: isolated published state and allocation-free report formatting, hotplug trace I/O outside the state lock, bounded writer tests (including partial writes), deterministic owner-loop and concurrent-state tests, one generated source for runtime and PE version. All journals are retained without automatic rotation or deletion; existing 64 MiB session cap and `rc5` schema remain. No ABI/backend/default changes; no new physical acceptance.
 
 - **0.1.0 (first unified stable)** — explicit maintainer promotion of the RC5 runtime with only version, package and documentation changes. Scoped RENNSPORT/Batocera 44/Proton acceptance includes input, reconnect and functional rumble; no native Windows or other platform certification. Hybrid/observation/Pulse defaults and standalone releases unchanged; experimental modes remain opt-in.

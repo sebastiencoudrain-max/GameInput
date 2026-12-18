@@ -61,3 +61,8 @@ Allowed per-feature values: **Pass**, **Partial**, **Fail**, **Not tested**, **N
 Check provenance and scope; request missing fields; classify the result; add a linked row without publishing private evidence. Keep failures and conflicting configurations. Update a result only when new evidence justifies it, preserving source links and version. Do not change release or platform status solely because of CI.
 
 Thank you for helping extend the tested configurations. / Merci de contribuer à la compatibilité.
+
+
+## 1.0.0: optional public summaries
+
+Use the bundled `unified-log-report.exe` against a selected unified log: choose evidence (`fixture`, `testimony`, `reproduction`) and, optionally, distribution (`batocera`, `steamos`, `bazzite`, `cachyos`, `nobara`, `chimeraos`, `mint`, `other`, `unknown`). Review its bounded fields before sharing and supply actual game/system/test outcomes separately. No upload is performed. Keep raw logs private. A Wine indication is not proof of Proton; neither API gap counts nor output commands certify compatibility. The 0.1.0 RENNSPORT/Batocera 44 scope remains historical and must not automatically be carried over to 1.0.0.

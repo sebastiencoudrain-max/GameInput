@@ -1,6 +1,6 @@
 # Gameinput — integration branch / branche d'intégration
 
-**GameInput unified 0.1.1-rc.1 — maintenance candidate, stable 0.1.0 unchanged.** No new backend, ABI, defaults or upstream pins. The candidate must pass its own gates; prior physical acceptance applies to 0.1.0/RC5 only. Specialized engines remain independently maintained.
+**GameInput unified 1.0.0 — unified evidence and diagnostics milestone.** Incorporates maintenance hardening, observation-only API/correlation diagnostics, offline reports, Wine installation guide and expanded concurrent SDK fixture gates. Backend pins, ABI and defaults unchanged except additional optional logging controls. Prior physical acceptance is 0.1.0/RC5 only.
 
 The active monorepo `main` is the shared development and release source for the multi-backend GameInput runtime. The specialized branches remain independently maintained:
 

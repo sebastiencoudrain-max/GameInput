@@ -20,6 +20,12 @@ int main(){
     assert(log_view::Filter(lines,L"",L"hello").find(L"[INFO]")!=std::wstring::npos);
     assert(log_view::Path(L"C:\\game\\",2)==L"C:\\game\\gameinput.log.2");
     assert(log_view::Path(L"C:\\game\\",10).empty());
+    assert(log_view::UnifiedName(L"gameinput-unified-123-1234567.log"));
+    assert(!log_view::UnifiedName(L"gameinput-unified-123-user.log"));
+    assert(!log_view::UnifiedName(L"gameinput-unified-123-123.log.bak"));
+    assert(log_view::LineTone(L"123 [tid=2] api_gap name=v0_create_dispatcher count=2")==log_view::Tone::Detail);
+    assert(log_view::LineTone(L"124 [tid=2] trace_limit_reached bytes=10")==log_view::Tone::Warning);
+    assert(log_view::LineTone(L"125 [tid=2] backend failed=xinput hr=80004005")==log_view::Tone::Error);
     wchar_t dir[MAX_PATH]{}, temp[MAX_PATH]{};
     assert(GetTempPathW(MAX_PATH,dir)>0);
     assert(GetTempFileNameW(dir,L"giv",0,temp));

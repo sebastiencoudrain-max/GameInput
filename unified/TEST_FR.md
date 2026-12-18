@@ -1,8 +1,8 @@
-# Recette physique courante — GameInput unifié 0.1.1-rc.1 (FR)
+# Recette physique courante — GameInput unifié 1.0.0 (FR)
 
 Document de recette vivant. Les recettes RC1–RC3 d’origine restent dans le dépôt pour traçabilité ; suivre ce fichier pour les essais de compatibilité de la version courante.
 
-La stable 0.1.0 reste la référence acceptée dans RENNSPORT sous Batocera 44/Proton. Cette RC de maintenance doit être testée indépendamment ; vérifier en particulier les reconnexions, l’historique, la présence du bon numéro de version et la conservation des journaux des sessions précédentes. Les essais suivants forment une recette progressive, non une certification des systèmes non testés. Conserver RC5, RC4 et la DLL XInput indépendante séparément, sauvegarder les réglages du jeu, fermer RENNSPORT entre essais. Copier gameinput.dll, SDL3.dll et gameinput.ini (architecture de l'EXE). Garder Bluetooth Priority dans son état habituel ; noter son état dans le compte-rendu. Pas de modification du service.
+La stable 0.1.0 reste la référence acceptée dans RENNSPORT sous Batocera 44/Proton. La version 1.0.0 doit être testée indépendamment ; vérifier en particulier les reconnexions, l’historique, la présence du bon numéro de version et la conservation des journaux des sessions précédentes. Les essais suivants forment une recette progressive, non une certification des systèmes non testés. Conserver RC5, RC4 et la DLL XInput indépendante séparément, sauvegarder les réglages du jeu, fermer RENNSPORT entre essais. Copier gameinput.dll, SDL3.dll et gameinput.ini (architecture de l'EXE). Sous Steam/Proton, utiliser exactement `WINEDLLOVERRIDES="gameinput=n,b" %command%` ; sous Batocera/UMU configurer l’environnement du runner. Voir [le guide d’installation](INSTALL.md). Garder Bluetooth Priority dans son état habituel ; noter son état dans le compte-rendu. Pas de modification du service.
 
 Renseigner : commit/artefact, architecture du véritable EXE, version de Batocera/Proton, modèles des manettes, USB/BT, état de Bluetooth Priority, jeu, priorité et INI exact. Conserver les logs par essai et distinguer un test non effectué d’un échec.
 
@@ -98,3 +98,11 @@ Pour la RC4, suivre toutes les sections applicables. Un succès des simulations 
 - Commencer avec deux manettes, laisser A au repos, jouer avec B assez longtemps pour saturer le journal, réutiliser A sans déconnexion si possible puis répéter après retrait/réveil ; vérifier commandes et vibrations du matériel motorisé. Faire une session longue en configuration habituelle, sans activer Adaptive ou Held par inadvertance.
 - Examiner `history_device` (sequence, latest_in_ring, readable, age_ms), `adjacent direction=next` (quiet_current_end), previous/global/other et vraies erreurs, `api_reads` (v0 core incluant v1, v1 entry séparé), et heartbeat. Les compteurs cumulatifs ne sont pas un taux de perte de commandes.
 - Noter les anomalies ressenties et la fermeture ; l'absence de rapport final peut correspondre à un arrêt sans appel explicite de shutdown. Ne pas modifier le service Bluetooth Priority pour cet essai.
+
+
+## 1.0 — session prolongée et validation des diagnostics
+
+- Démarrer avec le mode conservateur fourni. Vérifier `runtime_info`, la version 1.0.0, l'architecture et `backend selected`.
+- Si besoin utiliser `[Logging] MaxFileMiB=256`, `HeartbeatMs=1000` ; conserver tous les fichiers, confirmer que deux lancements produisent deux journaux sans écrasement.
+- Sur une session longue : activité simultanée, inactivité/réveil GP2040-CE, manette motorisée et tests de reconnexion. Relever les erreurs et anomalies observées, sans assimiler absence de moteur à une panne.
+- Vérifier le rapport local `unified-log-report.exe` et transmettre les journaux bruts uniquement dans le canal privé. Un jeu peut quitter sans `final=1`. Les métriques polling/rumble ne prouvent pas la perception physique.

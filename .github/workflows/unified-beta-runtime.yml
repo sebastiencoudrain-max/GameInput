@@ -25,6 +25,7 @@ jobs:
       - run: python scripts/check-integration-sources.py
       - run: python scripts/check-unified-docs.py
       - run: python scripts/test-unified-version.py
+      - run: python -I scripts/test_api_coverage.py -q
       - name: Generate the shared runtime and resource version
         shell: pwsh
         run: |
@@ -126,6 +127,30 @@ jobs:
           cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT tests\unified\owner_loop_tests.cpp /Fe:owner_loop_tests.exe
           if errorlevel 1 exit /b 1
           owner_loop_tests.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT tests\unified\api_gaps_tests.cpp /Fe:api_gaps_tests.exe
+          if errorlevel 1 exit /b 1
+          api_gaps_tests.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT tests\unified\compat_report_tests.cpp /Fe:compat_report_tests.exe
+          if errorlevel 1 exit /b 1
+          compat_report_tests.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT tests\unified\correlation_rejections_tests.cpp /Fe:correlation_rejections_tests.exe
+          if errorlevel 1 exit /b 1
+          correlation_rejections_tests.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT tests\unified\session_metrics_tests.cpp /Fe:session_metrics_tests.exe
+          if errorlevel 1 exit /b 1
+          session_metrics_tests.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT tests\unified\unified_log_report_tests.cpp /Fe:unified_log_report_tests.exe
+          if errorlevel 1 exit /b 1
+          unified_log_report_tests.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT tools\test_center\unified_log_report.cpp /Fe:package\unified-log-report.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%GAMEINPUT_SDK_INCLUDE%" tests\unified\stress_facade_probe.cpp tests\unified\stress_facade_probe_v1.cpp /Fe:stress_facade_probe.exe
           if errorlevel 1 exit /b 1
           cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%GAMEINPUT_SDK_INCLUDE%" tests\unified\history_facade_probe.cpp tests\unified\history_facade_probe_v1.cpp /Fe:history_facade_probe.exe
           if errorlevel 1 exit /b 1
@@ -438,13 +463,61 @@ jobs:
             if (!($content | Select-String -Quiet -Pattern 'history_window .*capacity=512 .*final=1') -or !($content | Select-String -Quiet -Pattern 'history_device .*latest_in_ring=[01] readable=[01] final=1')) { throw 'History diagnostics absent' }
             $content | Select-String 'adjacent direction=|api_reads |history_window |history_device ' | ForEach-Object { $_.Line } | Add-Content $log
           } finally { Pop-Location }
+      - name: Verify concurrent SDK v0/v1, session metrics, public report and log retention
+        shell: pwsh
+        timeout-minutes: 3
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $reporter = (Resolve-Path 'package/unified-log-report.exe').Path
+          $results = Join-Path $PWD 'package/STRESS_TESTS.txt'
+          $dir = Join-Path $PWD 'isolated-stress'
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          Copy-Item fixtures/gameinput.dll,stress_facade_probe.exe $dir
+          @('[Backend]','Mode=XInput','[Logging]','Enabled=true','MaxFileMiB=16','HeartbeatMs=1000') | Set-Content -Encoding ascii "$dir/gameinput.ini"
+          Push-Location $dir
+          try {
+            $previous = @{}
+            foreach ($session in 1,2) {
+              & .\stress_facade_probe.exe 2>&1 | Tee-Object -FilePath $results -Append
+              if ($LASTEXITCODE -ne 0) { throw "Concurrent SDK fixture failed on session $session" }
+              $logs = @(Get-ChildItem 'gameinput-unified-*.log' -File)
+              if ($logs.Count -ne $session) { throw 'Journal retention or naming failed' }
+              foreach ($old in $previous.Keys) {
+                if ((Get-FileHash -LiteralPath $old).Hash -ne $previous[$old]) { throw 'Previous session was modified' }
+              }
+              $trace = @($logs | Where-Object { !$previous.ContainsKey($_.FullName) })
+              if ($trace.Count -ne 1) { throw 'Expected one new log' }
+              $path = $trace[0].FullName
+              $previous[$path] = (Get-FileHash -LiteralPath $path).Hash
+              $content = Get-Content -LiteralPath $path
+              $required = @(
+                "runtime_info schema=1 arch=${{ matrix.arch }} wine=0 build=$env:GITHUB_SHA worker_poll_ms=8",
+                'logging format=rc5 cap_bytes=16777216 heartbeat_ms=1000 history=1',
+                'api_gap name=v0_create_dispatcher count=1 final=1',
+                'api_gap name=v1_create_dispatcher count=2 final=1',
+                'session_poll samples=[1-9][0-9]* .*final=1',
+                'session_topology connects=[1-9][0-9]* disconnects=[1-9][0-9]* .*final=1',
+                'session_output queued=[1-9][0-9]* .*final=1',
+                'trace_health bytes=[1-9][0-9]* .*final=1',
+                'explicit shutdown completed'
+              )
+              foreach ($pattern in $required) { if (!($content | Select-String -Quiet -Pattern $pattern)) { throw "Missing diagnostic: $pattern" } }
+              if (@($content | Select-String -Pattern 'session_poll .*final=0').Count -lt 2) { throw 'Periodic reporting absent' }
+              $report = @(& $reporter $path fixture unknown)
+              if ($LASTEXITCODE -ne 0) { throw 'Public report failed' }
+              foreach ($field in @("dll_version=$env:UNIFIED_VERSION","build=$env:GITHUB_SHA","arch=${{ matrix.arch }}",'evidence=fixture','final_report=1','api_gap.v0_create_dispatcher=1','api_gap.v1_create_dispatcher=2')) {
+                if ($report -notcontains $field) { throw "Missing public report field $field" }
+              }
+              $report | Add-Content -LiteralPath $results
+            }
+          } finally { Pop-Location }
       - name: Package verified unified runtime only
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
           $info = (Get-Item package/gameinput.dll).VersionInfo
           if ($info.FileVersion -ne $env:UNIFIED_VERSION -or $info.ProductVersion -ne $env:UNIFIED_VERSION -or $info.IsPreRelease -ne ($env:UNIFIED_VERSION -match '-rc\.')) { throw 'Wrong version metadata' }
-          Copy-Item unified/gameinput.ini,unified/README.md,unified/TEST_FR.md,unified/VERSION,LICENSE,THIRD_PARTY_NOTICES.md,UPSTREAM_SOURCES.json,CHANGELOG.md package
+          Copy-Item unified/gameinput.ini,unified/README.md,unified/INSTALL.md,unified/TEST_FR.md,unified/VERSION,docs/development/API_COVERAGE.md,LICENSE,THIRD_PARTY_NOTICES.md,UPSTREAM_SOURCES.json,CHANGELOG.md package
           Copy-Item "unified/RELEASE_NOTES_$env:UNIFIED_VERSION.md" package
           Copy-Item -LiteralPath $env:SDL_DLL -Destination package/SDL3.dll
           Copy-Item -LiteralPath $env:SDL_LICENSE -Destination package/SDL3-LICENSE.txt

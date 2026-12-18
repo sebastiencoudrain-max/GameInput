@@ -12,6 +12,7 @@
 #include "hybrid_config.hpp"
 #include "xinput_win32.hpp"
 #include "held_rumble.hpp"
+#include "session_metrics.hpp"
 
 namespace unified {
 struct Config {
@@ -21,7 +22,7 @@ struct Config {
     bool fallback=true;
     HybridConfig hybrid;
     bool share=false,logging=false;
-    std::uint32_t rumblePulseMs=250;
+    std::uint32_t rumblePulseMs=250,logCap=64,logHeartbeat=5000;
     HeldConfig held;
     bool envMode=false,envLogging=false;
 };
@@ -47,6 +48,11 @@ inline Config loadConfig(const void* anchor) {
         return n<31?boolOr(std::wstring_view(value,n),fallback):fallback;
     };
     cfg.logging=readBool(L"Logging",L"Enabled",true);
+    wchar_t logCap[32]{},logBeat[32]{};
+    const auto logCapN=GetPrivateProfileStringW(L"Logging",L"MaxFileMiB",L"64",logCap,32,ini.c_str());
+    const auto logBeatN=GetPrivateProfileStringW(L"Logging",L"HeartbeatMs",L"5000",logBeat,32,ini.c_str());
+    if(logCapN<31)cfg.logCap=logCapMiB(std::wstring_view(logCap,logCapN));
+    if(logBeatN<31)cfg.logHeartbeat=heartbeatMs(std::wstring_view(logBeat,logBeatN));
     wchar_t pulse[32]{};
     const auto pulseLength=GetPrivateProfileStringW(L"Rumble",L"PulseMs",L"250",pulse,32,ini.c_str());
     if(pulseLength<31)cfg.rumblePulseMs=parsePulseMs(std::wstring_view(pulse,pulseLength));

@@ -3,6 +3,7 @@
 #include <string>
 #include <vector>
 #include <cwctype>
+#include <cwchar>
 #include <algorithm>
 namespace log_view {
 constexpr DWORD TailLimit=256*1024;
@@ -11,6 +12,36 @@ struct Snapshot { Status status=Status::Unavailable; bool truncated=false; std::
 inline std::wstring Path(const std::wstring& directory,unsigned archive) {
     if(directory.empty()||archive>9)return {};
     return directory+L"gameinput.log"+(archive?L"."+std::to_wstring(archive):L"");
+}
+// Unified logs are immutable session names. List newest first and never
+// rename/delete them; keep the old archive entries for specialized DLLs.
+inline bool UnifiedName(const std::wstring& name){
+    const std::wstring prefix=L"gameinput-unified-",suffix=L".log";
+    if(name.size()<=prefix.size()+suffix.size()||name.compare(0,prefix.size(),prefix)||
+       name.compare(name.size()-suffix.size(),suffix.size(),suffix))return false;
+    const auto middle=name.substr(prefix.size(),name.size()-prefix.size()-suffix.size());
+    const auto dash=middle.find(L'-');
+    if(dash==std::wstring::npos||dash==0||dash+1==middle.size()||dash>10||middle.size()-dash-1>20)return false;
+    for(size_t i=0;i<middle.size();++i)if(i!=dash&&(middle[i]<L'0'||middle[i]>L'9'))return false;
+    return true;
+}
+struct LogFile {std::wstring label,path;};
+inline std::vector<LogFile> Files(const std::wstring& directory){
+    std::vector<LogFile> files;if(directory.empty())return files;
+    struct Item{std::wstring name;FILETIME time;};
+    std::vector<Item> latest;
+    const auto newer=[](const Item& a,const Item& b){const auto cmp=CompareFileTime(&a.time,&b.time);return cmp?cmp>0:a.name>b.name;};
+    WIN32_FIND_DATAW data{};HANDLE search=FindFirstFileW((directory+L"gameinput-unified-*.log").c_str(),&data);
+    if(search!=INVALID_HANDLE_VALUE){
+        struct End{HANDLE handle;~End(){FindClose(handle);}} end{search};
+        do {if(!(data.dwFileAttributes&(FILE_ATTRIBUTE_DIRECTORY|FILE_ATTRIBUTE_REPARSE_POINT))&&UnifiedName(data.cFileName)){
+                latest.push_back({data.cFileName,data.ftLastWriteTime});
+                std::sort(latest.begin(),latest.end(),newer);if(latest.size()>64)latest.pop_back();
+            }}while(FindNextFileW(search,&data));
+    }
+    for(const auto& item:latest)files.push_back({item.name,directory+item.name});
+    for(unsigned i=0;i<10;++i)files.push_back({i?L"Legacy archive ."+std::to_wstring(i):std::wstring(L"Legacy current log"),Path(directory,i)});
+    return files;
 }
 inline Snapshot Read(const std::wstring& path) {
     Snapshot r;
@@ -36,6 +67,12 @@ inline Snapshot Read(const std::wstring& path) {
         auto first=bytes.find('\n');
         bytes=first==std::string::npos?std::string{}:bytes.substr(first+1);
     }
+    // A trace may end mid-record on disk failure or concurrent append.
+    const auto slash=path.find_last_of(L"\\/");
+    if(UnifiedName(slash==std::wstring::npos?path:path.substr(slash+1))&&!bytes.empty()&&bytes.back()!='\n'){
+        const auto last=bytes.find_last_of('\n');
+        bytes.resize(last==std::string::npos?0:last+1);
+    }
     if(!bytes.empty()){
         UINT cp=CP_UTF8;
         int count=MultiByteToWideChar(cp,MB_ERR_INVALID_CHARS,bytes.data(),static_cast<int>(bytes.size()),nullptr,0);
@@ -57,7 +94,19 @@ inline std::wstring Severity(const std::wstring& line) {
     auto pos=line.find(L" [");
     if(pos==std::wstring::npos)return {};
     auto end=line.find(L']',pos+2);
-    return end==std::wstring::npos?L"":Lower(line.substr(pos+2,end-pos-2));
+    if(end==std::wstring::npos)return {};
+    const auto severity=Lower(line.substr(pos+2,end-pos-2));
+    if(severity.compare(0,4,L"tid=")!=0)return severity;
+    // Unified trace: classify exact structured event prefixes, not arbitrary
+    // substrings. Unknown/new fields are still displayed with All levels.
+    if(end+2>=line.size())return {};
+    const auto body=line.substr(end+2);
+    auto starts=[&](const wchar_t* name){return body.compare(0,std::wcslen(name),name)==0;};
+    if(starts(L"backend failed=")||starts(L"backend selection failed")||starts(L"trace_write_failed")||starts(L"invalid Backend/Hybrid"))return L"error";
+    if(starts(L"trace_limit_reached")||starts(L"observation unavailable")||starts(L"rumble rejected")||starts(L"hybrid stop barrier pending"))return L"warning";
+    if(starts(L"GameInput unified ")||starts(L"backend selected=")||starts(L"runtime_info ")||starts(L"connect ")||starts(L"disconnect "))return L"info";
+    if(starts(L"session_")||starts(L"api_gap ")||starts(L"heartbeat ")||starts(L"correlation rejections ")||starts(L"trace_health "))return L"debug";
+    return {};
 }
 enum class Tone { Normal, Error, Warning, Info, Detail };
 inline Tone LineTone(const std::wstring& line) {
