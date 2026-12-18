@@ -358,7 +358,7 @@ public:
             }
             for(unsigned i=0;i<p->layout.hats;++i){
                 GameInputControllerSwitchInfo w{};w.mappedInputKinds=kinds;w.label=static_cast<GameInputLabel>(-1);
-                for(auto& l:w.positionLabels)l=static_cast<GameInputLabel>(-1);
+                for(auto& position:w.positionLabels)position=static_cast<GameInputLabel>(-1);
                 w.kind=GameInput8WaySwitch;w.legacyDInputIndex=static_cast<uint16_t>(i);w.legacyHidIndex=static_cast<uint16_t>(i);switches_.push_back(w);
             }
             info_.controllerAxisCount=static_cast<uint32_t>(axes_.size());info_.controllerAxisInfo=axes_.empty()?nullptr:axes_.data();
