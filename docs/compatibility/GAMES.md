@@ -1,6 +1,6 @@
 # Compatibilité par jeu / Game compatibility
 
-**Mise à jour : 18/12/2026. Résultats matériels : GameInput unifié 1.0.0 (stable).**
+**Mise à jour : 18/12/2026. Résultats matériels : GameInput unifié 1.0.0 (stable), candidates 1.3.0-rc.1 et 1.4.0-rc.1.**
 
 Cette liste n'est pas une liste de tous les jeux qui utilisent GameInput. Elle distingue notre recette physique, les candidats solides et les simples indices. / This is an evidence-ranked test queue, not a universal compatibility list. A game is only marked confirmed for our DLL after a scoped real-hardware report.
 
@@ -10,6 +10,8 @@ Cette liste n'est pas une liste de tous les jeux qui utilisent GameInput. Elle d
 |---|---|---|---|
 | RENNSPORT | 1.0.0 | Batocera 44 / Proton | ✅ Recette globale réussie selon le mainteneur, 18/12/2026. Versions exactes du jeu/Proton, manettes, INI et sous-tests non précisés pour cette session. |
 | DreamWorks Shrek 2 Remastered | 1.0.0 | Batocera 44 / Proton | ✅ Jeu et commandes fonctionnels, vibrations et reconnexion confirmées par le mainteneur le 18/12/2026. Version exacte du jeu/runner, modèle de manette, INI et durée non précisés. [Contexte technique v1 (Proton #10366)](https://github.com/ValveSoftware/Proton/issues/10366). |
+| DreamWorks Shrek 2 Remastered | 1.4.0-rc.1 | Batocera 44 / Proton | ✅ Commandes et vibrations fonctionnelles selon le mainteneur, 18/12/2026, `gameinput.ini` fourni (Hybride, `FocusPolicy=Ignore`). Journaux privés (deux sessions, environ 2 et 4 min) : API v1 par `GameInputCreate` (pas de `GameInputInitialize` ni d'API v2), une manette Xbox 360 (045e:028e via SDL3), aucune erreur ni déconnexion, toutes les demandes de vibration transmises sans erreur ; le jeu demande `DisableBackgroundInput` (0x1), ignoré par défaut. Le jeu livre `redist/GameInputRedist.msi`, sans effet sur notre DLL. |
+| DreamWorks Shrek 2 Remastered, RENNSPORT | 1.3.0-rc.1 | Batocera 44 / Proton | ✅ Gestion de l'arrière-plan (`SetFocusPolicy`) confirmée fonctionnelle par le mainteneur, 18/12/2026. Depuis la 1.4.0-rc.1, ce comportement est optionnel (`FocusPolicy=Honor`). Détails de session non précisés. |
 | RENNSPORT | RC5 (logique de 0.1.0) | Batocera 44 / Proton | Historique : commandes, vibrations fonctionnelles sur manette motorisée, reconnexion. Un seul joueur en jeu, pas de certification multijoueur. |
 
 ## Candidats prioritaires / High-priority candidates
