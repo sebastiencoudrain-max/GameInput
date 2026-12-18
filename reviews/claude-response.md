@@ -1256,3 +1256,41 @@ Non vérifié :
 - retour de force réel (un joystick virtuel SDL n'a pas d'haptique) ;
 - ce que Wine/Proton expose à SDL3 (type de volant, haptique, gyroscope, batterie) ;
 - tout matériel réel.
+
+## Candidate 1.6.0-rc.1 — fichier de correspondances SDL3 et journal des appareils SDL (18/12/2026, à la demande de Sébastien)
+
+Branche `candidate/unified-1.6.0-rc.1`, PR #7.
+
+**Contexte.** Sébastien a essayé le mode HID brut de Proton (hidraw activé, SDL de Proton désactivé). Résultats :
+- en filaire, la manette Xbox One est vue sous sa vraie identité (`045e:02ea`, moteurs de gâchettes), mais la liaison est instable ;
+- la manette HORI (`0f0d:00ee`) est mal mappée ;
+- le Bluetooth ne passe pas.
+
+L'objectif fixé par Sébastien : faire fonctionner au moins le mode HID brut en filaire. Le Bluetooth est hors du champ de cette version.
+
+1. **`[SDL3] MappingsFile`**
+   - Fichier SDL_GameControllerDB chargé après `SDL_INIT_GAMEPAD` via `SDL_AddGamepadMappingsFromIO`.
+   - Seules les lignes `platform:Windows` comptent, comme dans SDL.
+   - Jamais appliqué à un SDL partagé avec le jeu, jamais bloquant, plafond de 4 Mio.
+   - Une ligne de bilan `sdl mappings`.
+2. **Lignes `sdl device`.** Une par instance SDL : rôle, bus déclaré, pilote SDL (octet de signature du GUID), VID/PID, type, source du mapping, GUID, nom, chemin. Elles servent à diagnostiquer le mode brut et à écrire une correspondance.
+3. **Tests.**
+   - Suite portable `sdl_mappings` (24 suites au total).
+   - Sonde SDK v1 : une manette virtuelle SDL que SDL ne reconnaît pas devient une manette fonctionnelle grâce au fichier. Une exécution témoin sans fichier vérifie qu'elle reste invisible.
+
+**Relecture indépendante** par un agent, sur le code, sans mes conclusions. Aucun défaut bloquant. Points corrigés :
+- le résumé suit SDL de plus près : une ligne avec espace initial est comptée comme invalide, et un `platform:` préfixe de `Windows` est accepté ;
+- `mapping=file` respecte le CRC écrit dans le fichier, et la passe sans version n'est faite que pour les GUID avec VID et PID ;
+- la limite de 256 lignes couvre aussi les lignes `gone` ;
+- le diagnostic ne refait le travail que si la liste SDL change ;
+- `type=unknown` remplace `standard` pour un type inconnu ;
+- un fichier en UTF-16 est signalé (`status=utf16_unsupported`).
+
+Documenté :
+- les chemins absolus sous Wine (`Z:\…`) ;
+- le GUID qui doit correspondre au pilote SDL (`directinput` ou `hidapi`).
+
+**Non vérifié :**
+- compilation MSVC en local (pas de SDK ici ; c'est la CI qui la fait) ;
+- comportement réel du mode hidraw de Proton ;
+- stabilité de la manette Xbox One filaire, que les nouvelles lignes doivent éclairer.

@@ -116,6 +116,7 @@ MappingsFile=gamecontrollerdb.txt
 
 - Vide (**fourni**) : seules les correspondances intégrées à SDL sont utilisées.
 - Seules les lignes marquées `platform:Windows` comptent, même sous Linux : notre fichier utilise la version Windows de SDL à l'intérieur de Wine.
+- Fichier ailleurs qu'à côté de la DLL : donnez un chemin Windows avec une lettre de lecteur, par exemple `Z:\userdata\gamecontrollerdb.txt` pour un dossier Linux. Enregistrez le fichier en UTF-8 (pas en « Unicode »).
 - Votre manette n'est pas dans le fichier ? Le journal donne son identifiant (`guid=…` sur la ligne `sdl device`) : il permet de créer une ligne pour elle. Voir [Dépannage → boutons mélangés](DEPANNAGE.md#correspondances).
 
 ## Les autres réglages : ne pas y toucher
