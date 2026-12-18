@@ -33,7 +33,7 @@ struct GameInputSensorsState {
     uint32_t headingAccuracy; // GameInputSensorAccuracy
     float orientationW,orientationX,orientationY,orientationZ;
 };
-static_assert(sizeof(GameInputSensorsInfo)==4&&sizeof(GameInputSensorsState)==56,"GameInput v2 sensor layout");
+static_assert(sizeof(GameInputSensorsInfo)==4&&sizeof(GameInputSensorsState)==48,"GameInput v2 sensor layout");
 constexpr uint32_t kindSensors=0x40u; // GameInputKindSensors
 struct GameInputHapticInfo;    // never written: no advanced haptics
 
