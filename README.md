@@ -2,7 +2,7 @@
 
 **Community compatibility project, not the Microsoft GameInput runtime.** / Projet communautaire de compatibilité, non affilié à Microsoft.
 
-**GameInput unified 0.1.0 — first stable unified release, based on the accepted RC5 runtime.** Scoped to maintainer-reported RENNSPORT gameplay on Batocera 44 / Proton. Other systems and games await community reports. / Première stable unifiée, recette limitée à ce périmètre.
+**GameInput unified 0.1.1-rc.1 — maintenance candidate; stable 0.1.0 remains Latest.** The stable acceptance is scoped to RENNSPORT on Batocera 44 / Proton. The candidate must pass its own CI and physical regression checks. / La stable reste la version recommandée.
 
 The unified game-local DLL implements a partial GameInput v0/v1 compatibility layer for Windows games, including selected Wine/Proton runners. It supports XInput, SDL3, automatic startup selection and conservative Hybrid; adaptive handoff is opt-in research. It is not Microsoft's runtime and does not claim full API conformance.
 
@@ -14,6 +14,7 @@ The unified game-local DLL implements a partial GameInput v0/v1 compatibility la
 | GameInput2XInput 1.6.0 RC1 | Independent XInput candidate | [Pre-release](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/v1.6.0-rc1) |
 | GameInput2SDL3 POC 0.7.0 | Independent SDL3 experiment | [Pre-release](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/sdl3-poc-0.7.0) |
 | GameInput unified 0.1.0 | First stable unified release, scoped RC5 acceptance | [Unified stable](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/gameinput-unified-0.1.0) — choose actual EXE architecture |
+| GameInput unified 0.1.1-rc.1 | Maintenance candidate, not physically accepted | CI artifacts for the exact revision after successful gates |
 
 Do not mix DLLs and INIs from different engines or install in a system directory. For stable XInput installation, use the [stable branch README](https://github.com/sebastiencoudrain-max/GameInput/tree/master). For this unified release, follow the instructions below.
 

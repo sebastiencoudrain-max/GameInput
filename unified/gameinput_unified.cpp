@@ -25,8 +25,10 @@
 #include "callback_registry.hpp"
 #include "observation.hpp"
 #include "adjacent_history.hpp"
+#include "published_state.hpp"
 #include "../backends/sdl3/sdl3_poc/owner_loop.hpp"
 #include "trace.hpp"
+#include "trace_reports.hpp"
 #include "backend_loader.hpp"
 #include "hybrid_backend.hpp"
 #include <SDL3/SDL_main.h>
@@ -36,6 +38,8 @@
 #include <mutex>
 #include <new>
 
+// Build-generated from unified/VERSION, also used by the PE resource.
+#include "version_generated.h"
 // Delay-loaded SDL3 imports are resolved only after a local module is admitted.
 extern "C" const PfnDliHook __pfnDliNotifyHook2 = unified::delayHook;
 namespace gi1=GameInput::v1;
@@ -214,6 +218,8 @@ public:
     Reading(Device& d,Snapshot s):device_(d),value_(s),v1_(*this){device_.AddRef();}
     ~Reading(){device_.Release();}
     const Snapshot& snapshot() const noexcept{return value_;}
+    // Identity only, no AddRef: valid while this reading is owned (it holds device_).
+    const IGameInputDevice* deviceRaw() const noexcept{return &device_;}
     bool permitsTemporal(uint64_t timestamp)const noexcept{return device_.permitsTemporal(timestamp);}
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void** out) noexcept override{return query<::IGameInputReading,gi1::IGameInputReading>(this,&v1_,id,out);}
     GameInputKind STDMETHODCALLTYPE GetInputKind() noexcept override{return GameInputKindGamepad;}
@@ -262,12 +268,6 @@ struct Runtime {
     const unified::Mode mode;
     const uint32_t rumblePulseMs;
     const bool heldEnabled;
-    std::mutex stateLock;
-    std::atomic<uint64_t> lastFrame{0},readCount{0},readErrors{0};
-    std::atomic<uint64_t> noReading{0},oldReference{0},missingDevice{0},staleFrame{0},otherErrors{0};
-    // Read counters are protected by stateLock, copied before any trace I/O.
-    using AdjacentCounts=std::array<uint64_t,static_cast<std::size_t>(unified::AdjacentReason::count)>;
-    AdjacentCounts nextCounts{},previousCounts{};
     // v0 core includes forwarded v1 operations; v1 entry counters reveal
     // calls at the actual modern interface, including early validation failures.
     std::atomic<uint64_t> coreCurrent{0},coreCurrentGlobal{0},coreNext{0},corePrevious{0},coreTemporal{0};
@@ -277,11 +277,20 @@ struct Runtime {
     uint64_t lastXInputReport=0,hybridStopSince=0;
     bool hybridStopWarned=false;
     struct PendingMotor {Lease lease;Motors value;uint32_t duration;uint64_t issued;};
-    std::map<uint64_t,PendingMotor> pendingMotors;
-    // Held only: keep stop edges separate from coalesced latest starts.
-    std::map<uint64_t,PendingMotor> pendingHeldStops;
     struct Credit {Lease lease;uint64_t returned;};
-    std::map<uint64_t,Credit> pendingCredits;
+    // Mutated by game threads (queueMotor, getCurrent credits): lock only.
+    struct Pending {
+        std::map<uint64_t,PendingMotor> motors;
+        // Held only: keep stop edges separate from coalesced latest starts.
+        std::map<uint64_t,PendingMotor> heldStops;
+        std::map<uint64_t,Credit> credits;
+    };
+    // Everything formerly guarded by stateLock, with the same rules; see
+    // published_state.hpp. Owner mutates; readers only through state.read().
+    using Published=unified::PublishedState<std::shared_ptr<Device>,std::shared_ptr<Reading>,Pending>;
+    using Data=Published::Data;
+    Published state;
+    using AdjacentCounts=unified::AdjacentCounts;
     // Never destroyed from loader lock. The module is pinned; owner explicitly closes.
     std::unique_ptr<Backend> backend;
     std::unique_ptr<unified::Win32XInputTransport> xtransport;
@@ -290,13 +299,8 @@ struct Runtime {
     unified::HybridBackend* hybridPort=nullptr;
     std::unique_ptr<InputBackend> port;
     std::unique_ptr<InputSession> session;
-    std::map<uint64_t,std::shared_ptr<Device>> devices;
-    std::map<uint64_t,std::shared_ptr<Reading>> latest;
-    std::vector<uint64_t> readable; // successful observations in the last published poll
-    History<std::shared_ptr<Reading>> history;
     Callbacks callbacks;
     std::map<uint64_t,std::vector<Event>> deferredEnumeration;
-    std::atomic<bool> closed{false};
     bool refreshing=false;
     explicit Runtime(Worker* w,unified::Mode selected,unified::XInputBinding binding,const unified::HybridConfig& hybrid,uint32_t pulseMs,unified::HeldConfig held)
         :worker(w),gameMode(true),mode(selected),rumblePulseMs(pulseMs),heldEnabled(held.enabled&&selected==unified::Mode::xinput),hybridPrimary(hybrid.primary) {
@@ -318,7 +322,7 @@ struct Runtime {
     }
     bool owns()const noexcept{return worker?worker->owns():std::this_thread::get_id()==owner;}
     template<class F> HRESULT dispatch(F&& f,bool waitForRoom=false) {
-        if(closed)return GAMEINPUT_E_DEVICE_DISCONNECTED;
+        if(state.closed())return GAMEINPUT_E_DEVICE_DISCONNECTED;
         if(owns())return std::forward<F>(f)();
         if(!worker)return RPC_E_WRONG_THREAD;
         auto r=worker->invoke(std::forward<F>(f),waitForRoom);
@@ -326,35 +330,21 @@ struct Runtime {
         if(r.status==DispatchStatus::closed)return GAMEINPUT_E_DEVICE_DISCONNECTED;
         return r.value;
     }
+    static constexpr unified::ReadStatus readStatus{GAMEINPUT_E_DEVICE_DISCONNECTED,GAMEINPUT_E_READING_NOT_FOUND,
+        GAMEINPUT_E_REFERENCE_READING_TOO_OLD,GAMEINPUT_E_DEVICE_NOT_FOUND,GAMEINPUT_E_DEVICE_DISCONNECTED,E_FAIL};
+    // f(Data&) runs under the published-state lock: no I/O, no callbacks.
     template<class F> HRESULT readDispatch(F&& f) {
-        if(!gameMode)return dispatch(std::forward<F>(f));
+        // Non-game profile (unused: gameMode is always true) refreshes on the
+        // owner first, then reads under the lock, instead of inside the reader.
+        if(!gameMode)return dispatch([&]()->HRESULT{const auto hr=refresh();if(FAILED(hr))return hr;return state.locked(f);});
         // Game profile never waits behind a game callback for a read.
         // Lock only the committed values, not SDL IO or user callbacks.
-        std::lock_guard<std::mutex> guard(stateLock);
-        if(closed)return GAMEINPUT_E_DEVICE_DISCONNECTED;
-        const auto stamp=lastFrame.load();
-        if(!stamp||micros()-stamp>500000u){++readErrors;++staleFrame;return E_FAIL;}
-        const auto result=std::forward<F>(f)();
-        if(SUCCEEDED(result))++readCount;
-        else {
-            if(result==GAMEINPUT_E_READING_NOT_FOUND)++noReading;
-            else {
-                ++readErrors;
-                if(result==GAMEINPUT_E_REFERENCE_READING_TOO_OLD)++oldReference;
-                else if(result==GAMEINPUT_E_DEVICE_NOT_FOUND||result==GAMEINPUT_E_DEVICE_DISCONNECTED)++missingDevice;
-                else ++otherErrors;
-            }
-        }
-        return result;
+        return state.read(readStatus,[]{return micros();},std::forward<F>(f));
     }
-    uint64_t epochFor(IGameInputDevice* device,bool includeHistory=false) const noexcept {
-        if(!device)return 0;
-        for(const auto& item:devices)if(device==static_cast<IGameInputDevice*>(item.second.get()))return item.first;
-        if(includeHistory)for(const auto& e:history.entries()){
-            Ref<IGameInputDevice> d;e.value->GetDevice(&d.p);
-            if(device==d.p)return e.snapshot.epoch;
-        }
-        return UINT64_MAX;
+    // Data under lock, or state.ownerView() on the owner.
+    template<class D> static uint64_t epochFor(const D& d,IGameInputDevice* device,bool includeHistory=false) noexcept {
+        return unified::epochFor(d,static_cast<const IGameInputDevice*>(device),includeHistory,
+            [](const std::shared_ptr<Reading>& r){return r->deviceRaw();});
     }
     void reportXInput(bool final=false) noexcept {
         if(!xtransport||!gameTrace.load())return;
@@ -382,8 +372,7 @@ struct Runtime {
     void drainHeld() {
         std::map<uint64_t,PendingMotor> starts,stops;
         std::map<uint64_t,Credit> credits;
-        {std::lock_guard<std::mutex> lock(stateLock);
-        starts.swap(pendingMotors);stops.swap(pendingHeldStops);credits.swap(pendingCredits);}
+        state.locked([&](Data& d){starts.swap(d.extra.motors);stops.swap(d.extra.heldStops);credits.swap(d.extra.credits);});
         auto& heldPort=heldBackend();
         bool stopFailed=false;
         for(const auto& item:stops){
@@ -426,52 +415,43 @@ struct Runtime {
     void reportReadingHistory(bool final=false) noexcept {
         if(!gameTrace.load())return;
         AdjacentCounts forward{},backward{};
-        {std::lock_guard<std::mutex> guard(stateLock);forward=nextCounts;backward=previousCounts;}
-        const auto report=[&](const char* direction,const AdjacentCounts& c){
-            trace("adjacent direction=%s retained_found=%llu retained_end=%llu quiet_current_end=%llu current_other_filter=%llu current_previous=%llu current_unavailable=%llu unknown_reference=%llu final=%u",
-                direction,static_cast<unsigned long long>(c[0]),static_cast<unsigned long long>(c[1]),
-                static_cast<unsigned long long>(c[2]),static_cast<unsigned long long>(c[3]),
-                static_cast<unsigned long long>(c[4]),static_cast<unsigned long long>(c[5]),
-                static_cast<unsigned long long>(c[6]),static_cast<unsigned>(final));
-        };
-        report("next",forward);report("previous",backward);
-        trace("api_reads core_current=%llu core_current_global=%llu core_next=%llu core_previous=%llu core_temporal=%llu v1_current=%llu v1_next=%llu v1_previous=%llu final=%u",
-            static_cast<unsigned long long>(coreCurrent.load()),static_cast<unsigned long long>(coreCurrentGlobal.load()),
-            static_cast<unsigned long long>(coreNext.load()),static_cast<unsigned long long>(corePrevious.load()),
-            static_cast<unsigned long long>(coreTemporal.load()),static_cast<unsigned long long>(v1Current.load()),
-            static_cast<unsigned long long>(v1Next.load()),static_cast<unsigned long long>(v1Previous.load()),static_cast<unsigned>(final));
+        state.locked([&](Data& d){forward=d.nextCounts;backward=d.previousCounts;});
+        const auto emit=[](const char* fmt,auto... args){trace(fmt,args...);};
+        unified::traceAdjacentReport(emit,"next",forward,final);
+        unified::traceAdjacentReport(emit,"previous",backward,final);
+        unified::traceApiReport(emit,{coreCurrent.load(),coreCurrentGlobal.load(),coreNext.load(),
+            corePrevious.load(),coreTemporal.load(),v1Current.load(),v1Next.load(),v1Previous.load()},final);
         const auto now=micros();
+        // Owner-only unlocked view: only the owner mutates these collections.
+        const auto view=state.ownerView();
+        const auto& history=view.history;const auto& latest=view.latest;const auto& readable=view.readable;
         const auto& entries=history.entries();
-        trace("history_window size=%u capacity=512 oldest_order=%llu newest_order=%llu final=%u",
-            static_cast<unsigned>(entries.size()),
-            static_cast<unsigned long long>(entries.empty()?0:entries.front().snapshot.order),
-            static_cast<unsigned long long>(entries.empty()?0:entries.back().snapshot.order),static_cast<unsigned>(final));
-        // These collections are mutated only on this owner, readers cannot
-        // change them. Bounded by current devices and 512 retained entries.
+        unified::traceHistoryWindowReport(emit,static_cast<unsigned>(entries.size()),
+            entries.empty()?0:entries.front().snapshot.order,entries.empty()?0:entries.back().snapshot.order,final);
+        // Bounded by current devices and 512 retained entries.
         for(const auto& item:latest){
             const auto& snapshot=item.second->snapshot();
             const auto retained=std::count_if(entries.begin(),entries.end(),[&](const auto& e){return e.snapshot.epoch==item.first;});
-            trace("history_device id=%u epoch=%llu sequence=%llu latest_order=%llu age_ms=%llu retained=%u latest_in_ring=%u readable=%u final=%u",
-                static_cast<unsigned>(snapshot.id),static_cast<unsigned long long>(item.first),
-                static_cast<unsigned long long>(snapshot.sequence),static_cast<unsigned long long>(snapshot.order),
-                static_cast<unsigned long long>(now>=snapshot.timestamp?(now-snapshot.timestamp)/1000u:0),
-                static_cast<unsigned>(retained),static_cast<unsigned>(history.byOrder(snapshot.order)!=nullptr),
-                static_cast<unsigned>(std::find(readable.begin(),readable.end(),item.first)!=readable.end()),static_cast<unsigned>(final));
+            unified::traceHistoryDeviceReport(emit,{static_cast<unsigned>(snapshot.id),item.first,
+                snapshot.sequence,snapshot.order,now>=snapshot.timestamp?(now-snapshot.timestamp)/1000u:0,
+                static_cast<unsigned>(retained),history.byOrder(snapshot.order)!=nullptr,
+                std::find(readable.begin(),readable.end(),item.first)!=readable.end()},final);
         }
     }
     void reportHeartbeat(bool final=false) noexcept {
         if(!gameTrace.load())return;
-        trace("heartbeat devices=%u history=%u reads=%llu errors=%llu no_reading=%llu legacy_errors=%llu old_reference=%llu missing_device=%llu stale_frame=%llu other=%llu partial_frames=%llu final=%u",
-            static_cast<unsigned>(devices.size()),static_cast<unsigned>(history.entries().size()),
-            static_cast<unsigned long long>(readCount.load()),static_cast<unsigned long long>(readErrors.load()),
-            static_cast<unsigned long long>(noReading.load()),static_cast<unsigned long long>(readErrors.load()+noReading.load()),static_cast<unsigned long long>(oldReference.load()),
-            static_cast<unsigned long long>(missingDevice.load()),static_cast<unsigned long long>(staleFrame.load()),
-            static_cast<unsigned long long>(otherErrors.load()),static_cast<unsigned long long>(partialFrames),static_cast<unsigned>(final));
+        const auto view=state.ownerView();
+        const auto& c=state.counters;
+        const auto emit=[](const char* fmt,auto... args){trace(fmt,args...);};
+        unified::traceHeartbeatReport(emit,{static_cast<unsigned>(view.devices.size()),
+            static_cast<unsigned>(view.history.entries().size()),c.reads.load(),c.errors.load(),
+            c.noReading.load(),c.oldReference.load(),c.missingDevice.load(),c.staleFrame.load(),
+            c.other.load(),partialFrames},final);
         reportReadingHistory(final);
     }
     HRESULT refresh() {
         if(!owns())return RPC_E_WRONG_THREAD;
-        if(closed)return GAMEINPUT_E_DEVICE_DISCONNECTED;
+        if(state.closed())return GAMEINPUT_E_DEVICE_DISCONNECTED;
         // A callback may read the already committed frame, never pump recursively.
         if(refreshing||callbacks.busy())return S_OK;
         struct Guard {bool& flag;explicit Guard(bool& f):flag(f){flag=true;}~Guard(){flag=false;}} guard(refreshing);
@@ -538,7 +518,13 @@ struct Runtime {
         if(partial)++partialFrames;
         std::vector<Event> events;
         std::vector<std::pair<uint64_t,unified::ObservationDiagnostic>> notices;
-        {std::lock_guard<std::mutex> guardState(stateLock);
+        // Topology lines are traced after the lock (0.1.0 wrote them inside it).
+        struct TopologyNote {bool connect;unsigned id,vendor,product,rumble,trigger;uint64_t epoch;};
+        std::vector<TopologyNote> topology;
+        state.locked([&](Data& published){
+        // Same body as 0.1.0, names bound to the published collections.
+        auto& devices=published.devices;auto& latest=published.latest;auto& readable=published.readable;
+        auto& history=published.history;auto& pending=published.extra;
         readable.clear();
         for(const auto& item:devices)item.second->invalidateObservation();
         if(complete){
@@ -547,8 +533,8 @@ struct Runtime {
                 const auto found=std::find_if(frame.batch.controllers.begin(),frame.batch.controllers.end(),[token](const auto& c){return c.connection==token;});
                 if(found==frame.batch.controllers.end()){
                     it->second->disconnect();
-                    if(gameMode)trace("disconnect epoch=%llu",static_cast<unsigned long long>(it->first));
-                    pendingMotors.erase(it->first);pendingHeldStops.erase(it->first);pendingCredits.erase(it->first);
+                    if(gameMode)topology.push_back({false,0,0,0,0,0,it->first});
+                    pending.motors.erase(it->first);pending.heldStops.erase(it->first);pending.credits.erase(it->first);
                     events.push_back({it->second,{},micros(),GameInputDeviceNoStatus,connectedStatus});
                     latest.erase(it->first);it=devices.erase(it);
                 }else ++it;
@@ -556,7 +542,7 @@ struct Runtime {
             for(const auto& c:frame.batch.controllers)if(!devices.count(c.connection.epoch)){
                 auto d=adopt(new Device(*this,c,session->lease(c.connection)));
                 devices.emplace(c.connection.epoch,d);
-                if(gameMode)trace("connect id=%u epoch=%llu VID=%04x PID=%04x rumble=%u trigger=%u",static_cast<unsigned>(c.connection.id),static_cast<unsigned long long>(c.connection.epoch),static_cast<unsigned>(c.vendor),static_cast<unsigned>(c.product),static_cast<unsigned>(c.mainRumble),static_cast<unsigned>(c.triggerRumble));
+                if(gameMode)topology.push_back({true,static_cast<unsigned>(c.connection.id),static_cast<unsigned>(c.vendor),static_cast<unsigned>(c.product),static_cast<unsigned>(c.mainRumble),static_cast<unsigned>(c.triggerRumble),c.connection.epoch});
                 events.push_back({d,{},micros(),connectedStatus,GameInputDeviceNoStatus});
             }
         } // never publish topology from an incomplete inventory
@@ -596,9 +582,13 @@ struct Runtime {
             latest[s.epoch]=reading;
             if(history.append(s,reading))events.push_back({d,reading,s.timestamp,connectedStatus,connectedStatus});
         }
-        lastFrame=(complete||!readable.empty())?micros():0;
-        }
+        state.markFrame((complete||!readable.empty())?micros():0);
+        });
         // Trace rare diagnostic transitions outside the published-state lock.
+        for(const auto& t:topology){
+            if(t.connect)trace("connect id=%u epoch=%llu VID=%04x PID=%04x rumble=%u trigger=%u",t.id,static_cast<unsigned long long>(t.epoch),t.vendor,t.product,t.rumble,t.trigger);
+            else trace("disconnect epoch=%llu",static_cast<unsigned long long>(t.epoch));
+        }
         for(const auto& item:notices)trace("observation %s epoch=%llu uncertain_ms=%llu",
             item.second.notice==unified::ObservationNotice::recovered?"recovered":"unavailable",
             static_cast<unsigned long long>(item.first),static_cast<unsigned long long>(item.second.durationUs/1000u));
@@ -608,7 +598,7 @@ struct Runtime {
             if(heldEnabled)drainHeld();
             else {
             std::map<uint64_t,PendingMotor> output;
-            {std::lock_guard<std::mutex> lock(stateLock);output.swap(pendingMotors);}
+            state.locked([&](Data& d){output.swap(d.extra.motors);});
             // Drain explicit stops before starts across all active leases.
             // A failed stop makes the backend reject subsequent starts.
             for(bool startPass:{false,true})for(const auto& item:output){
@@ -627,45 +617,38 @@ struct Runtime {
         for(const auto& event:events)if(!callbacks.deliver(event))callbackOk=false;
         return complete&&callbackOk?S_OK:E_FAIL;
     }
-    HRESULT getCurrent(IGameInputDevice* device,IGameInputReading** out) {
-        if(!gameMode){const auto hr=refresh();if(FAILED(hr))return hr;}
-        const auto epoch=epochFor(device);
-        if(epoch==UINT64_MAX)return GAMEINPUT_E_DEVICE_DISCONNECTED;
-        Reading* result=nullptr;
-        for(const auto& item:latest)if((!epoch||item.first==epoch)&&std::find(readable.begin(),readable.end(),item.first)!=readable.end()){
-            if(!result||item.second->snapshot().order>result->snapshot().order)result=item.second.get();
-        }
-        if(!result)return GAMEINPUT_E_READING_NOT_FOUND;
+    HRESULT getCurrent(Data& d,IGameInputDevice* device,IGameInputReading** out) {
+        const auto epoch=epochFor(d,device);
+        if(epoch==unified::unknownEpoch)return GAMEINPUT_E_DEVICE_DISCONNECTED;
+        const auto* found=unified::selectCurrent(d,epoch);
+        if(!found)return GAMEINPUT_E_READING_NOT_FOUND;
+        Reading* result=found->get();
         if(heldEnabled){
             // Exact actually returned device, even for an unfiltered reading.
             // Credit collection is under readDispatch's published-state lock.
             const auto id=result->snapshot().epoch;
-            const auto deviceIt=devices.find(id);
-            if(deviceIt!=devices.end())pendingCredits[id]={deviceIt->second->lease(),micros()};
+            const auto deviceIt=d.devices.find(id);
+            if(deviceIt!=d.devices.end())d.extra.credits[id]={deviceIt->second->lease(),micros()};
         }
         result->AddRef();*out=result;return S_OK;
     }
-    HRESULT adjacent(IGameInputReading* reference,IGameInputDevice* device,bool next,IGameInputReading** out) {
+    HRESULT adjacent(Data& d,IGameInputReading* reference,IGameInputDevice* device,bool next,IGameInputReading** out) {
         if(!reference)return E_INVALIDARG;
-        if(!gameMode){const auto hr=refresh();if(FAILED(hr))return hr;}
-        const auto epoch=epochFor(device,true);
-        if(epoch==UINT64_MAX)return GAMEINPUT_E_DEVICE_NOT_FOUND;
-        const bool fresh=epoch&&std::find(readable.begin(),readable.end(),epoch)!=readable.end();
-        const auto result=unified::findAdjacent(history,latest,reference,epoch,next,fresh,
+        const auto epoch=epochFor(d,device,true);
+        if(epoch==unified::unknownEpoch)return GAMEINPUT_E_DEVICE_NOT_FOUND;
+        const auto result=unified::selectAdjacent(d,reference,epoch,next,gameTrace.load()!=nullptr,
             [](const auto& value){return static_cast<IGameInputReading*>(value.get());});
-        if(gameTrace.load())++(next?nextCounts:previousCounts)[static_cast<std::size_t>(result.reason)];
         if(result.value){(*result.value)->AddRef();*out=result.value->get();return S_OK;}
         return unified::adjacentNoReading(result.reason)?GAMEINPUT_E_READING_NOT_FOUND:GAMEINPUT_E_REFERENCE_READING_TOO_OLD;
     }
-    HRESULT temporal(uint64_t timestamp,IGameInputDevice* device,IGameInputReading** out) {
+    HRESULT temporal(Data& d,uint64_t timestamp,IGameInputDevice* device,IGameInputReading** out) {
         if(!device)return E_INVALIDARG;
-        if(!gameMode){const auto hr=refresh();if(FAILED(hr))return hr;}
-        const auto epoch=epochFor(device,true);
-        if(epoch==UINT64_MAX)return GAMEINPUT_E_DEVICE_NOT_FOUND;
+        const auto epoch=epochFor(d,device,true);
+        if(epoch==unified::unknownEpoch)return GAMEINPUT_E_DEVICE_NOT_FOUND;
         if(timestamp>micros())return GAMEINPUT_E_TIMESTAMP_OUT_OF_RANGE;
-        const auto* found=history.atOrBefore(timestamp,epoch);
-        if(!found||!found->value->permitsTemporal(timestamp))return GAMEINPUT_E_READING_NOT_FOUND;
-        found->value->AddRef();*out=found->value.get();return S_OK;
+        const auto* found=unified::selectTemporal(d,timestamp,epoch);
+        if(!found)return GAMEINPUT_E_READING_NOT_FOUND;
+        (*found)->AddRef();*out=found->get();return S_OK;
     }
     HRESULT addReading(const Callbacks::Scope& scope,IGameInputDevice* device,GameInputKind kind,
         float threshold,void* context,GameInputReadingCallback legacy,gi1::GameInputReadingCallback modern,GameInputCallbackToken* token) {
@@ -675,7 +658,7 @@ struct Runtime {
         if(!owns())return RPC_E_WRONG_THREAD;
         if(refreshing||callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);
         auto hr=refresh();if(FAILED(hr))return hr;
-        const auto epoch=epochFor(device);if(epoch==UINT64_MAX)return GAMEINPUT_E_DEVICE_NOT_FOUND;
+        const auto epoch=epochFor(state.ownerView(),device);if(epoch==unified::unknownEpoch)return GAMEINPUT_E_DEVICE_NOT_FOUND;
         bool quotaWarning=false;
         const auto id=callbacks.add(scope,[epoch,context,legacy,modern](uint64_t t,const Event& event){
             if(!event.reading||(epoch&&event.device->lease().connection.epoch!=epoch))return;
@@ -698,7 +681,7 @@ struct Runtime {
         if(!owns())return RPC_E_WRONG_THREAD;
         if(refreshing||callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);
         auto hr=refresh();if(FAILED(hr))return hr;
-        const auto epoch=epochFor(device);if(epoch==UINT64_MAX)return GAMEINPUT_E_DEVICE_NOT_FOUND;
+        const auto epoch=epochFor(state.ownerView(),device);if(epoch==unified::unknownEpoch)return GAMEINPUT_E_DEVICE_NOT_FOUND;
         bool quotaWarning=false;
         const auto id=callbacks.add(scope,[epoch,filter,context,legacy,modern](uint64_t t,const Event& event){
             if(event.reading||(epoch&&event.device->lease().connection.epoch!=epoch))return;
@@ -717,41 +700,41 @@ struct Runtime {
         if(enumeration==GameInputAsyncEnumeration){
             try{
                 std::vector<Event> initial;
-                for(const auto& item:devices)initial.push_back({item.second,{},micros(),connectedStatus,GameInputDeviceNoStatus});
+                for(const auto& item:state.ownerView().devices)initial.push_back({item.second,{},micros(),connectedStatus,GameInputDeviceNoStatus});
                 deferredEnumeration.emplace(id,std::move(initial));
             }catch(...){callbacks.remove(scope,id);throw;}
         }
         if(token)*token=id;
         if(gameMode)trace("device callback registered token=%llu enumeration=%u",static_cast<unsigned long long>(id),static_cast<unsigned>(enumeration));
         if(enumeration==GameInputBlockingEnumeration){
-            for(const auto& item:devices)if(!callbacks.enumerate(id,{item.second,{},micros(),connectedStatus,GameInputDeviceNoStatus})){
+            for(const auto& item:state.ownerView().devices)if(!callbacks.enumerate(id,{item.second,{},micros(),connectedStatus,GameInputDeviceNoStatus})){
                 callbacks.remove(scope,id);if(token)*token=0;return E_FAIL;
             }
         }
         return S_OK;
     }
-    HRESULT findDevice(const APP_LOCAL_DEVICE_ID* id,IGameInputDevice** out) {
-        if(!gameMode){const auto hr=refresh();if(FAILED(hr))return hr;}
-        for(const auto& d:devices)if(!std::memcmp(id,&d.second->GetDeviceInfo()->deviceId,sizeof(*id))){
-            d.second->AddRef();*out=d.second.get();return S_OK;
+    HRESULT findDevice(Data& d,const APP_LOCAL_DEVICE_ID* id,IGameInputDevice** out) {
+        for(const auto& item:d.devices)if(!std::memcmp(id,&item.second->GetDeviceInfo()->deviceId,sizeof(*id))){
+            item.second->AddRef();*out=item.second.get();return S_OK;
         }
         return GAMEINPUT_E_DEVICE_NOT_FOUND;
     }
     HRESULT queueMotor(Lease lease,Motors value,uint32_t duration) {
-        std::lock_guard<std::mutex> guard(stateLock);
-        if(closed||!devices.count(lease.connection.epoch))return GAMEINPUT_E_DEVICE_DISCONNECTED;
-        // Last value per generation, maximum number of active pads. No
-        // stale queued starts: worker checks age and session lease again.
-        const PendingMotor request{lease,value,duration,micros()};
-        if(heldEnabled&&(!duration||!(value.low||value.high||value.left||value.right))){
-            pendingHeldStops[lease.connection.epoch]=request;
-            pendingMotors.erase(lease.connection.epoch);
-            pendingCredits.erase(lease.connection.epoch);
-        }else pendingMotors[lease.connection.epoch]=request;
-        return S_OK;
+        return state.locked([&](Data& d)->HRESULT{
+            if(state.closed()||!d.devices.count(lease.connection.epoch))return GAMEINPUT_E_DEVICE_DISCONNECTED;
+            // Last value per generation, maximum number of active pads. No
+            // stale queued starts: worker checks age and session lease again.
+            const PendingMotor request{lease,value,duration,micros()};
+            if(heldEnabled&&(!duration||!(value.low||value.high||value.left||value.right))){
+                d.extra.heldStops[lease.connection.epoch]=request;
+                d.extra.motors.erase(lease.connection.epoch);
+                d.extra.credits.erase(lease.connection.epoch);
+            }else d.extra.motors[lease.connection.epoch]=request;
+            return S_OK;
+        });
     }
     HRESULT rumble(Lease lease,Motors value,uint32_t duration) {
-        if(closed)return GAMEINPUT_E_DEVICE_DISCONNECTED;
+        if(state.closed())return GAMEINPUT_E_DEVICE_DISCONNECTED;
         // Don't enter SDL from a reentrant SDL hook while the scan is in
         // progress. Our own callbacks execute after polling and may output.
         if(refreshing&&!callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);
@@ -762,14 +745,16 @@ struct Runtime {
     HRESULT shutdown() noexcept {
         if(!owns())return RPC_E_WRONG_THREAD;
         if(refreshing||callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);
-        if(closed)return S_FALSE;
-        closed=true;
+        if(state.closed())return S_FALSE;
+        state.close();
         reportHeartbeat(true);
         const auto result=session->close();
         callbacks.clear();deferredEnumeration.clear();
-        {std::lock_guard<std::mutex> guard(stateLock);
-        for(auto& d:devices)d.second->disconnect();
-        latest.clear();readable.clear();history.clear();devices.clear();pendingMotors.clear();pendingHeldStops.clear();pendingCredits.clear();}
+        state.locked([](Data& d){
+            for(auto& item:d.devices)item.second->disconnect();
+            d.latest.clear();d.readable.clear();d.history.clear();d.devices.clear();
+            d.extra.motors.clear();d.extra.heldStops.clear();d.extra.credits.clear();
+        });
         if(result!=Access::ok&&port)port->stopOutputs(); // best-effort retry on owner
         reportXInput(true);
         session.reset();port.reset();hybridPort=nullptr;xPort.reset();sdlPort.reset();backend.reset();xtransport.reset();
@@ -856,19 +841,19 @@ public:
         if(gameTrace.load()){++runtime_.coreCurrent;if(!device)++runtime_.coreCurrentGlobal;}
         if(!x)return E_POINTER;*x=nullptr;
         if(!(kind&GameInputKindGamepad))return GAMEINPUT_E_READING_NOT_FOUND;
-        return guarded([&]{return runtime_.readDispatch([&]{return runtime_.getCurrent(device,x);});});
+        return guarded([&]{return runtime_.readDispatch([&](Runtime::Data& d){return runtime_.getCurrent(d,device,x);});});
     }
     HRESULT adjacent(IGameInputReading* reference,GameInputKind kind,IGameInputDevice* device,IGameInputReading** x,bool next) noexcept {
         if(gameTrace.load())++(next?runtime_.coreNext:runtime_.corePrevious);
         if(!x)return E_POINTER;*x=nullptr;
         if(!(kind&GameInputKindGamepad))return GAMEINPUT_E_READING_NOT_FOUND;
-        return guarded([&]{return runtime_.readDispatch([&]{return runtime_.adjacent(reference,device,next,x);});});
+        return guarded([&]{return runtime_.readDispatch([&](Runtime::Data& d){return runtime_.adjacent(d,reference,device,next,x);});});
     }
     HRESULT STDMETHODCALLTYPE GetNextReading(IGameInputReading* r,GameInputKind k,IGameInputDevice* d,IGameInputReading** x) noexcept override{return adjacent(r,k,d,x,true);}
     HRESULT STDMETHODCALLTYPE GetPreviousReading(IGameInputReading* r,GameInputKind k,IGameInputDevice* d,IGameInputReading** x) noexcept override{return adjacent(r,k,d,x,false);}
     HRESULT STDMETHODCALLTYPE GetTemporalReading(uint64_t t,IGameInputDevice* d,IGameInputReading** x) noexcept override{
         if(gameTrace.load())++runtime_.coreTemporal;
-        if(!x)return E_POINTER;*x=nullptr;return guarded([&]{return runtime_.readDispatch([&]{return runtime_.temporal(t,d,x);});});
+        if(!x)return E_POINTER;*x=nullptr;return guarded([&]{return runtime_.readDispatch([&](Runtime::Data& data){return runtime_.temporal(data,t,d,x);});});
     }
     HRESULT STDMETHODCALLTYPE RegisterReadingCallback(IGameInputDevice* d,GameInputKind k,float threshold,void* context,GameInputReadingCallback cb,GameInputCallbackToken* t) noexcept override{
         if(t)*t=0;return guarded([&]{if(runtime_.gameMode&&runtime_.callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);return runtime_.dispatch([&]{return runtime_.addReading(scope_,d,k,threshold,context,cb,nullptr,t);});});
@@ -889,7 +874,7 @@ public:
     HRESULT STDMETHODCALLTYPE CreateAggregateDevice(GameInputKind,IGameInputDevice** x) noexcept override{return unsupported(x);}
     HRESULT STDMETHODCALLTYPE FindDeviceFromId(const APP_LOCAL_DEVICE_ID* id,IGameInputDevice** x) noexcept override{
         if(!x)return E_POINTER;*x=nullptr;if(!id)return E_POINTER;
-        return guarded([&]{return runtime_.readDispatch([&]{return runtime_.findDevice(id,x);});});
+        return guarded([&]{return runtime_.readDispatch([&](Runtime::Data& d){return runtime_.findDevice(d,id,x);});});
     }
     HRESULT STDMETHODCALLTYPE FindDeviceFromObject(IUnknown*,IGameInputDevice** x) noexcept override{return unsupported(x);}
     HRESULT STDMETHODCALLTYPE FindDeviceFromPlatformHandle(HANDLE,IGameInputDevice** x) noexcept override{return unsupported(x);}
@@ -986,7 +971,7 @@ extern "C" __declspec(dllexport) HRESULT WINAPI GameInputCreate(IGameInput** out
             std::lock_guard<std::mutex> lock(factoryLock);
             if(starting||stopping){trace("GameInputCreate reentrant or stopping rejected");return HRESULT_FROM_WIN32(ERROR_BUSY);}
             if(runtime){
-                if(runtime->closed)return GAMEINPUT_E_DEVICE_DISCONNECTED;
+                if(runtime->state.closed())return GAMEINPUT_E_DEVICE_DISCONNECTED;
                 *output=new Input(*runtime);return S_OK;
             }
             starting=true;
@@ -1001,7 +986,7 @@ extern "C" __declspec(dllexport) HRESULT WINAPI GameInputCreate(IGameInput** out
         }
         if(cfg.mode==unified::Mode::invalid){trace("invalid Backend/Hybrid configuration");return E_INVALIDARG;}
         trace("configuration environment backend_override=%u logging_override=%u",static_cast<unsigned>(cfg.envMode),static_cast<unsigned>(cfg.envLogging));
-        trace("GameInput unified 0.1.0-rc.5 requested=%s priority=%s,%s fallback=%u",
+        trace("GameInput unified " GAMEINPUT_UNIFIED_VERSION " requested=%s priority=%s,%s fallback=%u",
             unified::modeName(cfg.mode),unified::modeName(cfg.priority.first),unified::modeName(cfg.priority.second),
             static_cast<unsigned>(cfg.fallback));
         HMODULE module=nullptr;
@@ -1034,7 +1019,7 @@ extern "C" __declspec(dllexport) HRESULT WINAPI GameInputUnifiedShutdown() noexc
             std::lock_guard<std::mutex> lock(factoryLock);
             if(starting||stopping)return HRESULT_FROM_WIN32(ERROR_BUSY);
             if(!runtime)return S_FALSE;
-            if(runtime->closed)return S_FALSE;
+            if(runtime->state.closed())return S_FALSE;
             if(std::this_thread::get_id()!=initThread)return ownerWorker&&ownerWorker->owns()?HRESULT_FROM_WIN32(ERROR_BUSY):RPC_E_WRONG_THREAD;
             if(!ownerWorker&&(runtime->refreshing||runtime->callbacks.busy()))return HRESULT_FROM_WIN32(ERROR_BUSY);
             r=runtime;w=ownerWorker;stopping=true;
@@ -1045,7 +1030,7 @@ extern "C" __declspec(dllexport) HRESULT WINAPI GameInputUnifiedShutdown() noexc
         HRESULT hr=E_FAIL;
         if(w){if(w->stop())hr=workerClose;}
         else hr=r->shutdown();
-        if(r->closed&&(r->mode==unified::Mode::sdl3||r->mode==unified::Mode::hybrid))SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
+        if(r->state.closed()&&(r->mode==unified::Mode::sdl3||r->mode==unified::Mode::hybrid))SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
         {std::lock_guard<std::mutex> lock(factoryLock);stopping=false;}
         return hr;
     });
@@ -1067,7 +1052,7 @@ extern "C" __declspec(dllexport) HRESULT WINAPI GameInputUnifiedGetBackend(UINT3
     return guarded([&]()->HRESULT{
         std::lock_guard<std::mutex> lock(factoryLock);
         if(starting||stopping)return HRESULT_FROM_WIN32(ERROR_BUSY);
-        if(!runtime||runtime->closed)return S_FALSE;
+        if(!runtime||runtime->state.closed())return S_FALSE;
         *selected=runtime->mode==unified::Mode::xinput?1u:runtime->mode==unified::Mode::sdl3?2u:3u;
         return S_OK;
     });

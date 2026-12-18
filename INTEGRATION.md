@@ -1,6 +1,6 @@
 # Gameinput — integration branch / branche d'intégration
 
-**GameInput unified 0.1.0 — first scoped stable unified release, promoted from RC5 with no functional changes.** Specialized engines still build separately. Do not mix or overwrite their standalone DLLs. The maintainer accepted RC5 in RENNSPORT on Batocera 44/Proton; the new package is rebuilt and checked independently.
+**GameInput unified 0.1.1-rc.1 — maintenance candidate, stable 0.1.0 unchanged.** No new backend, ABI, defaults or upstream pins. The candidate must pass its own gates; prior physical acceptance applies to 0.1.0/RC5 only. Specialized engines remain independently maintained.
 
 The active monorepo `main` is the shared development and release source for the multi-backend GameInput runtime. The specialized branches remain independently maintained:
 

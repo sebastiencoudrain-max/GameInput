@@ -1,58 +1,46 @@
 #pragma once
 #include <windows.h>
+#include "trace_core.hpp"
 #include <atomic>
 #include <cstdarg>
-#include <cstdio>
-#include <mutex>
+#include <cstdint>
 #include <string>
 
 namespace gi_sdl {
+// Win32 adapter only. Format, 64 MiB cap and markers live in the portable,
+// tested unified::TraceCore. Keep diagnostics suitable for a long gameplay
+// session, while bounding disk use per process.
 class GameTrace {
-    HANDLE file_=INVALID_HANDLE_VALUE;
-    std::mutex lock_;
-    std::size_t bytes_=0;
-    bool capped_=false;
-    // Keep diagnostics suitable for a long gameplay session, while bounding
-    // disk use per process. Reserve room for an explicit terminal marker.
-    static constexpr std::size_t limit_=64u*1024u*1024u;
-    static constexpr std::size_t reserve_=256u;
+    struct FileSink {
+        HANDLE file=INVALID_HANDLE_VALUE;
+        bool write(const char* data,std::size_t size,std::size_t* written) noexcept {
+            DWORD count=0;
+            const BOOL ok=WriteFile(file,data,static_cast<DWORD>(size),&count,nullptr);
+            *written=count;return ok!=FALSE;
+        }
+        std::uint64_t now() noexcept {return GetTickCount64();}
+        unsigned long thread() noexcept {return static_cast<unsigned long>(GetCurrentThreadId());}
+    };
+    FileSink sink_;
+    unified::TraceCore<FileSink> core_{sink_};
 public:
     explicit GameTrace(const std::wstring& directory) {
         const auto name=directory+L"gameinput-unified-"+std::to_wstring(GetCurrentProcessId())+
             L"-"+std::to_wstring(GetTickCount64())+L".log";
-        file_=CreateFileW(name.c_str(),GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+        sink_.file=CreateFileW(name.c_str(),GENERIC_WRITE,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
     }
-    bool valid()const noexcept{return file_!=INVALID_HANDLE_VALUE;}
-    ~GameTrace(){if(valid())CloseHandle(file_);}
+    GameTrace(const GameTrace&)=delete;GameTrace& operator=(const GameTrace&)=delete;
+    bool valid()const noexcept{return sink_.file!=INVALID_HANDLE_VALUE;}
+    ~GameTrace(){if(valid())CloseHandle(sink_.file);}
     void line(const char* fmt,...) noexcept {
         if(!valid())return;
-        char message[768]{};
-        va_list args;va_start(args,fmt);const int n=std::vsnprintf(message,sizeof(message),fmt,args);va_end(args);
-        if(n<0||static_cast<std::size_t>(n)>=sizeof(message))return;
-        char line[896]{};
-        const int length=std::snprintf(line,sizeof(line),"%llu [tid=%lu] %s\r\n",
-            static_cast<unsigned long long>(GetTickCount64()),static_cast<unsigned long>(GetCurrentThreadId()),message);
-        if(length<=0||static_cast<std::size_t>(length)>=sizeof(line))return;
-        std::lock_guard<std::mutex> guard(lock_);
-        if(capped_)return;
-        if(bytes_+static_cast<std::size_t>(length)>limit_-reserve_){
-            char marker[reserve_]{};
-            const int size=std::snprintf(marker,sizeof(marker),"%llu [tid=%lu] trace_limit_reached bytes=%llu limit=%llu\r\n",
-                static_cast<unsigned long long>(GetTickCount64()),static_cast<unsigned long>(GetCurrentThreadId()),
-                static_cast<unsigned long long>(bytes_),static_cast<unsigned long long>(limit_));
-            DWORD written=0;
-            if(size>0&&static_cast<std::size_t>(size)<sizeof(marker))
-                WriteFile(file_,marker,static_cast<DWORD>(size),&written,nullptr);
-            capped_=true;
-            return;
-        }
-        DWORD written=0;
-        if(WriteFile(file_,line,static_cast<DWORD>(length),&written,nullptr))bytes_+=written;
+        va_list args;va_start(args,fmt);core_.vline(fmt,args);va_end(args);
     }
+    std::uint64_t droppedLong() const noexcept {return core_.droppedLong();}
+    std::uint64_t writeFailures() const noexcept {return core_.writeFailures();}
 };
 inline std::atomic<GameTrace*> gameTrace{nullptr};
 template<class... A> void trace(const char* fmt,A... a) noexcept {
     if(auto* t=gameTrace.load())t->line(fmt,a...);
 }
 }
-

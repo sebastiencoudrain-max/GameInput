@@ -2,6 +2,8 @@
 
 ## GameInput unified (main; historical Gameinput branch)
 
+- **0.1.1-rc.1** — maintenance: isolated published state and allocation-free report formatting, hotplug trace I/O outside the state lock, bounded writer tests (including partial writes), deterministic owner-loop and concurrent-state tests, one generated source for runtime and PE version. All journals are retained without automatic rotation or deletion; existing 64 MiB session cap and `rc5` schema remain. No ABI/backend/default changes; no new physical acceptance.
+
 - **0.1.0 (first unified stable)** — explicit maintainer promotion of the RC5 runtime with only version, package and documentation changes. Scoped RENNSPORT/Batocera 44/Proton acceptance includes input, reconnect and functional rumble; no native Windows or other platform certification. Hybrid/observation/Pulse defaults and standalone releases unchanged; experimental modes remain opt-in.
 
 - **0.1.0-rc.5** — quiet current reference: when the global journal evicts a still-current, freshly observed reading, filtered forward navigation for that exact device returns normal no-reading; global, other-device, previous, unavailable and truly expired references retain conservative errors. Bounded aggregate history and ABI read diagnostics, per-generation retention and change age, explicit final report, non-overwriting 64 MiB capped log. No physical acceptance yet.

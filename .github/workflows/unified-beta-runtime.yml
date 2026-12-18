@@ -1,4 +1,4 @@
-name: Gameinput unified 0.1.0 - fault isolation and adaptive runtime
+name: Gameinput unified - fault isolation and adaptive runtime
 on:
   push:
     branches: [main, migration/monorepo]
@@ -24,6 +24,14 @@ jobs:
           persist-credentials: false
       - run: python scripts/check-integration-sources.py
       - run: python scripts/check-unified-docs.py
+      - run: python scripts/test-unified-version.py
+      - name: Generate the shared runtime and resource version
+        shell: pwsh
+        run: |
+          $version = (Get-Content unified/VERSION -Raw).Trim()
+          python scripts/generate-unified-version.py build-version/version_generated.h
+          if ($LASTEXITCODE -ne 0) { throw 'Version generation failed' }
+          "UNIFIED_VERSION=$version" >> $env:GITHUB_ENV
       - name: Download pinned SDL3 Visual C++ release and verify integrity
         shell: pwsh
         run: |
@@ -76,12 +84,12 @@ jobs:
           if errorlevel 1 exit /b 1
           mkdir package
           mkdir fixtures
-          rc /nologo /fo package\version.res unified\version.rc
+          rc /nologo /Ibuild-version /fo package\version.res unified\version.rc
           if errorlevel 1 exit /b 1
-          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /LD /I"%SDL_INCLUDE%" /I"%GAMEINPUT_SDK_INCLUDE%" unified\gameinput_unified.cpp package\version.res /Fe:package\gameinput.dll /link "%SDL_LIB%" delayimp.lib /DELAYLOAD:SDL3.dll /IMPLIB:unified_runtime.lib
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /LD /Ibuild-version /I"%SDL_INCLUDE%" /I"%GAMEINPUT_SDK_INCLUDE%" unified\gameinput_unified.cpp package\version.res /Fe:package\gameinput.dll /link "%SDL_LIB%" delayimp.lib /DELAYLOAD:SDL3.dll /IMPLIB:unified_runtime.lib
           if errorlevel 1 exit /b 1
           del package\version.res
-          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /LD /DGAMEINPUT_UNIFIED_TEST_TRANSPORT /I"%SDL_INCLUDE%" /I"%GAMEINPUT_SDK_INCLUDE%" unified\gameinput_unified.cpp /Fe:fixtures\gameinput.dll /link "%SDL_LIB%" delayimp.lib /DELAYLOAD:SDL3.dll /IMPLIB:unified_fixture.lib
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /LD /Ibuild-version /DGAMEINPUT_UNIFIED_TEST_TRANSPORT /I"%SDL_INCLUDE%" /I"%GAMEINPUT_SDK_INCLUDE%" unified\gameinput_unified.cpp /Fe:fixtures\gameinput.dll /link "%SDL_LIB%" delayimp.lib /DELAYLOAD:SDL3.dll /IMPLIB:unified_fixture.lib
           if errorlevel 1 exit /b 1
           cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%GAMEINPUT_SDK_INCLUDE%" tests\unified\facade_probe_v0.cpp tests\unified\facade_probe_v1.cpp /Fe:facade_probe.exe
           if errorlevel 1 exit /b 1
@@ -106,6 +114,18 @@ jobs:
           cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT tests\unified\adjacent_history_tests.cpp /Fe:adjacent_history_tests.exe
           if errorlevel 1 exit /b 1
           adjacent_history_tests.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT tests\unified\published_state_tests.cpp /Fe:published_state_tests.exe
+          if errorlevel 1 exit /b 1
+          published_state_tests.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT tests\unified\trace_core_tests.cpp /Fe:trace_core_tests.exe
+          if errorlevel 1 exit /b 1
+          trace_core_tests.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT tests\unified\owner_loop_tests.cpp /Fe:owner_loop_tests.exe
+          if errorlevel 1 exit /b 1
+          owner_loop_tests.exe
           if errorlevel 1 exit /b 1
           cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%GAMEINPUT_SDK_INCLUDE%" tests\unified\history_facade_probe.cpp tests\unified\history_facade_probe_v1.cpp /Fe:history_facade_probe.exe
           if errorlevel 1 exit /b 1
@@ -412,6 +432,7 @@ jobs:
             $trace = Get-ChildItem 'gameinput-unified-*.log' -File
             if (@($trace).Count -ne 1) { throw 'History trace missing' }
             $content = Get-Content $trace.FullName
+            if (!($content | Select-String -Quiet -SimpleMatch "GameInput unified $env:UNIFIED_VERSION requested=")) { throw 'Runtime version mismatch' }
             if (!($content | Select-String -Quiet -Pattern 'adjacent direction=next .*quiet_current_end=[1-9][0-9]*.*final=1')) { throw 'Quiet current diagnostic absent' }
             if (!($content | Select-String -Quiet -Pattern 'api_reads .*v1_current=[1-9][0-9]* v1_next=[1-9][0-9]* v1_previous=[1-9][0-9]* final=1')) { throw 'ABI diagnostics absent' }
             if (!($content | Select-String -Quiet -Pattern 'history_window .*capacity=512 .*final=1') -or !($content | Select-String -Quiet -Pattern 'history_device .*latest_in_ring=[01] readable=[01] final=1')) { throw 'History diagnostics absent' }
@@ -422,11 +443,12 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $info = (Get-Item package/gameinput.dll).VersionInfo
-          if ($info.FileVersion -ne '0.1.0' -or $info.ProductVersion -ne '0.1.0' -or $info.IsPreRelease) { throw 'Wrong stable metadata' }
-          Copy-Item unified/gameinput.ini,unified/README.md,unified/TEST_FR.md,unified/RELEASE_NOTES_0.1.0.md,unified/VERSION,LICENSE,THIRD_PARTY_NOTICES.md,UPSTREAM_SOURCES.json,CHANGELOG.md package
+          if ($info.FileVersion -ne $env:UNIFIED_VERSION -or $info.ProductVersion -ne $env:UNIFIED_VERSION -or $info.IsPreRelease -ne ($env:UNIFIED_VERSION -match '-rc\.')) { throw 'Wrong version metadata' }
+          Copy-Item unified/gameinput.ini,unified/README.md,unified/TEST_FR.md,unified/VERSION,LICENSE,THIRD_PARTY_NOTICES.md,UPSTREAM_SOURCES.json,CHANGELOG.md package
+          Copy-Item "unified/RELEASE_NOTES_$env:UNIFIED_VERSION.md" package
           Copy-Item -LiteralPath $env:SDL_DLL -Destination package/SDL3.dll
           Copy-Item -LiteralPath $env:SDL_LICENSE -Destination package/SDL3-LICENSE.txt
-          @("Source: $env:GITHUB_SHA","Version: 0.1.0","Architecture: ${{ matrix.arch }}","Provided INI: Hybrid, XInput primary, correlation observation only; missing INI defaults to XInput") | Set-Content -Encoding ascii package/BUILD_INFO.txt
+          @("Source: $env:GITHUB_SHA","Version: $env:UNIFIED_VERSION","Architecture: ${{ matrix.arch }}","Provided INI: Hybrid, XInput primary, correlation observation only; missing INI defaults to XInput") | Set-Content -Encoding ascii package/BUILD_INFO.txt
           Push-Location package
           try {
             Get-ChildItem -File | Sort-Object Name | ForEach-Object {
@@ -435,6 +457,6 @@ jobs:
           } finally { Pop-Location }
       - uses: actions/upload-artifact@v4
         with:
-          name: gameinput-unified-0.1.0-${{ matrix.arch }}
+          name: gameinput-unified-${{ env.UNIFIED_VERSION }}-${{ matrix.arch }}
           path: package/
           if-no-files-found: error

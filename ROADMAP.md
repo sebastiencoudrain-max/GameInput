@@ -1,9 +1,11 @@
 # Roadmap / Feuille de route
 
-## Unified runtime (17 December 2026)
+## Unified runtime (18 December 2026)
 
 - **0.1.0 first stable:** explicit maintainer approval, based on RC5 without functional changes; scoped RENNSPORT/Batocera 44/Proton acceptance. Community reports cover additional games and systems as evidence becomes available.
-- **Next maintenance:** concurrent read/report stress, log-format and cap tests, retention across sessions. These are deferred hardening tasks, not features of 0.1.0. Rumble intensity investigation deferred; experimental policies opt-in.
+- **0.1.1-rc.1:** published state extraction, hotplug trace outside the lock, trace writer/report contract tests, owner-loop concurrency tests, generated version identity. Retain all logs (no automatic deletion). Candidate CI and physical regression still required.
+- **Next maintenance gates:** concurrent Windows v0/v1 façade stress through shutdown and actual read/report latency measurements before further optimization. Rumble intensity investigation deferred; experimental policies remain opt-in.
+- **0.2.0 discovery:** evidence-driven v0/v1 contract matrix, identity/generation/topology, ambiguous-correlation observation, HID/Steam Input research only and community probe/report improvements. Review each milestone before implementation; no new backend or expanded ABI promised.
 
 ## Historical standalone status (16 December 2026)
 

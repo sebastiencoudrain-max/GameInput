@@ -1,14 +1,14 @@
-# Recette physique courante — GameInput unifié 0.1.0 (FR)
+# Recette physique courante — GameInput unifié 0.1.1-rc.1 (FR)
 
 Document de recette vivant. Les recettes RC1–RC3 d’origine restent dans le dépôt pour traçabilité ; suivre ce fichier pour les essais de compatibilité de la version courante.
 
-La première stable reprend sans changement fonctionnel la RC5 acceptée par le mainteneur dans RENNSPORT sous Batocera 44/Proton. Les essais suivants forment une recette progressive, non une certification des systèmes non testés. Conserver RC5, RC4 et la DLL XInput indépendante séparément, sauvegarder les réglages du jeu, fermer RENNSPORT entre essais. Copier gameinput.dll, SDL3.dll et gameinput.ini (architecture de l'EXE). Garder Bluetooth Priority dans son état habituel ; noter son état dans le compte-rendu. Pas de modification du service.
+La stable 0.1.0 reste la référence acceptée dans RENNSPORT sous Batocera 44/Proton. Cette RC de maintenance doit être testée indépendamment ; vérifier en particulier les reconnexions, l’historique, la présence du bon numéro de version et la conservation des journaux des sessions précédentes. Les essais suivants forment une recette progressive, non une certification des systèmes non testés. Conserver RC5, RC4 et la DLL XInput indépendante séparément, sauvegarder les réglages du jeu, fermer RENNSPORT entre essais. Copier gameinput.dll, SDL3.dll et gameinput.ini (architecture de l'EXE). Garder Bluetooth Priority dans son état habituel ; noter son état dans le compte-rendu. Pas de modification du service.
 
 Renseigner : commit/artefact, architecture du véritable EXE, version de Batocera/Proton, modèles des manettes, USB/BT, état de Bluetooth Priority, jeu, priorité et INI exact. Conserver les logs par essai et distinguer un test non effectué d’un échec.
 
 ## A — non-régression (obligatoire)
 
-Mode=Hybrid, Correlation=Off, PairedOwner=Primary, ManualOwnership=false. D'abord Priority=XInput,SDL3 puis SDL3,XInput. Vérifier 3 visibles pour les 3 physiques, commandes, axes, vibrations, pas de sortie vers une autre manette, cycles démarrage/arrêt. Éteindre/reconnecter une manette à la fois et vérifier les événements. Refaire en Mode=XInput et Mode=SDL3 si nécessaire. Si échec, reprendre l'archive beta.4.
+Mode=Hybrid, Correlation=Off, PairedOwner=Primary, ManualOwnership=false. D'abord Priority=XInput,SDL3 puis SDL3,XInput. Vérifier 3 visibles pour les 3 physiques, commandes, axes, vibrations, pas de sortie vers une autre manette, cycles démarrage/arrêt. Éteindre/reconnecter une manette à la fois et vérifier les événements. Refaire en Mode=XInput et Mode=SDL3 si nécessaire. Si échec, reprendre l’archive stable 0.1.0.
 
 **Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :
 
