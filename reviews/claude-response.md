@@ -1203,7 +1203,7 @@ Branche `candidate/unified-1.4.0-rc.1`, créée depuis `main` 45547d8. Sébastie
 
 1. **Focus** : `[Input] FocusPolicy=Ignore` devient la valeur par défaut (INI fourni, clé absente ou invalide). `Honor` réactive le comportement 1.3.
 2. **`GameInputInitialize`** : c'est le point d'entrée de `GameInput.lib` dans les SDK NuGet récents (doc Microsoft : l'IID choisit la version ; repli sur `GameInputCreate` pour la v0 seulement si l'export manque).
-   - Les IID v0, v1 et v2 rendent le même objet que `GameInputCreate`.
+   - Les IID v0, v1 et v2 rendent ce que rend `GameInputCreate`, dans la version demandée.
    - Les autres versions reçoivent `E_NOINTERFACE`, et chaque IID demandé est journalisé.
 3. **API v2 partielle** : vues v2 de `IGameInput`, `IGameInputReading` et `IGameInputDevice`, avec le comportement v1.
    - Capteurs, haptique avancée et `DirectInputEscape` sont signalés absents.

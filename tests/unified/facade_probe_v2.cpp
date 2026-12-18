@@ -41,7 +41,9 @@ bool VerifyV2(HMODULE dll,IUnknown* base,bool fixture){
     CHECK2(__uuidof(gi2::IGameInputReading)==readingV2);
     CHECK2(__uuidof(gi2::IGameInputDevice)==deviceV2);
     GUID inputV1{};CHECK2(V1InterfaceIid(inputV1));
-    // GameInputInitialize: v0/v1/v2 give the same per-process object; other versions are refused.
+    // GameInputInitialize: v0/v1/v2 give a usable object of the requested version, exactly
+    // what GameInputCreate gives (this facade returns a new object per call, sharing
+    // the per-process runtime); other versions are refused.
     auto raw=GetProcAddress(dll,"GameInputInitialize");Initialize init=nullptr;
     static_assert(sizeof(init)==sizeof(raw));std::memcpy(&init,&raw,sizeof(init));
     CHECK2(init!=nullptr);
@@ -54,7 +56,12 @@ bool VerifyV2(HMODULE dll,IUnknown* base,bool fixture){
         void* p=nullptr;
         const HRESULT hr=init(*iid,&p);
         CHECK2(hr==S_OK&&p);
-        if(p){CHECK2(sameObject(static_cast<IUnknown*>(p),base));static_cast<IUnknown*>(p)->Release();}
+        if(p){
+            void* again=nullptr;
+            CHECK2(SUCCEEDED(static_cast<IUnknown*>(p)->QueryInterface(*iid,&again))&&again==p);
+            if(again)static_cast<IUnknown*>(again)->Release();
+            static_cast<IUnknown*>(p)->Release();
+        }
     }
     gi2::IGameInput* input=nullptr;
     CHECK2(SUCCEEDED(base->QueryInterface(__uuidof(gi2::IGameInput),reinterpret_cast<void**>(&input)))&&input);
