@@ -501,7 +501,7 @@ jobs:
                 'dispatcher created api=v1 ordinal=2 queued_work=0 callbacks=owner_thread',
                 'dispatcher created_v0=2 created_v1=2 create_failures=0 dispatch_calls=9 wait_handles=6 wait_failures=0 queued_work=0 callbacks=owner_thread final=1',
                 'api_gap name=v0_create_aggregate_device count=1 final=1',
-                'api_gap name=v1_find_device_from_platform_string count=2 final=1',
+                'api_gap name=v1_keyboard_layout_callback count=2 final=1',
                 'session_poll samples=[1-9][0-9]* .*final=1',
                 'session_topology connects=[1-9][0-9]* disconnects=[1-9][0-9]* .*final=1',
                 'session_output queued=[1-9][0-9]* .*final=1',
@@ -512,7 +512,7 @@ jobs:
               if (@($content | Select-String -Pattern 'session_poll .*final=0').Count -lt 2) { throw 'Periodic reporting absent' }
               $report = @(& $reporter $path fixture unknown)
               if ($LASTEXITCODE -ne 0) { throw 'Public report failed' }
-              foreach ($field in @("dll_version=$env:UNIFIED_VERSION","build=$env:GITHUB_SHA","arch=${{ matrix.arch }}",'evidence=fixture','final_report=1','api_gap.v0_create_aggregate_device=1','api_gap.v1_find_device_from_platform_string=2','dispatcher.created_v0=2','dispatcher.created_v1=2','dispatcher.dispatch_calls=9','dispatcher.wait_handles=6')) {
+              foreach ($field in @("dll_version=$env:UNIFIED_VERSION","build=$env:GITHUB_SHA","arch=${{ matrix.arch }}",'evidence=fixture','final_report=1','api_gap.v0_create_aggregate_device=1','api_gap.v1_keyboard_layout_callback=2','dispatcher.created_v0=2','dispatcher.created_v1=2','dispatcher.dispatch_calls=9','dispatcher.wait_handles=6')) {
                 if ($report -notcontains $field) { throw "Missing public report field $field" }
               }
               $report | Add-Content -LiteralPath $results
