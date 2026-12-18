@@ -99,7 +99,7 @@ bool VerifyV2(HMODULE dll,IUnknown* base,bool fixture){
             }
             gi2::IGameInputReading* previous=nullptr;
             const HRESULT adjacent=input->GetPreviousReading(r,gi2::GameInputKindGamepad,nullptr,&previous);
-            CHECK2(adjacent==S_OK||adjacent==GAMEINPUT_E_READING_NOT_FOUND);
+            CHECK2(adjacent==S_OK||adjacent==static_cast<HRESULT>(0x838a0003L)); // GAMEINPUT_E_READING_NOT_FOUND
             if(previous)previous->Release();
             r->Release();
         }
