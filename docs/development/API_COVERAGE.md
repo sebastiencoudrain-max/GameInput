@@ -80,33 +80,33 @@
 | IGameInputDevice | v0 | `SetRumbleState` | partial | Pulse (Held exp.) ; XInput : quatre moteurs -> deux | `facade_probe_v0.cpp`, `held_facade_probe.cpp`, `hybrid_facade_probe.cpp`, `stress_facade_probe.cpp` |
 | IGameInputDevice | v1 | `SetRumbleState` | partial | Pulse (Held exp.) ; XInput : quatre moteurs -> deux | `facade_probe_v0.cpp`, `held_facade_probe.cpp`, `hybrid_facade_probe.cpp`, `stress_facade_probe.cpp` |
 | IGameInputDevice | v2 | `SetRumbleState` | partial | Pulse (Held exp.) ; XInput : quatre moteurs -> deux | `facade_probe_v0.cpp`, `held_facade_probe.cpp`, `hybrid_facade_probe.cpp`, `stress_facade_probe.cpp` |
-| IGameInputReading | v0 | `GetArcadeStickState` | stub |  | — |
-| IGameInputReading | v1 | `GetArcadeStickState` | stub |  | — |
-| IGameInputReading | v2 | `GetArcadeStickState` | stub |  | — |
-| IGameInputReading | v0 | `GetControllerAxisCount` | stub |  | — |
-| IGameInputReading | v1 | `GetControllerAxisCount` | stub |  | — |
-| IGameInputReading | v2 | `GetControllerAxisCount` | stub |  | — |
-| IGameInputReading | v0 | `GetControllerAxisState` | stub |  | — |
-| IGameInputReading | v1 | `GetControllerAxisState` | stub |  | — |
-| IGameInputReading | v2 | `GetControllerAxisState` | stub |  | — |
-| IGameInputReading | v0 | `GetControllerButtonCount` | stub |  | — |
-| IGameInputReading | v1 | `GetControllerButtonCount` | stub |  | — |
-| IGameInputReading | v2 | `GetControllerButtonCount` | stub |  | — |
-| IGameInputReading | v0 | `GetControllerButtonState` | stub |  | — |
-| IGameInputReading | v1 | `GetControllerButtonState` | stub |  | — |
-| IGameInputReading | v2 | `GetControllerButtonState` | stub |  | — |
-| IGameInputReading | v0 | `GetControllerSwitchCount` | stub |  | — |
-| IGameInputReading | v1 | `GetControllerSwitchCount` | stub |  | — |
-| IGameInputReading | v2 | `GetControllerSwitchCount` | stub |  | — |
-| IGameInputReading | v0 | `GetControllerSwitchState` | stub |  | — |
-| IGameInputReading | v1 | `GetControllerSwitchState` | stub |  | — |
-| IGameInputReading | v2 | `GetControllerSwitchState` | stub |  | — |
+| IGameInputReading | v0 | `GetArcadeStickState` | partial | 1.5 : sticks arcade SDL3, correspondance heuristique | — |
+| IGameInputReading | v1 | `GetArcadeStickState` | partial | 1.5 : sticks arcade SDL3, correspondance heuristique | — |
+| IGameInputReading | v2 | `GetArcadeStickState` | partial | 1.5 : sticks arcade SDL3, correspondance heuristique | — |
+| IGameInputReading | v0 | `GetControllerAxisCount` | partial | 1.5 : joysticks SDL3 (volants, sticks, autres) ; 0 pour les manettes | — |
+| IGameInputReading | v1 | `GetControllerAxisCount` | partial | 1.5 : joysticks SDL3 (volants, sticks, autres) ; 0 pour les manettes | — |
+| IGameInputReading | v2 | `GetControllerAxisCount` | partial | 1.5 : joysticks SDL3 (volants, sticks, autres) ; 0 pour les manettes | — |
+| IGameInputReading | v0 | `GetControllerAxisState` | partial | 1.5 : joysticks SDL3, normalisé 0..1 | — |
+| IGameInputReading | v1 | `GetControllerAxisState` | partial | 1.5 : joysticks SDL3, normalisé 0..1 | — |
+| IGameInputReading | v2 | `GetControllerAxisState` | partial | 1.5 : joysticks SDL3, normalisé 0..1 | — |
+| IGameInputReading | v0 | `GetControllerButtonCount` | partial | 1.5 : joysticks SDL3 ; 0 pour les manettes | — |
+| IGameInputReading | v1 | `GetControllerButtonCount` | partial | 1.5 : joysticks SDL3 ; 0 pour les manettes | — |
+| IGameInputReading | v2 | `GetControllerButtonCount` | partial | 1.5 : joysticks SDL3 ; 0 pour les manettes | — |
+| IGameInputReading | v0 | `GetControllerButtonState` | partial | 1.5 : joysticks SDL3 | — |
+| IGameInputReading | v1 | `GetControllerButtonState` | partial | 1.5 : joysticks SDL3 | — |
+| IGameInputReading | v2 | `GetControllerButtonState` | partial | 1.5 : joysticks SDL3 | — |
+| IGameInputReading | v0 | `GetControllerSwitchCount` | partial | 1.5 : joysticks SDL3 (chapeaux) ; 0 pour les manettes | — |
+| IGameInputReading | v1 | `GetControllerSwitchCount` | partial | 1.5 : joysticks SDL3 (chapeaux) ; 0 pour les manettes | — |
+| IGameInputReading | v2 | `GetControllerSwitchCount` | partial | 1.5 : joysticks SDL3 (chapeaux) ; 0 pour les manettes | — |
+| IGameInputReading | v0 | `GetControllerSwitchState` | partial | 1.5 : joysticks SDL3, 8 directions | — |
+| IGameInputReading | v1 | `GetControllerSwitchState` | partial | 1.5 : joysticks SDL3, 8 directions | — |
+| IGameInputReading | v2 | `GetControllerSwitchState` | partial | 1.5 : joysticks SDL3, 8 directions | — |
 | IGameInputReading | v0 | `GetDevice` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v2.cpp`, `stress_facade_probe.cpp` |
 | IGameInputReading | v1 | `GetDevice` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v2.cpp`, `stress_facade_probe.cpp` |
 | IGameInputReading | v2 | `GetDevice` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v2.cpp`, `stress_facade_probe.cpp` |
-| IGameInputReading | v0 | `GetFlightStickState` | stub |  | — |
-| IGameInputReading | v1 | `GetFlightStickState` | stub |  | — |
-| IGameInputReading | v2 | `GetFlightStickState` | stub |  | — |
+| IGameInputReading | v0 | `GetFlightStickState` | partial | 1.5 : joysticks de vol SDL3, correspondance heuristique | — |
+| IGameInputReading | v1 | `GetFlightStickState` | partial | 1.5 : joysticks de vol SDL3, correspondance heuristique | — |
+| IGameInputReading | v2 | `GetFlightStickState` | partial | 1.5 : joysticks de vol SDL3, correspondance heuristique | — |
 | IGameInputReading | v0 | `GetGamepadState` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `history_facade_probe.cpp` (+3) |
 | IGameInputReading | v1 | `GetGamepadState` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `history_facade_probe.cpp` (+3) |
 | IGameInputReading | v2 | `GetGamepadState` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `history_facade_probe.cpp` (+3) |
@@ -123,9 +123,9 @@
 | IGameInputReading | v0 | `GetMouseState` | stub |  | — |
 | IGameInputReading | v1 | `GetMouseState` | stub |  | — |
 | IGameInputReading | v2 | `GetMouseState` | stub |  | — |
-| IGameInputReading | v0 | `GetRacingWheelState` | stub |  | — |
-| IGameInputReading | v1 | `GetRacingWheelState` | stub |  | — |
-| IGameInputReading | v2 | `GetRacingWheelState` | stub |  | — |
+| IGameInputReading | v0 | `GetRacingWheelState` | partial | 1.5 : volants SDL3, correspondance heuristique (axe 0 volant, 1-3 pédales) | — |
+| IGameInputReading | v1 | `GetRacingWheelState` | partial | 1.5 : volants SDL3, correspondance heuristique (axe 0 volant, 1-3 pédales) | — |
+| IGameInputReading | v2 | `GetRacingWheelState` | partial | 1.5 : volants SDL3, correspondance heuristique (axe 0 volant, 1-3 pédales) | — |
 | IGameInputReading | v0 | `GetRawReport` | stub |  | — |
 | IGameInputReading | v2 | `GetSensorsState` | partial | 1.5 : accéléromètre et gyroscope via SDL3, échantillonnés à la première demande v2 ; pas de boussole ni d'orientation | `facade_probe_v2.cpp` |
 | IGameInputReading | v0 | `GetSequenceNumber` | implemented |  | `facade_probe_v0.cpp` |
@@ -142,4 +142,4 @@
 | IGameInputDispatcher | v0 | `OpenWaitHandle` | implemented |  | `stress_facade_common.hpp` |
 | IGameInputDispatcher | v1 | `OpenWaitHandle` | implemented |  | `stress_facade_common.hpp` |
 
-Totaux : implemented 27, not_implemented 21, partial 39, stub 54
+Totaux : implemented 27, not_implemented 21, partial 66, stub 27

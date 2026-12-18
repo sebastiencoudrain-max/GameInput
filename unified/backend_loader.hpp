@@ -27,6 +27,10 @@ struct Config {
     bool envMode=false,envLogging=false;
     // [Input] FocusPolicy=Ignore (default since 1.4) or Honor (1.3 behaviour, opt-in).
     bool focusHonor=false;
+    // 1.5: [Input] Joysticks=true|false (SDL3/Hybrid: wheels, sticks, other
+    // controllers SDL does not map as gamepads) and [Wheel] InvertPedals.
+    bool joysticks=true;
+    bool invertPedals=false;
 };
 inline std::wstring modulePath(HMODULE module) {
     std::wstring name(32768,L'\0');
@@ -55,6 +59,8 @@ inline Config loadConfig(const void* anchor) {
     wchar_t focus[16]{};
     const auto focusN=GetPrivateProfileStringW(L"Input",L"FocusPolicy",L"Ignore",focus,16,ini.c_str());
     if(focusN<15&&same(std::wstring_view(focus,focusN),L"honor"))cfg.focusHonor=true;
+    cfg.joysticks=readBool(L"Input",L"Joysticks",true);
+    cfg.invertPedals=readBool(L"Wheel",L"InvertPedals",false);
     wchar_t logCap[32]{},logBeat[32]{};
     const auto logCapN=GetPrivateProfileStringW(L"Logging",L"MaxFileMiB",L"64",logCap,32,ini.c_str());
     const auto logBeatN=GetPrivateProfileStringW(L"Logging",L"HeartbeatMs",L"5000",logBeat,32,ini.c_str());

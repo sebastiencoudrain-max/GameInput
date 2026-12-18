@@ -46,6 +46,15 @@ PARTIAL = {
     "CreateDispatcher": "1.1 : aucune tâche en file ; rappels sur le thread propriétaire",
     "Dispatch": "renvoie false (aucune tâche en file), quota ignoré",
     "GetHapticInfo": "1.4 : aucun haptique avancé -> GAMEINPUT_E_HAPTIC_INFO_NOT_FOUND",
+    "GetControllerAxisCount": "1.5 : joysticks SDL3 (volants, sticks, autres) ; 0 pour les manettes",
+    "GetControllerAxisState": "1.5 : joysticks SDL3, normalisé 0..1",
+    "GetControllerButtonCount": "1.5 : joysticks SDL3 ; 0 pour les manettes",
+    "GetControllerButtonState": "1.5 : joysticks SDL3",
+    "GetControllerSwitchCount": "1.5 : joysticks SDL3 (chapeaux) ; 0 pour les manettes",
+    "GetControllerSwitchState": "1.5 : joysticks SDL3, 8 directions",
+    "GetRacingWheelState": "1.5 : volants SDL3, correspondance heuristique (axe 0 volant, 1-3 pédales)",
+    "GetFlightStickState": "1.5 : joysticks de vol SDL3, correspondance heuristique",
+    "GetArcadeStickState": "1.5 : sticks arcade SDL3, correspondance heuristique",
 }
 METHOD = re.compile(r"STDMETHODCALLTYPE\s+(\w+)\s*\(")
 CLASS = re.compile(r"^(?:class|struct)\s+(\w+)\s+final\b", re.M)
