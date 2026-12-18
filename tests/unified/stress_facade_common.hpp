@@ -73,4 +73,26 @@ void stressReader(Input* input,Kind gamepad,StressShared& shared,std::atomic<uns
     }
     if(retained)retained->Release();
 }
+// 1.1 dispatcher contract, shared by the v0 and v1 SDK translation units.
+// No queued work: Dispatch returns false whatever the quota; the wait handle
+// is a valid, caller-owned, never-signaled event; null outputs are rejected.
+template<class Input,class Dispatcher> bool checkDispatcher(Input* input){
+    if(input->CreateDispatcher(nullptr)!=E_POINTER)return false;
+    Dispatcher* dispatcher=nullptr;
+    if(input->CreateDispatcher(&dispatcher)!=S_OK||!dispatcher)return false;
+    bool ok=!dispatcher->Dispatch(0)&&!dispatcher->Dispatch(1000)&&!dispatcher->Dispatch(UINT64_MAX);
+    ok=ok&&dispatcher->OpenWaitHandle(nullptr)==E_POINTER;
+    HANDLE first=nullptr,second=nullptr;
+    ok=ok&&dispatcher->OpenWaitHandle(&first)==S_OK&&first&&dispatcher->OpenWaitHandle(&second)==S_OK&&second&&first!=second;
+    if(first){ok=ok&&WaitForSingleObject(first,0)==WAIT_TIMEOUT;CloseHandle(first);}
+    // The second duplicate stays usable after the dispatcher is released.
+    IUnknown* unknown=nullptr;Dispatcher* again=nullptr;
+    ok=ok&&dispatcher->QueryInterface(__uuidof(IUnknown),reinterpret_cast<void**>(&unknown))==S_OK&&unknown;
+    ok=ok&&dispatcher->QueryInterface(__uuidof(Dispatcher),reinterpret_cast<void**>(&again))==S_OK&&again==dispatcher;
+    if(again)again->Release();
+    if(unknown)unknown->Release();
+    ok=ok&&dispatcher->Release()==0;
+    if(second){ok=ok&&WaitForSingleObject(second,0)==WAIT_TIMEOUT;CloseHandle(second);}
+    return ok;
+}
 void StressV1(IUnknown* base,StressShared& shared);

@@ -23,6 +23,7 @@ CLASSES = {  # classe C++ -> (interface, version)
     "Input": ("IGameInput", "v0"), "InputV1": ("IGameInput", "v1"),
     "Device": ("IGameInputDevice", "v0"), "DeviceV1": ("IGameInputDevice", "v1"),
     "Reading": ("IGameInputReading", "v0"), "ReadingV1": ("IGameInputReading", "v1"),
+    "Dispatcher": ("IGameInputDispatcher", "v0"), "DispatcherV1": ("IGameInputDispatcher", "v1"),
 }
 SKIP = {"QueryInterface", "AddRef", "Release"}
 # Restrictions connues, vérifiées par lecture de be22f52 ; à tenir à jour en revue.
@@ -37,6 +38,8 @@ PARTIAL = {
     "SetRumbleState": "Pulse (Held exp.) ; XInput : quatre moteurs -> deux",
     "GetDeviceStatus": "Connected/InputEnabled seulement",
     "RegisterDeviceCallback": "Gamepad seulement ; autres kinds -> E_NOTIMPL",
+    "CreateDispatcher": "1.1 : aucune tâche en file ; rappels sur le thread propriétaire",
+    "Dispatch": "renvoie false (aucune tâche en file), quota ignoré",
 }
 METHOD = re.compile(r"STDMETHODCALLTYPE\s+(\w+)\s*\(")
 CLASS = re.compile(r"^(?:class|struct)\s+(\w+)\s+final\b", re.M)
@@ -114,7 +117,8 @@ def methods(text):
 def evidence(root, rows):
     # Seulement les tests de la façade unifiée (pas ceux des backends historiques).
     # Limite : la recherche se fait par nom de méthode, sans distinguer v0 de v1.
-    files = sorted(p for p in (root / "tests" / "unified").glob("*.cpp"))
+    folder = root / "tests" / "unified"
+    files = sorted([*folder.glob("*.cpp"), *folder.glob("*.hpp")])
     texts = {p.relative_to(root).as_posix(): p.read_text(encoding="utf-8", errors="replace") for p in files}
     for row in rows:
         pat = re.compile(r"(->|\.)%s\s*\(" % re.escape(row["method"]))
@@ -125,7 +129,7 @@ def evidence(root, rows):
 def markdown(rows):
     out = ["| Interface | Version | Méthode | État | Restriction | Preuves (tests du dépôt) |",
            "|---|---|---|---|---|---|"]
-    order = {"IGameInput": 0, "IGameInputDevice": 1, "IGameInputReading": 2}
+    order = {"IGameInput": 0, "IGameInputDevice": 1, "IGameInputReading": 2, "IGameInputDispatcher": 3}
     for r in sorted(rows, key=lambda r: (order[r["interface"]], r["method"], r["version"])):
         ev = ", ".join("`%s`" % pathlib.PurePosixPath(e).name for e in r["evidence"][:4])
         if len(r["evidence"]) > 4:

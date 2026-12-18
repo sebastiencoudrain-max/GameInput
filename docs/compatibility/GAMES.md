@@ -24,7 +24,7 @@ Cette liste n'est pas une liste de tous les jeux qui utilisent GameInput. Elle d
 
 | Jeu | Source / Evidence | Réserve |
 |---|---|---|
-| Baldur's Gate 3 | [Rapport technique tiers](https://github.com/domsvoboda/nexus-launcher/issues/540) : adaptateur XInput complété par un dispatcher. | Notre 1.0.0 ne fournit pas CreateDispatcher ([matrice](../development/API_COVERAGE.md)) ; risque de blocage. À étudier avant toute promesse. |
+| Baldur's Gate 3 | [Rapport technique tiers](https://github.com/domsvoboda/nexus-launcher/issues/540) (version Microsoft Store) : adaptateur XInput complété par un dispatcher sans file d'attente ; menu et manette Xbox fonctionnels selon l'auteur, campagne non validée. | 1.0.0 : CreateDispatcher absent. **1.1.0-rc.1** : CreateDispatcher fourni avec le même contrat ([matrice](../development/API_COVERAGE.md)) ; non testé. Autres blocages cités sans rapport avec GameInput (Crashpad, sauvegardes XGameRuntime). |
 | Gears of War: E-Day | [Notes GE-Proton 11-15](https://github.com/GloriousEggroll/proton-ge-custom/releases/tag/GE-Proton11-15) : correctifs GameInput HID pour ce titre. | Des versions récentes de GameInput peuvent demander de nouvelles interfaces (au-delà de v0/v1) ; comparer d'abord au runner récent. |
 | The Blood of Dawnwalker | [Hotfix 1.0.5, ajout d'un redistribuable](https://steamdb.info/patchnotes/25232147/). | Indice de dépendance, pas preuve d'appel natif ni de version d'interface. |
 | God of War Ragnarök | [Patch 3](https://steamcommunity.com/games/2322010/announcements/detail/4681018807405631373) : changement de technologie pour la souris ; [redistribuable](https://steamdb.info/patchnotes/15819629/). | Usage pour la manette non établi par ces preuves. |

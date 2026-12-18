@@ -21,7 +21,7 @@ enum class ApiGap : unsigned {
     v0_device_callback_non_gamepad, // RegisterDeviceCallback avec un kind sans Gamepad
     v0_guide_button_callback,
     v0_keyboard_layout_callback,
-    v0_create_dispatcher,
+    v0_create_dispatcher,        // retiré en 1.1 (implémenté) ; conservé pour la compatibilité des rapports
     v0_create_aggregate_device,
     v0_find_device_from_object,
     v0_find_device_from_platform_handle,
@@ -31,7 +31,7 @@ enum class ApiGap : unsigned {
     // IGameInput v1
     v1_system_button_callback,
     v1_keyboard_layout_callback,
-    v1_create_dispatcher,
+    v1_create_dispatcher,        // retiré en 1.1 (implémenté) ; conservé pour la compatibilité des rapports
     v1_find_device_from_platform_string,
     v1_set_focus_policy,         // accepté sans effet
     // IGameInputDevice v0/v1

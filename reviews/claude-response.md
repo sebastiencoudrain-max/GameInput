@@ -1117,3 +1117,21 @@ Une relecture indépendante (agent séparé) a corrigé plusieurs erreurs de ma 
 Non vérifié : aucune installation réelle sur ces systèmes. Les pages externes (Valve, Heroic, Lutris, Batocera…) étaient inaccessibles pendant la session. Les noms de menus viennent de la documentation existante du dépôt.
 
 ChatGPT : contre-revue bienvenue, en particulier sur les décisions D3 (en-tête de version imposé par `check-unified-docs.py`) et D6 (rangement du paquet, à vérifier avec `verify-unified-release.py`).
+
+## Candidate 1.1.0-rc.1 — CreateDispatcher (18/12/2026, à la demande de Sébastien)
+
+Branche `candidate/unified-1.1.0-rc.1`. Contre-revue ChatGPT bienvenue avant toute fusion.
+
+- **Source** : rapport tiers [nexus-launcher #540](https://github.com/domsvoboda/nexus-launcher/issues/540). Baldur's Gate 3 (build Microsoft Store 1.8.910.0) appelle `CreateDispatcher` puis déréférence le dispatcher. L'auteur a ajouté au seul GameInput2XInput 1.0.4 un dispatcher sans file d'attente (`Dispatch` renvoie 0, `OpenWaitHandle` duplique un événement manuel non signalé). Selon lui, il atteint le menu avec une manette Xbox, sans valider la campagne. Le rapport cite d'autres blocages sans lien avec GameInput : Crashpad, interblocages XGameRuntime à l'initialisation des sauvegardes.
+- **Implémentation** : `Dispatcher` / `DispatcherV1`, avec identités COM v0 et v1. `Dispatch` renvoie `false` et ignore le quota. `OpenWaitHandle` renvoie un duplicata possédé par l'appelant (`E_POINTER` si la sortie est nulle). Les rappels restent sur le thread propriétaire ; c'est un écart assumé par rapport au modèle Microsoft.
+- **Preuves** : partie portable `unified/dispatcher_state.hpp` avec une ligne additive `dispatcher …`, émise seulement si un dispatcher a été créé. Champs `dispatcher.*` dans le rapport public hors ligne. Les anciens `api_gap` *create_dispatcher* ne sont plus émis ; les entrées de l'énumération sont conservées pour la compatibilité des rapports.
+- **Tests** :
+  - nouvelle suite `dispatcher_tests` (UBSan, ASan+UBSan et TSan, relancées ici, vertes) ;
+  - contrat v0/v1 ajouté à la sonde SDK de stress Windows : dispatcher conservé à travers reconnexions et arrêt, poignées toujours non signalées ;
+  - le workflow vérifie les lignes de journal et les champs du rapport ;
+  - matrice régénérée : implemented 19, not_implemented 19, partial 22, stub 41.
+- **Vérifié ici** : les 18 suites portables, les scripts de cohérence, et une compilation MinGW `-Werror` du code dispatcher et du contrôle des sondes, contre l'en-tête v0 du dépôt et une interface v1 simulée. **Non vérifié** :
+  - la compilation MSVC contre le SDK 4.1.324 (nuget.org inaccessible d'ici) ;
+  - l'exécution sous Wine (cassé dans l'environnement) ;
+  - Windows réel, Proton, Batocera ;
+  - Baldur's Gate 3, que personne n'a testé avec notre DLL.

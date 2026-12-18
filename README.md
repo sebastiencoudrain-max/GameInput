@@ -1,4 +1,6 @@
-# GameInput unifié — 1.0.0
+# GameInput unifié
+
+> 🧪 **Candidate en test : GameInput unifié 1.1.0-rc.1** (ajout de `CreateDispatcher`, [notes](unified/RELEASE_NOTES_1.1.0-rc.1.md)). La version recommandée reste la **1.0.0** ci-dessous.
 
 ### Votre manette ne fonctionne pas dans un jeu Windows sous Linux ? Ce petit fichier peut régler ça.
 

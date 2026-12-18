@@ -1,4 +1,6 @@
-# Recette physique courante — GameInput unifié 1.0.0 (FR)
+# Recette physique courante — GameInput unifié 1.1.0-rc.1 (FR)
+
+> Candidate : seule nouveauté par rapport à la 1.0.0 (stable, recommandée), `CreateDispatcher`. Rejouer la non-régression 1.0 puis la section J.
 
 Document de recette vivant. Les recettes RC1–RC3 d’origine restent dans le dépôt pour traçabilité ; suivre ce fichier pour les essais de compatibilité de la version courante.
 
@@ -106,3 +108,12 @@ Pour la RC4, suivre toutes les sections applicables. Un succès des simulations 
 - Si besoin utiliser `[Logging] MaxFileMiB=256`, `HeartbeatMs=1000` ; conserver tous les fichiers, confirmer que deux lancements produisent deux journaux sans écrasement.
 - Sur une session longue : activité simultanée, inactivité/réveil GP2040-CE, manette motorisée et tests de reconnexion. Relever les erreurs et anomalies observées, sans assimiler absence de moteur à une panne.
 - Vérifier le rapport local `unified-log-report.exe` et transmettre les journaux bruts uniquement dans le canal privé. Un jeu peut quitter sans `final=1`. Les métriques polling/rumble ne prouvent pas la perception physique.
+
+
+## J — 1.1.0-rc.1 : dispatcher (CreateDispatcher)
+
+- **Non-régression d'abord** : RENNSPORT / Batocera 44 / Proton, configuration habituelle, commandes, vibrations, reconnexion, fermeture. RENNSPORT ne crée probablement pas de dispatcher : vérifier qu'aucune ligne `dispatcher` n'apparaît, ou noter laquelle.
+- **Jeu demandant un dispatcher** (piste : Baldur's Gate 3, version Microsoft Store, d'après le [rapport tiers](https://github.com/domsvoboda/nexus-launcher/issues/540) ; non testé avec notre DLL). Relever la plateforme d'achat, la version du jeu, le runner exact. Vérifier dans le journal `dispatcher created api=v0` (ou v1) puis la ligne `dispatcher … dispatch_calls=… wait_handles=…` : elle prouve que le jeu a obtenu et utilise le dispatcher. Tester menu, commandes en jeu, reconnexion et fermeture.
+- **Limites connues** : les rappels restent sur le thread propriétaire (pas sur le thread qui appelle `Dispatch`). Un gel, un plantage après la création du dispatcher ou des rappels manquants doivent être rapportés avec le journal (gardé privé). Le rapport tiers cite d'autres blocages sans rapport avec GameInput (Crashpad, sauvegardes XGameRuntime) : les distinguer d'un échec de notre DLL.
+
+**Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :

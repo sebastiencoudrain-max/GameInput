@@ -2,6 +2,8 @@
 
 ## GameInput unified (main; historical Gameinput branch)
 
+- **1.1.0-rc.1** — `CreateDispatcher` (v0/v1) returns a real dispatcher: `Dispatch` reports no queued work, `OpenWaitHandle` returns a caller-owned never-signaled event; callbacks stay on the owner thread. Motivated by a third-party Baldur's Gate 3 report (game not tested with this DLL). Additive `dispatcher` log line, portable dispatcher suite (UBSan/ASan/TSan), SDK v0/v1 contract checks in the Windows stress fixture, regenerated coverage matrix. No other API, backend or default change; stable 1.0.0 remains recommended.
+
 - **1.0.0** — major milestone requested by the maintainer, jumping over intermediate releases: integrates 0.1.1 and Claude’s 0.2 evidence proposal, 26 categories of API gaps, seven correlation rejection counters, generated coverage matrix, bounded offline compatibility reports, Test Center unified session browsing, exact build identification, poll/topology/output/trace-health reports, optional per-session cap and heartbeat interval, explicit Wine/Proton loader override guide, concurrent SDK v0/v1 stress with shutdown and retention checks. No new backend, fabricated API support, default ownership/rumble change or physical certification.
 
 - **0.1.1-rc.1** — maintenance: isolated published state and allocation-free report formatting, hotplug trace I/O outside the state lock, bounded writer tests (including partial writes), deterministic owner-loop and concurrent-state tests, one generated source for runtime and PE version. All journals are retained without automatic rotation or deletion; existing 64 MiB session cap and `rc5` schema remain. No ABI/backend/default changes; no new physical acceptance.

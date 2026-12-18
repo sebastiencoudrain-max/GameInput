@@ -44,6 +44,7 @@ private:
         {"test.",Kind::outcome,true},{"api_gap.",Kind::count,true},
         {"adjacent.",Kind::count,true},{"xinput_error.",Kind::count,true},
         {"correlation.",Kind::count,true},{"poll.",Kind::count,true},{"output.",Kind::count,true},{"trace.",Kind::count,true},
+        {"dispatcher.",Kind::count,true},     // 1.1 : un jeu a-t-il demandé/utilisé un dispatcher ?
     };
     static constexpr const char* platforms[]={"windows","wine","proton","unknown"};
     static constexpr const char* distributions[]={"batocera","steamos","bazzite","cachyos","nobara","chimeraos","mint","other","unknown"};
