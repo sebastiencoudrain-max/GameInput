@@ -108,6 +108,8 @@ jobs:
           if errorlevel 1 exit /b 1
           cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%SDL_INCLUDE%" /I"%GAMEINPUT_SDK_INCLUDE%" tests\unified\joystick_facade_probe.cpp /Fe:joystick_facade_probe.exe /link "%SDL_LIB%"
           if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%SDL_INCLUDE%" /I"%GAMEINPUT_SDK_INCLUDE%" tests\unified\mapping_facade_probe.cpp /Fe:mapping_facade_probe.exe /link "%SDL_LIB%"
+          if errorlevel 1 exit /b 1
           cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT tests\unified\correlation_tests.cpp /Fe:correlation_tests.exe
           if errorlevel 1 exit /b 1
           correlation_tests.exe
@@ -137,6 +139,10 @@ jobs:
           cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT tests\unified\focus_policy_tests.cpp /Fe:focus_policy_tests.exe
           if errorlevel 1 exit /b 1
           focus_policy_tests.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT tests\unified\sdl_mappings_tests.cpp /Fe:sdl_mappings_tests.exe
+          if errorlevel 1 exit /b 1
+          sdl_mappings_tests.exe
           if errorlevel 1 exit /b 1
           cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT tests\unified\device_extras_tests.cpp /Fe:device_extras_tests.exe
           if errorlevel 1 exit /b 1
@@ -481,6 +487,34 @@ jobs:
             if (!($content | Select-String -Quiet -SimpleMatch 'joystick disconnect epoch=')) { throw 'Wheel disconnect trace missing' }
             $content | Select-String 'joystick (connect|disconnect)' | ForEach-Object { $_.Line } | Add-Content $log
           } finally { Pop-Location }
+      - name: Verify SDL3 MappingsFile through the v1 SDK (1.6 mappings)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $log = Join-Path $PWD 'package/MAPPING_TESTS.txt'
+          foreach ($case in @('unmapped','mapped')) {
+            $dir = Join-Path $PWD "mapping-$case"
+            New-Item -ItemType Directory -Path $dir | Out-Null
+            Copy-Item package/gameinput.dll,mapping_facade_probe.exe $dir
+            Copy-Item -LiteralPath $env:SDL_DLL -Destination "$dir/SDL3.dll"
+            Push-Location $dir
+            try {
+              & .\mapping_facade_probe.exe $case 2>&1 | Tee-Object -FilePath $log -Append
+              if ($LASTEXITCODE -ne 0) { throw "Mapping probe $case failed: $LASTEXITCODE" }
+              $trace = Get-ChildItem 'gameinput-unified-*.log' -File
+              if (@($trace).Count -ne 1) { throw "Mapping trace absent ($case)" }
+              $content = Get-Content $trace.FullName
+              if ($case -eq 'mapped') {
+                if (!($content | Select-String -Quiet -Pattern 'sdl mappings file="gamecontrollerdb.txt" status=ok bytes=\d+ lines=4 comments=1 windows=1 other_platform=1 no_platform=0 malformed=1 sdl_new=1 bom=1')) { throw 'Mappings summary trace missing' }
+                if (!($content | Select-String -Quiet -Pattern 'sdl device id=\d+ role=gamepad bus=virtual driver=virtual VID=1234 PID=7a12 type=\w+ mapping=file guid=ff00[0-9a-f]{4}34120000127a000000007600 name="Unified mapped fixture"')) { throw 'Mapped device trace missing' }
+              } else {
+                if ($content | Select-String -Quiet -SimpleMatch 'sdl mappings') { throw 'Unexpected mappings trace without MappingsFile' }
+                if (!($content | Select-String -Quiet -Pattern 'sdl device id=\d+ role=joystick bus=virtual driver=virtual VID=1234 PID=7a12 type=none mapping=none')) { throw 'Unmapped device trace missing' }
+              }
+              if (!($content | Select-String -Quiet -Pattern 'sdl device gone id=\d+')) { throw "Device gone trace missing ($case)" }
+              $content | Select-String 'sdl (mappings|device)' | ForEach-Object { $_.Line } | Add-Content $log
+            } finally { Pop-Location }
+          }
       - name: Verify per-device partial inventory isolation in exclusive and conservative hybrid modes
         shell: pwsh
         run: |

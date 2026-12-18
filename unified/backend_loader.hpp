@@ -13,6 +13,7 @@
 #include "xinput_win32.hpp"
 #include "held_rumble.hpp"
 #include "session_metrics.hpp"
+#include "sdl_mappings.hpp"
 
 namespace unified {
 struct Config {
@@ -31,6 +32,10 @@ struct Config {
     // controllers SDL does not map as gamepads) and [Wheel] InvertPedals.
     bool joysticks=true;
     bool invertPedals=false;
+    // 1.6: [SDL3] MappingsFile (SDL_GameControllerDB text), resolved next to
+    // the DLL when relative; empty = off. Read once, SDL3/Hybrid only.
+    std::wstring mappingsFile;
+    bool mappingsPathTooLong=false;
 };
 inline std::wstring modulePath(HMODULE module) {
     std::wstring name(32768,L'\0');
@@ -61,6 +66,12 @@ inline Config loadConfig(const void* anchor) {
     if(focusN<15&&same(std::wstring_view(focus,focusN),L"honor"))cfg.focusHonor=true;
     cfg.joysticks=readBool(L"Input",L"Joysticks",true);
     cfg.invertPedals=readBool(L"Wheel",L"InvertPedals",false);
+    {
+        std::wstring mappings(1024,L'\0');
+        const auto mn=GetPrivateProfileStringW(L"SDL3",L"MappingsFile",L"",mappings.data(),static_cast<DWORD>(mappings.size()),ini.c_str());
+        if(mn>=mappings.size()-1)cfg.mappingsPathTooLong=true;
+        else cfg.mappingsFile=sdl_mappings::resolve(cfg.directory,std::wstring_view(mappings.data(),mn));
+    }
     wchar_t logCap[32]{},logBeat[32]{};
     const auto logCapN=GetPrivateProfileStringW(L"Logging",L"MaxFileMiB",L"64",logCap,32,ini.c_str());
     const auto logBeatN=GetPrivateProfileStringW(L"Logging",L"HeartbeatMs",L"5000",logBeat,32,ini.c_str());
