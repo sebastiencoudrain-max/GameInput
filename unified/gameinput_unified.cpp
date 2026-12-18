@@ -30,6 +30,7 @@
 #include "trace.hpp"
 #include "trace_reports.hpp"
 #include "api_gaps.hpp"
+#include "dispatcher_state.hpp"
 #include "session_metrics.hpp"
 #include "backend_loader.hpp"
 #include "hybrid_backend.hpp"
@@ -96,6 +97,57 @@ public:
     ULONG STDMETHODCALLTYPE AddRef() noexcept override{return ++refs_;}
     ULONG STDMETHODCALLTYPE Release() noexcept override{auto n=--refs_;if(!n)delete static_cast<Self*>(this);return n;}
 };
+
+// 1.1: IGameInputDispatcher. All GameInput work (polling, history, callback
+// delivery) already runs on the runtime's serialized owner thread, so a
+// dispatcher never has queued work: Dispatch() ignores its quota and returns
+// false ("no work remaining"), and the wait handle duplicates a manual-reset
+// event that is never signaled. Callbacks are not moved to the thread calling
+// Dispatch(). Same observable contract as the third-party Baldur's Gate 3
+// workaround reviewed for 1.1; see unified/README.md and dispatcher_state.hpp.
+unified::DispatcherStats dispatcherStats;
+class DispatcherV1 final : public View<::IGameInputDispatcher,gi1::IGameInputDispatcher> {
+public:
+    explicit DispatcherV1(::IGameInputDispatcher& owner):View(owner){}
+    bool STDMETHODCALLTYPE Dispatch(uint64_t quotaInMicroseconds) noexcept override{return owner_.Dispatch(quotaInMicroseconds);}
+    HRESULT STDMETHODCALLTYPE OpenWaitHandle(HANDLE* waitHandle) noexcept override{return owner_.OpenWaitHandle(waitHandle);}
+};
+class Dispatcher final : public Counted<::IGameInputDispatcher,Dispatcher> {
+    const HANDLE idle_; // manual-reset, never signaled: no queued work, ever
+    DispatcherV1 v1_;
+public:
+    explicit Dispatcher(HANDLE idle) noexcept:idle_(idle),v1_(*this){}
+    ~Dispatcher(){CloseHandle(idle_);}
+    Dispatcher(const Dispatcher&)=delete;Dispatcher& operator=(const Dispatcher&)=delete;
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void** out) noexcept override{return query<::IGameInputDispatcher,gi1::IGameInputDispatcher>(this,&v1_,id,out);}
+    bool STDMETHODCALLTYPE Dispatch(uint64_t) noexcept override{dispatcherStats.dispatched();return false;}
+    HRESULT STDMETHODCALLTYPE OpenWaitHandle(HANDLE* waitHandle) noexcept override{
+        if(!waitHandle)return E_POINTER;*waitHandle=nullptr;
+        HANDLE copy=nullptr;
+        // The caller owns and closes the duplicate; our event lives with the dispatcher.
+        if(!DuplicateHandle(GetCurrentProcess(),idle_,GetCurrentProcess(),&copy,0,FALSE,DUPLICATE_SAME_ACCESS)){
+            const DWORD error=GetLastError();dispatcherStats.waitHandle(false);
+            return HRESULT_FROM_WIN32(error?error:ERROR_INVALID_HANDLE);
+        }
+        dispatcherStats.waitHandle(true);*waitHandle=copy;return S_OK;
+    }
+};
+template<class T> HRESULT createDispatcher(T** out,unified::DispatcherApi api) noexcept {
+    if(!out)return E_POINTER;*out=nullptr;
+    const HANDLE idle=CreateEventW(nullptr,TRUE,FALSE,nullptr);
+    if(!idle){const DWORD error=GetLastError();dispatcherStats.createFailed();return HRESULT_FROM_WIN32(error?error:ERROR_OUTOFMEMORY);}
+    auto* dispatcher=new(std::nothrow) Dispatcher(idle);
+    if(!dispatcher){CloseHandle(idle);dispatcherStats.createFailed();return E_OUTOFMEMORY;}
+    void* result=nullptr;
+    const HRESULT hr=dispatcher->QueryInterface(__uuidof(T),&result);
+    dispatcher->Release(); // the interface returned to the caller keeps it alive
+    if(FAILED(hr)){dispatcherStats.createFailed();return hr;}
+    *out=static_cast<T*>(result);
+    const auto ordinal=dispatcherStats.created(api);
+    if(ordinal<=8)trace("dispatcher created api=%s ordinal=%llu queued_work=0 callbacks=owner_thread",
+        api==unified::DispatcherApi::v1?"v1":"v0",static_cast<unsigned long long>(ordinal));
+    return S_OK;
+}
 
 struct Runtime;
 class Device;
@@ -468,6 +520,8 @@ struct Runtime {
         apiGaps.report([&](const char* name,uint64_t count){
             emit("api_gap name=%s count=%llu final=%u",name,unified::traceU64(count),static_cast<unsigned>(final));
         },final);
+        // 1.1: dispatcher use by the game (one line when changed, none if unused).
+        dispatcherStats.report(emit,final);
         if(hybridPort){
             const auto& r=hybridPort->correlation().rejections();
             if(final||r!=reportedRejections){
@@ -855,7 +909,7 @@ public:
     bool STDMETHODCALLTYPE UnregisterCallback(gi1::GameInputCallbackToken t) noexcept override{return runtime_.callbacks.removeWait(scope_,t,{[](std::uint64_t token,std::uint64_t ms,void*) noexcept {
         trace("callback unregister waiting token=%llu elapsed_ms=%llu",static_cast<unsigned long long>(token),static_cast<unsigned long long>(ms));
     }});}
-    HRESULT STDMETHODCALLTYPE CreateDispatcher(gi1::IGameInputDispatcher** x) noexcept override{gap(unified::ApiGap::v1_create_dispatcher);return unsupported(x);}
+    HRESULT STDMETHODCALLTYPE CreateDispatcher(gi1::IGameInputDispatcher** x) noexcept override{return createDispatcher(x,unified::DispatcherApi::v1);}
     HRESULT STDMETHODCALLTYPE FindDeviceFromId(const APP_LOCAL_DEVICE_ID* id,gi1::IGameInputDevice** x) noexcept override{
         if(!x)return E_POINTER;*x=nullptr;Ref<::IGameInputDevice> result;
         const auto hr=owner_.FindDeviceFromId(id,&result.p);return FAILED(hr)?hr:as(result.p,x);
@@ -908,7 +962,7 @@ public:
     bool STDMETHODCALLTYPE UnregisterCallback(GameInputCallbackToken t,uint64_t timeout) noexcept override{
         return runtime_.callbacks.remove(scope_,t,timeout);
     }
-    HRESULT STDMETHODCALLTYPE CreateDispatcher(IGameInputDispatcher** x) noexcept override{gap(unified::ApiGap::v0_create_dispatcher);return unsupported(x);}
+    HRESULT STDMETHODCALLTYPE CreateDispatcher(IGameInputDispatcher** x) noexcept override{return createDispatcher(x,unified::DispatcherApi::v0);}
     HRESULT STDMETHODCALLTYPE CreateAggregateDevice(GameInputKind,IGameInputDevice** x) noexcept override{gap(unified::ApiGap::v0_create_aggregate_device);return unsupported(x);}
     HRESULT STDMETHODCALLTYPE FindDeviceFromId(const APP_LOCAL_DEVICE_ID* id,IGameInputDevice** x) noexcept override{
         if(!x)return E_POINTER;*x=nullptr;if(!id)return E_POINTER;

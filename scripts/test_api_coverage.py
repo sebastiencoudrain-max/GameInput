@@ -50,7 +50,10 @@ class Coverage(unittest.TestCase):
         rows = api_coverage.evidence(ROOT, api_coverage.methods(text))
         status = {(r["interface"], r["version"], r["method"]): r["status"] for r in rows}
         self.assertEqual(status[("IGameInput", "v0", "CreateAggregateDevice")], "not_implemented")
-        self.assertEqual(status[("IGameInput", "v1", "CreateDispatcher")], "not_implemented")
+        self.assertEqual(status[("IGameInput", "v0", "CreateDispatcher")], "partial")
+        self.assertEqual(status[("IGameInput", "v1", "CreateDispatcher")], "partial")
+        self.assertEqual(status[("IGameInputDispatcher", "v0", "Dispatch")], "partial")
+        self.assertEqual(status[("IGameInputDispatcher", "v1", "OpenWaitHandle")], "implemented")
         self.assertEqual(status[("IGameInputDevice", "v0", "GetBatteryState")], "partial")
         self.assertEqual(status[("IGameInputDevice", "v0", "PowerOff")], "stub")
         self.assertEqual(status[("IGameInputReading", "v1", "GetGamepadState")], "implemented")
