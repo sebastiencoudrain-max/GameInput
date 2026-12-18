@@ -36,6 +36,7 @@
 #include "gameinput_v2.hpp"
 #include "device_extras.hpp"
 #include "joystick_state.hpp"
+#include "force_feedback.hpp"
 #include "session_metrics.hpp"
 #include "backend_loader.hpp"
 #include "hybrid_backend.hpp"
@@ -128,7 +129,19 @@ struct JoystickProfile {
     unified::JoystickLayout layout;
     uint32_t kinds=0;
     unified::WheelOptions wheel;
+    // 1.5: one force feedback motor when SDL3 exposes a haptic device.
+    uint32_t ffbKinds=0;   // unified::ffb::bit(Kind) mask
+    uint32_t ffbAxes=0;    // GameInputFeedbackAxes
+    bool ffbGain=false;
 };
+// Fills supportedAxes and the eleven is*EffectSupported flags, which follow
+// GameInputForceFeedbackEffectKind order in every API version.
+template<class MotorInfo> void fillMotor(MotorInfo& m,const JoystickProfile& p) noexcept {
+    m.supportedAxes=static_cast<decltype(m.supportedAxes)>(p.ffbAxes);
+    bool* flags=&m.isConstantEffectSupported;
+    for(uint32_t k=0;k<static_cast<uint32_t>(unified::ffb::Kind::count);++k)
+        flags[k]=unified::ffb::supported(p.ffbKinds,static_cast<unified::ffb::Kind>(k));
+}
 // Input kinds this runtime can publish (gamepads; SDL3 joysticks since 1.5).
 constexpr uint32_t supportedKinds=unified::input_kind::gamepad|unified::input_kind::controller|
     unified::input_kind::racingWheel|unified::input_kind::arcadeStick|unified::input_kind::flightStick;
@@ -141,7 +154,10 @@ struct ControllerInfoV1 {
     gi1::GameInputRacingWheelInfo wheel{};
     gi1::GameInputFlightStickInfo flight{};
     gi1::GameInputArcadeStickInfo arcade{};
+    gi1::GameInputForceFeedbackMotorInfo motor{};
     explicit ControllerInfoV1(const JoystickProfile& p){
+        static_assert(offsetof(gi1::GameInputForceFeedbackMotorInfo,isInertiaEffectSupported)-offsetof(gi1::GameInputForceFeedbackMotorInfo,isConstantEffectSupported)==10,"motor flags");
+        if(p.ffbKinds)fillMotor(motor,p);
         const auto kinds=static_cast<gi1::GameInputKind>(p.kinds);
         for(unsigned i=0;i<p.layout.axes;++i)axes.push_back({kinds,static_cast<gi1::GameInputLabel>(-1)});
         for(unsigned i=0;i<p.layout.buttons;++i)buttons.push_back({kinds,static_cast<gi1::GameInputLabel>(-1)});
@@ -164,6 +180,7 @@ struct ControllerInfoV1 {
         if(p.kinds&unified::input_kind::racingWheel)info.racingWheelInfo=&wheel;
         if(p.kinds&unified::input_kind::flightStick)info.flightStickInfo=&flight;
         if(p.kinds&unified::input_kind::arcadeStick)info.arcadeStickInfo=&arcade;
+        if(p.ffbKinds){info.forceFeedbackMotorCount=1;info.forceFeedbackMotorInfo=&motor;}
     }
 };
 static_assert(sizeof(gi1::GameInputRacingWheelInfo)>=8*sizeof(int32_t)&&sizeof(gi1::GameInputArcadeStickInfo)==14*sizeof(int32_t),"label layout");
@@ -223,9 +240,9 @@ public:
     gi1::GameInputDeviceStatus STDMETHODCALLTYPE GetDeviceStatus() noexcept override {
         return owner_.GetDeviceStatus()&GameInputDeviceConnected?gi1::GameInputDeviceConnected:gi1::GameInputDeviceNoStatus;
     }
-    HRESULT STDMETHODCALLTYPE CreateForceFeedbackEffect(uint32_t,const gi1::GameInputForceFeedbackParams*,gi1::IGameInputForceFeedbackEffect** x) noexcept override{gap(unified::ApiGap::device_force_feedback);return unsupported(x);}
-    bool STDMETHODCALLTYPE IsForceFeedbackMotorPoweredOn(uint32_t) noexcept override{gap(unified::ApiGap::device_force_feedback);return false;}
-    void STDMETHODCALLTYPE SetForceFeedbackMotorGain(uint32_t,float) noexcept override{gap(unified::ApiGap::device_force_feedback);}
+    HRESULT STDMETHODCALLTYPE CreateForceFeedbackEffect(uint32_t motor,const gi1::GameInputForceFeedbackParams* params,gi1::IGameInputForceFeedbackEffect** x) noexcept override;
+    bool STDMETHODCALLTYPE IsForceFeedbackMotorPoweredOn(uint32_t motor) noexcept override{return owner_.IsForceFeedbackMotorPoweredOn(motor);}
+    void STDMETHODCALLTYPE SetForceFeedbackMotorGain(uint32_t motor,float gain) noexcept override{owner_.SetForceFeedbackMotorGain(motor,gain);}
     void STDMETHODCALLTYPE SetRumbleState(const gi1::GameInputRumbleParams* p) noexcept override{
         if(!p){owner_.SetRumbleState(nullptr);return;}
         const ::GameInputRumbleParams v{p->lowFrequency,p->highFrequency,p->leftTrigger,p->rightTrigger};owner_.SetRumbleState(&v);
@@ -245,9 +262,9 @@ public:
     gi1::GameInputDeviceStatus STDMETHODCALLTYPE GetDeviceStatus() noexcept override {
         return owner_.GetDeviceStatus()&GameInputDeviceConnected?gi1::GameInputDeviceConnected:gi1::GameInputDeviceNoStatus;
     }
-    HRESULT STDMETHODCALLTYPE CreateForceFeedbackEffect(uint32_t,const gi1::GameInputForceFeedbackParams*,gi2::IGameInputForceFeedbackEffect** x) noexcept override{gap(unified::ApiGap::device_force_feedback);return unsupported(x);}
-    bool STDMETHODCALLTYPE IsForceFeedbackMotorPoweredOn(uint32_t) noexcept override{gap(unified::ApiGap::device_force_feedback);return false;}
-    void STDMETHODCALLTYPE SetForceFeedbackMotorGain(uint32_t,float) noexcept override{gap(unified::ApiGap::device_force_feedback);}
+    HRESULT STDMETHODCALLTYPE CreateForceFeedbackEffect(uint32_t motor,const gi1::GameInputForceFeedbackParams* params,gi2::IGameInputForceFeedbackEffect** x) noexcept override;
+    bool STDMETHODCALLTYPE IsForceFeedbackMotorPoweredOn(uint32_t motor) noexcept override{return owner_.IsForceFeedbackMotorPoweredOn(motor);}
+    void STDMETHODCALLTYPE SetForceFeedbackMotorGain(uint32_t motor,float gain) noexcept override{owner_.SetForceFeedbackMotorGain(motor,gain);}
     void STDMETHODCALLTYPE SetRumbleState(const gi1::GameInputRumbleParams* p) noexcept override{
         if(!p){owner_.SetRumbleState(nullptr);return;}
         const ::GameInputRumbleParams v{p->lowFrequency,p->highFrequency,p->leftTrigger,p->rightTrigger};owner_.SetRumbleState(&v);
@@ -328,6 +345,7 @@ class Device final : public Counted<::IGameInputDevice,Device> {
     GameInputRacingWheelInfo wheelInfo_{};
     GameInputFlightStickInfo flightInfo_{};
     GameInputArcadeStickInfo arcadeInfo_{};
+    GameInputForceFeedbackMotorInfo motorInfo_{};
     DeviceV1 v1_;
     DeviceV2 v2_;
 public:
@@ -373,8 +391,15 @@ public:
             if(p->kinds&unified::input_kind::racingWheel)info_.racingWheelInfo=&wheelInfo_;
             if(p->kinds&unified::input_kind::flightStick)info_.flightStickInfo=&flightInfo_;
             if(p->kinds&unified::input_kind::arcadeStick)info_.arcadeStickInfo=&arcadeInfo_;
+            if(p->ffbKinds){
+                static_assert(offsetof(GameInputForceFeedbackMotorInfo,isInertiaEffectSupported)-offsetof(GameInputForceFeedbackMotorInfo,isConstantEffectSupported)==10,"motor flags");
+                fillMotor(motorInfo_,*p);motorInfo_.maxSimultaneousEffects=16;
+                info_.forceFeedbackMotorCount=1;info_.forceFeedbackMotorInfo=&motorInfo_;
+            }
         }
     }
+    bool hasMotor(uint32_t motor)const noexcept{return motor==0&&caps_.joystick&&caps_.joystick->ffbKinds;}
+    Runtime& runtime()const noexcept{return runtime_;}
     // GameInputKind bits of every reading of this device.
     uint32_t kinds()const noexcept{return caps_.joystick?caps_.joystick->kinds:unified::input_kind::gamepad;}
     const JoystickProfile* joystick()const noexcept{return caps_.joystick.get();}
@@ -399,9 +424,13 @@ public:
         s->remainingCapacity=f.remainingCapacity;s->fullChargeCapacity=f.fullChargeCapacity;
         s->status=static_cast<GameInputBatteryStatus>(f.status);
     }
-    HRESULT STDMETHODCALLTYPE CreateForceFeedbackEffect(uint32_t,const GameInputForceFeedbackParams*,IGameInputForceFeedbackEffect** x) noexcept override{gap(unified::ApiGap::device_force_feedback);return unsupported(x);}
-    bool STDMETHODCALLTYPE IsForceFeedbackMotorPoweredOn(uint32_t) noexcept override{gap(unified::ApiGap::device_force_feedback);return false;}
-    void STDMETHODCALLTYPE SetForceFeedbackMotorGain(uint32_t,float) noexcept override{gap(unified::ApiGap::device_force_feedback);}
+    // 1.5: SDL3 haptic force feedback on joysticks (see Effect below).
+    HRESULT STDMETHODCALLTYPE CreateForceFeedbackEffect(uint32_t motor,const GameInputForceFeedbackParams* params,IGameInputForceFeedbackEffect** x) noexcept override;
+    bool STDMETHODCALLTYPE IsForceFeedbackMotorPoweredOn(uint32_t motor) noexcept override{
+        if(!hasMotor(motor)){gap(unified::ApiGap::device_force_feedback);return false;}
+        return connected_.load();
+    }
+    void STDMETHODCALLTYPE SetForceFeedbackMotorGain(uint32_t motor,float gain) noexcept override;
     HRESULT STDMETHODCALLTYPE SetHapticMotorState(uint32_t,const GameInputHapticFeedbackParams*) noexcept override{gap(unified::ApiGap::device_haptic_motor);return E_NOTIMPL;}
     void STDMETHODCALLTYPE SetRumbleState(const GameInputRumbleParams* p) noexcept override;
     void STDMETHODCALLTYPE SetInputSynchronizationState(bool) noexcept override{gap(unified::ApiGap::device_input_synchronization);}
@@ -644,6 +673,7 @@ using Worker=OwnerLoop<128>;
 class JoystickProvider {
     struct Entry {
         SDL_Joystick* handle=nullptr;
+        SDL_Haptic* haptic=nullptr; // 1.5: force feedback, closed before the joystick
         std::shared_ptr<const JoystickProfile> profile;
         ControllerValue value;
         unified::JoystickState state;
@@ -653,7 +683,59 @@ class JoystickProvider {
     std::map<SDL_JoystickID,Entry> entries_;
     uint32_t nextId_=0;uint64_t nextEpoch_=0,order_=0;
     const unified::WheelOptions wheel_;
-    static void close(Entry& e) noexcept {if(e.handle){SDL_CloseJoystick(e.handle);e.handle=nullptr;}}
+    static void close(Entry& e) noexcept {
+        if(e.haptic){SDL_CloseHaptic(e.haptic);e.haptic=nullptr;} // also destroys its effects
+        if(e.handle){SDL_CloseJoystick(e.handle);e.handle=nullptr;}
+    }
+    // SDL_GetHapticFeatures bits -> unified::ffb::bit(Kind) mask.
+    static uint32_t ffbKinds(uint32_t features) noexcept {
+        using unified::ffb::Kind;using unified::ffb::bit;
+        uint32_t k=0;
+        if(features&SDL_HAPTIC_CONSTANT)k|=bit(Kind::constant);
+        if(features&SDL_HAPTIC_RAMP)k|=bit(Kind::ramp);
+        if(features&SDL_HAPTIC_SINE)k|=bit(Kind::sine);
+        if(features&SDL_HAPTIC_SQUARE)k|=bit(Kind::square);
+        if(features&SDL_HAPTIC_TRIANGLE)k|=bit(Kind::triangle);
+        if(features&SDL_HAPTIC_SAWTOOTHUP)k|=bit(Kind::sawtoothUp);
+        if(features&SDL_HAPTIC_SAWTOOTHDOWN)k|=bit(Kind::sawtoothDown);
+        if(features&SDL_HAPTIC_SPRING)k|=bit(Kind::spring);
+        if(features&SDL_HAPTIC_FRICTION)k|=bit(Kind::friction);
+        if(features&SDL_HAPTIC_DAMPER)k|=bit(Kind::damper);
+        if(features&SDL_HAPTIC_INERTIA)k|=bit(Kind::inertia);
+        return k;
+    }
+    static SDL_HapticEffect toSdl(const unified::ffb::Spec& s,uint32_t axes) noexcept {
+        using unified::ffb::Kind;
+        SDL_HapticEffect e;std::memset(&e,0,sizeof(e));
+        SDL_HapticDirection dir;std::memset(&dir,0,sizeof(dir));
+        // A single wheel motor: steering axis; otherwise the first cartesian axis.
+        if(axes==unified::ffb::axisLinearX)dir.type=static_cast<decltype(dir.type)>(SDL_HAPTIC_STEERING_AXIS);
+        else{dir.type=static_cast<decltype(dir.type)>(SDL_HAPTIC_CARTESIAN);dir.dir[0]=1;}
+        const Uint32 length=s.infinite?SDL_HAPTIC_INFINITY:s.lengthMs;
+        const auto envelope=[&](auto& x){x.direction=dir;x.length=length;x.attack_length=s.attackMs;x.attack_level=s.attackLevel;x.fade_length=s.fadeMs;x.fade_level=s.fadeLevel;};
+        switch(s.kind){
+        case Kind::constant:e.type=static_cast<decltype(e.type)>(SDL_HAPTIC_CONSTANT);envelope(e.constant);e.constant.level=s.level;break;
+        case Kind::ramp:e.type=static_cast<decltype(e.type)>(SDL_HAPTIC_RAMP);envelope(e.ramp);e.ramp.start=s.startLevel;e.ramp.end=s.endLevel;break;
+        case Kind::spring:case Kind::friction:case Kind::damper:case Kind::inertia:{
+            const auto type=s.kind==Kind::spring?SDL_HAPTIC_SPRING:s.kind==Kind::friction?SDL_HAPTIC_FRICTION:s.kind==Kind::damper?SDL_HAPTIC_DAMPER:SDL_HAPTIC_INERTIA;
+            e.type=static_cast<decltype(e.type)>(type);
+            auto& c=e.condition;c.direction=dir;c.length=SDL_HAPTIC_INFINITY;
+            c.right_sat[0]=s.rightSat;c.left_sat[0]=s.leftSat;c.right_coeff[0]=s.rightCoeff;c.left_coeff[0]=s.leftCoeff;
+            c.deadband[0]=s.deadband;c.center[0]=s.center;
+            break;}
+        default:{
+            const auto type=s.kind==Kind::sine?SDL_HAPTIC_SINE:s.kind==Kind::square?SDL_HAPTIC_SQUARE:s.kind==Kind::triangle?SDL_HAPTIC_TRIANGLE:
+                s.kind==Kind::sawtoothUp?SDL_HAPTIC_SAWTOOTHUP:SDL_HAPTIC_SAWTOOTHDOWN;
+            e.type=static_cast<decltype(e.type)>(type);
+            envelope(e.periodic);e.periodic.period=s.periodMs;e.periodic.magnitude=s.magnitude;e.periodic.offset=s.offset;e.periodic.phase=s.phase;
+            break;}
+        }
+        return e;
+    }
+    Entry* byEpoch(uint64_t epoch) noexcept {
+        for(auto& item:entries_)if(item.second.value.connection.epoch==epoch)return &item.second;
+        return nullptr;
+    }
 public:
     static constexpr uint32_t idBit=0x40000000u;
     static constexpr uint64_t epochBase=1ull<<48;
@@ -685,14 +767,22 @@ public:
                 profile->kinds=unified::joystickKinds(profile->layout);
                 profile->wheel=wheel_;
                 if(!profile->kinds){SDL_CloseJoystick(handle);continue;}
-                Entry e;e.handle=handle;e.profile=profile;
+                Entry e;e.handle=handle;
+                if(SDL_IsJoystickHaptic(handle))if(auto* h=SDL_OpenHapticFromJoystick(handle)){
+                    const auto features=SDL_GetHapticFeatures(h);
+                    profile->ffbKinds=ffbKinds(features);
+                    profile->ffbAxes=SDL_GetNumHapticAxes(h)>=2?(unified::ffb::axisLinearX|unified::ffb::axisLinearY):unified::ffb::axisLinearX;
+                    profile->ffbGain=(features&SDL_HAPTIC_GAIN)!=0;
+                    if(profile->ffbKinds)e.haptic=h;else{SDL_CloseHaptic(h);profile->ffbAxes=0;}
+                }
+                e.profile=profile;
                 e.value={{++nextId_|idBit,epochBase+(++nextEpoch_)},safeText(SDL_GetJoystickName(handle)),
                     SDL_GetJoystickVendor(handle),SDL_GetJoystickProduct(handle),SDL_GetJoystickProductVersion(handle),false,false};
-                trace("joystick connect id=%u epoch=%llu family=%s VID=%04x PID=%04x axes=%u buttons=%u hats=%u kinds=0x%x",
+                trace("joystick connect id=%u epoch=%llu family=%s VID=%04x PID=%04x axes=%u buttons=%u hats=%u kinds=0x%x ffb=0x%x",
                     static_cast<unsigned>(e.value.connection.id),static_cast<unsigned long long>(e.value.connection.epoch),
                     unified::familyName(profile->layout.family),static_cast<unsigned>(e.value.vendor),static_cast<unsigned>(e.value.product),
                     static_cast<unsigned>(profile->layout.axes),static_cast<unsigned>(profile->layout.buttons),
-                    static_cast<unsigned>(profile->layout.hats),static_cast<unsigned>(profile->kinds));
+                    static_cast<unsigned>(profile->layout.hats),static_cast<unsigned>(profile->kinds),static_cast<unsigned>(profile->ffbKinds));
                 entries_.emplace(id,std::move(e));
             }
         }
@@ -721,6 +811,44 @@ public:
         return std::nullopt;
     }
     std::size_t size() const noexcept{return entries_.size();}
+    // 1.5 force feedback, owner thread. An effect belongs to one generation:
+    // after a disconnect SDL_CloseHaptic has destroyed it and calls fail.
+    int createEffect(uint64_t epoch,const unified::ffb::Spec& spec,uint32_t axes) {
+        gi_sdl::JoystickLock lock;
+        auto* e=byEpoch(epoch);if(!e||!e->haptic)return -1;
+        auto effect=toSdl(spec,axes);
+        return SDL_CreateHapticEffect(e->haptic,&effect);
+    }
+    bool updateEffect(uint64_t epoch,int id,const unified::ffb::Spec& spec,uint32_t axes) {
+        gi_sdl::JoystickLock lock;
+        auto* e=byEpoch(epoch);if(!e||!e->haptic||id<0)return false;
+        auto effect=toSdl(spec,axes);
+        return SDL_UpdateHapticEffect(e->haptic,id,&effect);
+    }
+    bool runEffect(uint64_t epoch,int id,uint32_t iterations) {
+        gi_sdl::JoystickLock lock;
+        auto* e=byEpoch(epoch);if(!e||!e->haptic||id<0)return false;
+        return SDL_RunHapticEffect(e->haptic,id,iterations);
+    }
+    bool stopEffect(uint64_t epoch,int id) {
+        gi_sdl::JoystickLock lock;
+        auto* e=byEpoch(epoch);if(!e||!e->haptic||id<0)return false;
+        return SDL_StopHapticEffect(e->haptic,id);
+    }
+    void destroyEffect(uint64_t epoch,int id) {
+        gi_sdl::JoystickLock lock;
+        auto* e=byEpoch(epoch);if(e&&e->haptic&&id>=0)SDL_DestroyHapticEffect(e->haptic,id);
+    }
+    bool setGain(uint64_t epoch,float gain) {
+        gi_sdl::JoystickLock lock;
+        auto* e=byEpoch(epoch);if(!e||!e->haptic||!e->profile->ffbGain)return false;
+        const int value=static_cast<int>(unified::ffb::clampf(gain,0.0f,1.0f)*100.0f+0.5f);
+        return SDL_SetHapticGain(e->haptic,value);
+    }
+    void stopAllEffects() {
+        gi_sdl::JoystickLock lock;
+        for(auto& item:entries_)if(item.second.haptic)SDL_StopHapticEffects(item.second.haptic);
+    }
 };
 struct Runtime {
     const std::thread::id owner=std::this_thread::get_id();
@@ -1321,6 +1449,8 @@ struct Runtime {
         // while suppressed, queued starts and Held credits are discarded and
         // only stops reach the backend. Nothing is replayed on return: the
         // game's next request (Pulse) drives the motors again.
+        // 1.5: force feedback stops with the haptics when focus is lost.
+        if(focusChange==unified::FocusChange::entered&&joysticks)joysticks->stopAllEffects();
         if(gameMode&&focus.suppressed()){
             state.locked([&](Data& d){
                 if(focusChange==unified::FocusChange::entered)for(const auto& item:d.devices){
@@ -1589,6 +1719,183 @@ void Device::SetRumbleState(const GameInputRumbleParams* p) noexcept {
     // Both starts and stops are serialized and generation-checked. A stop
     // waits for mailbox admission instead of being silently dropped if full.
     guarded([&]{if(runtime_.gameMode)return runtime_.queueMotor(lease_,value,duration);return runtime_.dispatch([&]{return runtime_.rumble(lease_,value,duration);},duration==0||!(value.low||value.high||value.left||value.right));});
+}
+
+// 1.5: IGameInputForceFeedbackEffect played on an SDL3 haptic device (wheels
+// and other joysticks). SDL calls run on the owner thread through dispatch().
+template<class P> unified::ffb::Params toFfbParams(const P& in) noexcept {
+    using unified::ffb::Kind;
+    unified::ffb::Params p;p.kind=static_cast<Kind>(static_cast<uint32_t>(in.kind));
+    const auto envelope=[&](const auto& e){p.envelope={e.attackDuration,e.sustainDuration,e.releaseDuration,
+        e.attackGain,e.sustainGain,e.releaseGain,e.playCount,e.repeatDelay};};
+    const auto magnitude=[](const auto& m){return unified::ffb::Magnitude{m.linearX,m.linearY,m.linearZ,m.angularX,m.angularY,m.angularZ,m.normal};};
+    const auto periodic=[&](const auto& w){envelope(w.envelope);p.magnitude=magnitude(w.magnitude);p.frequency=w.frequency;p.phase=w.phase;p.bias=w.bias;};
+    const auto condition=[&](const auto& c){p.magnitude=magnitude(c.magnitude);p.positiveCoefficient=c.positiveCoefficient;
+        p.negativeCoefficient=c.negativeCoefficient;p.maxPositiveMagnitude=c.maxPositiveMagnitude;p.maxNegativeMagnitude=c.maxNegativeMagnitude;
+        p.deadZone=c.deadZone;p.conditionBias=c.bias;};
+    switch(p.kind){
+    case Kind::constant:envelope(in.data.constant.envelope);p.magnitude=magnitude(in.data.constant.magnitude);break;
+    case Kind::ramp:envelope(in.data.ramp.envelope);p.magnitude=magnitude(in.data.ramp.startMagnitude);p.end=magnitude(in.data.ramp.endMagnitude);break;
+    case Kind::sine:periodic(in.data.sineWave);break;
+    case Kind::square:periodic(in.data.squareWave);break;
+    case Kind::triangle:periodic(in.data.triangleWave);break;
+    case Kind::sawtoothUp:periodic(in.data.sawtoothUpWave);break;
+    case Kind::sawtoothDown:periodic(in.data.sawtoothDownWave);break;
+    case Kind::spring:condition(in.data.spring);break;
+    case Kind::friction:condition(in.data.friction);break;
+    case Kind::damper:condition(in.data.damper);break;
+    case Kind::inertia:condition(in.data.inertia);break;
+    default:break;
+    }
+    return p;
+}
+static_assert(sizeof(::GameInputForceFeedbackParams)==sizeof(gi1::GameInputForceFeedbackParams),"force feedback parameters layout");
+constexpr HRESULT feedbackNotSupported=static_cast<HRESULT>(0x838a0007L);        // GAMEINPUT_E_FEEDBACK_NOT_SUPPORTED
+constexpr HRESULT feedbackNoResources=static_cast<HRESULT>(0x838a0006L);         // GAMEINPUT_E_INSUFFICIENT_FORCE_FEEDBACK_RESOURCES
+class EffectV1 final : public View<::IGameInputForceFeedbackEffect,gi1::IGameInputForceFeedbackEffect> {
+public:
+    explicit EffectV1(::IGameInputForceFeedbackEffect& owner):View(owner){}
+    void STDMETHODCALLTYPE GetDevice(gi1::IGameInputDevice** x) noexcept override{
+        if(!x)return;*x=nullptr;Ref<::IGameInputDevice> d;owner_.GetDevice(&d.p);if(d.p)as(d.p,x);
+    }
+    uint32_t STDMETHODCALLTYPE GetMotorIndex() noexcept override{return owner_.GetMotorIndex();}
+    float STDMETHODCALLTYPE GetGain() noexcept override{return owner_.GetGain();}
+    void STDMETHODCALLTYPE SetGain(float g) noexcept override{owner_.SetGain(g);}
+    void STDMETHODCALLTYPE GetParams(gi1::GameInputForceFeedbackParams* p) noexcept override{owner_.GetParams(reinterpret_cast<::GameInputForceFeedbackParams*>(p));}
+    bool STDMETHODCALLTYPE SetParams(const gi1::GameInputForceFeedbackParams* p) noexcept override{return owner_.SetParams(reinterpret_cast<const ::GameInputForceFeedbackParams*>(p));}
+    gi1::GameInputFeedbackEffectState STDMETHODCALLTYPE GetState() noexcept override{return static_cast<gi1::GameInputFeedbackEffectState>(owner_.GetState());}
+    void STDMETHODCALLTYPE SetState(gi1::GameInputFeedbackEffectState s) noexcept override{owner_.SetState(static_cast<::GameInputFeedbackEffectState>(s));}
+};
+class EffectV2 final : public View<::IGameInputForceFeedbackEffect,gi2::IGameInputForceFeedbackEffect> {
+public:
+    explicit EffectV2(::IGameInputForceFeedbackEffect& owner):View(owner){}
+    void STDMETHODCALLTYPE GetDevice(gi2::IGameInputDevice** x) noexcept override{
+        if(!x)return;*x=nullptr;Ref<::IGameInputDevice> d;owner_.GetDevice(&d.p);if(d.p)as(d.p,x);
+    }
+    uint32_t STDMETHODCALLTYPE GetMotorIndex() noexcept override{return owner_.GetMotorIndex();}
+    float STDMETHODCALLTYPE GetGain() noexcept override{return owner_.GetGain();}
+    void STDMETHODCALLTYPE SetGain(float g) noexcept override{owner_.SetGain(g);}
+    void STDMETHODCALLTYPE GetParams(gi1::GameInputForceFeedbackParams* p) noexcept override{owner_.GetParams(reinterpret_cast<::GameInputForceFeedbackParams*>(p));}
+    bool STDMETHODCALLTYPE SetParams(const gi1::GameInputForceFeedbackParams* p) noexcept override{return owner_.SetParams(reinterpret_cast<const ::GameInputForceFeedbackParams*>(p));}
+    gi1::GameInputFeedbackEffectState STDMETHODCALLTYPE GetState() noexcept override{return static_cast<gi1::GameInputFeedbackEffectState>(owner_.GetState());}
+    void STDMETHODCALLTYPE SetState(gi1::GameInputFeedbackEffectState s) noexcept override{owner_.SetState(static_cast<::GameInputFeedbackEffectState>(s));}
+};
+class Effect final : public Counted<::IGameInputForceFeedbackEffect,Effect> {
+    Runtime& runtime_;Device& device_;
+    const uint32_t motor_;const uint64_t epoch_;const uint32_t axes_,kinds_;const int id_;
+    std::mutex lock_;
+    ::GameInputForceFeedbackParams raw_;
+    float gain_=1.0f;
+    unified::ffb::State state_=unified::ffb::State::stopped;
+    uint64_t started_=0;
+    unified::ffb::Spec spec_;
+    EffectV1 v1_;EffectV2 v2_;
+    template<class F> bool owner(F&& f) noexcept {
+        return guarded([&]()->HRESULT{return runtime_.dispatch([&]()->HRESULT{return runtime_.joysticks&&f(*runtime_.joysticks)?S_OK:E_FAIL;},true);})==S_OK;
+    }
+public:
+    Effect(Runtime& r,Device& d,uint32_t motor,uint64_t epoch,uint32_t axes,uint32_t kinds,int id,const ::GameInputForceFeedbackParams& raw,unified::ffb::Spec spec)
+        :runtime_(r),device_(d),motor_(motor),epoch_(epoch),axes_(axes),kinds_(kinds),id_(id),raw_(raw),spec_(spec),v1_(*this),v2_(*this){device_.AddRef();}
+    ~Effect(){
+        const int id=id_;const auto epoch=epoch_;
+        owner([&](JoystickProvider& j){j.destroyEffect(epoch,id);return true;});
+        device_.Release();
+    }
+    Effect(const Effect&)=delete;Effect& operator=(const Effect&)=delete;
+    ::IGameInputForceFeedbackEffect* v0() noexcept{return this;}
+    gi1::IGameInputForceFeedbackEffect* v1() noexcept{return &v1_;}
+    gi2::IGameInputForceFeedbackEffect* v2() noexcept{return &v2_;}
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void** out) noexcept override{
+        return query<::IGameInputForceFeedbackEffect,gi1::IGameInputForceFeedbackEffect,gi2::IGameInputForceFeedbackEffect>(this,&v1_,&v2_,id,out);
+    }
+    void STDMETHODCALLTYPE GetDevice(IGameInputDevice** x) noexcept override{if(x){device_.AddRef();*x=&device_;}}
+    uint32_t STDMETHODCALLTYPE GetMotorIndex() noexcept override{return motor_;}
+    float STDMETHODCALLTYPE GetGain() noexcept override{std::lock_guard<std::mutex> g(lock_);return gain_;}
+    void STDMETHODCALLTYPE SetGain(float gain) noexcept override{
+        unified::ffb::Spec spec;
+        {std::lock_guard<std::mutex> g(lock_);gain_=unified::ffb::clampf(gain,0.0f,1.0f);spec=unified::ffb::toSpec(toFfbParams(raw_),gain_,axes_);spec_=spec;}
+        const auto epoch=epoch_;const int id=id_;const auto axes=axes_;
+        owner([&](JoystickProvider& j){return j.updateEffect(epoch,id,spec,axes);});
+    }
+    void STDMETHODCALLTYPE GetParams(GameInputForceFeedbackParams* p) noexcept override{if(p){std::lock_guard<std::mutex> g(lock_);*p=raw_;}}
+    bool STDMETHODCALLTYPE SetParams(const GameInputForceFeedbackParams* p) noexcept override{
+        if(!p)return false;
+        const auto params=toFfbParams(*p);
+        unified::ffb::Spec spec;
+        {
+            std::lock_guard<std::mutex> g(lock_);
+            // SDL cannot change the type of an existing effect.
+            if(static_cast<uint32_t>(p->kind)!=static_cast<uint32_t>(raw_.kind)||!unified::ffb::supported(kinds_,params.kind))return false;
+            spec=unified::ffb::toSpec(params,gain_,axes_);
+        }
+        const auto epoch=epoch_;const int id=id_;const auto axes=axes_;
+        if(!owner([&](JoystickProvider& j){return j.updateEffect(epoch,id,spec,axes);}))return false;
+        std::lock_guard<std::mutex> g(lock_);raw_=*p;spec_=spec;return true;
+    }
+    GameInputFeedbackEffectState STDMETHODCALLTYPE GetState() noexcept override{
+        std::lock_guard<std::mutex> g(lock_);
+        if(state_==unified::ffb::State::running&&unified::ffb::finished(spec_,started_,micros()))state_=unified::ffb::State::stopped;
+        return static_cast<GameInputFeedbackEffectState>(state_);
+    }
+    void STDMETHODCALLTYPE SetState(GameInputFeedbackEffectState requested) noexcept override{
+        const auto wanted=static_cast<unified::ffb::State>(static_cast<int32_t>(requested));
+        const auto epoch=epoch_;const int id=id_;
+        if(wanted==unified::ffb::State::running){
+            // Haptics are off while focus-suppressed (Microsoft focus model).
+            if(runtime_.focus.suppressed())return;
+            uint32_t iterations=1;
+            {std::lock_guard<std::mutex> g(lock_);iterations=spec_.infinite?SDL_HAPTIC_INFINITY:spec_.iterations;}
+            if(owner([&](JoystickProvider& j){return j.runEffect(epoch,id,iterations);})){
+                std::lock_guard<std::mutex> g(lock_);state_=wanted;started_=micros();
+            }
+            return;
+        }
+        if(wanted!=unified::ffb::State::stopped&&wanted!=unified::ffb::State::paused)return;
+        owner([&](JoystickProvider& j){return j.stopEffect(epoch,id);});
+        std::lock_guard<std::mutex> g(lock_);state_=wanted; // SDL has no per-effect pause: paused effects are stopped
+    }
+};
+template<class Out> HRESULT createEffect(Runtime& runtime,Device& device,uint32_t motor,const ::GameInputForceFeedbackParams* params,Out** out) {
+    if(!out)return E_POINTER;*out=nullptr;
+    if(!device.hasMotor(motor)){gap(unified::ApiGap::device_force_feedback);return params?E_NOTIMPL:E_INVALIDARG;}
+    if(!params)return E_INVALIDARG;
+    const auto* profile=device.joystick();
+    const auto p=toFfbParams(*params);
+    if(!unified::ffb::supported(profile->ffbKinds,p.kind))return feedbackNotSupported;
+    const auto spec=unified::ffb::toSpec(p,1.0f,profile->ffbAxes);
+    const auto epoch=device.lease().connection.epoch;const auto axes=profile->ffbAxes;
+    int id=-1;
+    const auto hr=runtime.dispatch([&]()->HRESULT{
+        if(!runtime.joysticks)return E_FAIL;
+        id=runtime.joysticks->createEffect(epoch,spec,axes);
+        return id>=0?S_OK:feedbackNoResources;
+    });
+    static std::atomic<unsigned> reports{0};
+    if(++reports<=16)trace("ffb effect created epoch=%llu kind=%u sdl_id=%d hr=%08lx",static_cast<unsigned long long>(epoch),
+        static_cast<unsigned>(p.kind),id,static_cast<unsigned long>(hr));
+    if(FAILED(hr))return hr;
+    auto* effect=new(std::nothrow) Effect(runtime,device,motor,epoch,axes,profile->ffbKinds,id,*params,spec);
+    if(!effect){runtime.dispatch([&]()->HRESULT{if(runtime.joysticks)runtime.joysticks->destroyEffect(epoch,id);return S_OK;});return E_OUTOFMEMORY;}
+    if constexpr(std::is_same_v<Out,::IGameInputForceFeedbackEffect>)*out=effect->v0();
+    else if constexpr(std::is_same_v<Out,gi1::IGameInputForceFeedbackEffect>)*out=effect->v1();
+    else *out=effect->v2();
+    return S_OK; // the creation reference is handed to the caller
+}
+HRESULT STDMETHODCALLTYPE Device::CreateForceFeedbackEffect(uint32_t motor,const GameInputForceFeedbackParams* params,IGameInputForceFeedbackEffect** x) noexcept {
+    return guarded([&]{return createEffect(runtime_,*this,motor,params,x);});
+}
+void STDMETHODCALLTYPE Device::SetForceFeedbackMotorGain(uint32_t motor,float gain) noexcept {
+    if(!hasMotor(motor)){gap(unified::ApiGap::device_force_feedback);return;}
+    const auto epoch=lease_.connection.epoch;
+    guarded([&]{return runtime_.dispatch([&]()->HRESULT{return runtime_.joysticks&&runtime_.joysticks->setGain(epoch,gain)?S_OK:E_FAIL;});});
+}
+HRESULT STDMETHODCALLTYPE DeviceV1::CreateForceFeedbackEffect(uint32_t motor,const gi1::GameInputForceFeedbackParams* params,gi1::IGameInputForceFeedbackEffect** x) noexcept {
+    auto& device=static_cast<Device&>(owner_);
+    return guarded([&]{return createEffect(device.runtime(),device,motor,reinterpret_cast<const ::GameInputForceFeedbackParams*>(params),x);});
+}
+HRESULT STDMETHODCALLTYPE DeviceV2::CreateForceFeedbackEffect(uint32_t motor,const gi1::GameInputForceFeedbackParams* params,gi2::IGameInputForceFeedbackEffect** x) noexcept {
+    auto& device=static_cast<Device&>(owner_);
+    return guarded([&]{return createEffect(device.runtime(),device,motor,reinterpret_cast<const ::GameInputForceFeedbackParams*>(params),x);});
 }
 
 class InputV1 final : public View<::IGameInput,gi1::IGameInput> {

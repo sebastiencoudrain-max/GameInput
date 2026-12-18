@@ -73,7 +73,7 @@ struct GameInputDeviceInfo {
 
 struct IGameInputDevice;
 struct IGameInputReading;
-struct IGameInputForceFeedbackEffect; // never created: force feedback is not implemented
+struct IGameInputForceFeedbackEffect; // 1.5: SDL3 haptic effects (declared below)
 
 typedef void (CALLBACK* GameInputReadingCallback)(GameInputCallbackToken,void*,IGameInputReading*);
 typedef void (CALLBACK* GameInputDeviceCallback)(GameInputCallbackToken,void*,IGameInputDevice*,uint64_t,GameInputDeviceStatus,GameInputDeviceStatus);
@@ -127,6 +127,17 @@ struct __declspec(uuid("39a0c9f2-f055-4089-96e7-25b2756d3077")) __declspec(novta
     virtual void STDMETHODCALLTYPE SetForceFeedbackMotorGain(uint32_t,float)=0;
     virtual void STDMETHODCALLTYPE SetRumbleState(const v1::GameInputRumbleParams*)=0;
     virtual HRESULT STDMETHODCALLTYPE DirectInputEscape(uint32_t,const void*,uint32_t,void*,uint32_t,uint32_t*)=0;
+};
+
+struct __declspec(uuid("ff61096a-3373-4093-a1df-6d31846b3511")) __declspec(novtable) IGameInputForceFeedbackEffect : public IUnknown {
+    virtual void STDMETHODCALLTYPE GetDevice(IGameInputDevice**)=0;
+    virtual uint32_t STDMETHODCALLTYPE GetMotorIndex()=0;
+    virtual float STDMETHODCALLTYPE GetGain()=0;
+    virtual void STDMETHODCALLTYPE SetGain(float)=0;
+    virtual void STDMETHODCALLTYPE GetParams(v1::GameInputForceFeedbackParams*)=0;
+    virtual bool STDMETHODCALLTYPE SetParams(const v1::GameInputForceFeedbackParams*)=0;
+    virtual v1::GameInputFeedbackEffectState STDMETHODCALLTYPE GetState()=0;
+    virtual void STDMETHODCALLTYPE SetState(v1::GameInputFeedbackEffectState)=0;
 };
 
 // HRESULT added in v2 (facility 906, code 0x000a).

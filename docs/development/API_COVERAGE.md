@@ -48,9 +48,9 @@
 | IGameInput | v1 | `UnregisterCallback` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `held_facade_probe.cpp` (+3) |
 | IGameInput | v2 | `UnregisterCallback` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `held_facade_probe.cpp` (+3) |
 | IGameInputDevice | v0 | `AcquireExclusiveRawDeviceAccess` | stub |  | — |
-| IGameInputDevice | v0 | `CreateForceFeedbackEffect` | not_implemented |  | `facade_probe_v2.cpp` |
-| IGameInputDevice | v1 | `CreateForceFeedbackEffect` | not_implemented |  | `facade_probe_v2.cpp` |
-| IGameInputDevice | v2 | `CreateForceFeedbackEffect` | not_implemented |  | `facade_probe_v2.cpp` |
+| IGameInputDevice | v0 | `CreateForceFeedbackEffect` | partial | 1.5 : joysticks SDL3 avec retour haptique (11 effets selon le matériel) ; manettes : E_NOTIMPL | `facade_probe_v2.cpp` |
+| IGameInputDevice | v1 | `CreateForceFeedbackEffect` | partial | 1.5 : joysticks SDL3 avec retour haptique (11 effets selon le matériel) ; manettes : E_NOTIMPL | `facade_probe_v2.cpp` |
+| IGameInputDevice | v2 | `CreateForceFeedbackEffect` | partial | 1.5 : joysticks SDL3 avec retour haptique (11 effets selon le matériel) ; manettes : E_NOTIMPL | `facade_probe_v2.cpp` |
 | IGameInputDevice | v0 | `CreateRawDeviceReport` | not_implemented |  | — |
 | IGameInputDevice | v2 | `DirectInputEscape` | not_implemented |  | `facade_probe_v2.cpp` |
 | IGameInputDevice | v0 | `ExecuteRawDeviceIoControl` | not_implemented |  | — |
@@ -63,17 +63,17 @@
 | IGameInputDevice | v2 | `GetDeviceStatus` | partial | Connected/InputEnabled seulement | `facade_probe_v2.cpp`, `hybrid_facade_probe.cpp` |
 | IGameInputDevice | v2 | `GetHapticInfo` | partial | 1.4 : aucun haptique avancé -> GAMEINPUT_E_HAPTIC_INFO_NOT_FOUND | `facade_probe_v2.cpp` |
 | IGameInputDevice | v0 | `GetRawDeviceFeature` | not_implemented |  | — |
-| IGameInputDevice | v0 | `IsForceFeedbackMotorPoweredOn` | stub |  | — |
-| IGameInputDevice | v1 | `IsForceFeedbackMotorPoweredOn` | stub |  | — |
-| IGameInputDevice | v2 | `IsForceFeedbackMotorPoweredOn` | stub |  | — |
+| IGameInputDevice | v0 | `IsForceFeedbackMotorPoweredOn` | partial | 1.5 : vrai pour le moteur 0 d'un joystick haptique connecté | — |
+| IGameInputDevice | v1 | `IsForceFeedbackMotorPoweredOn` | partial | 1.5 : vrai pour le moteur 0 d'un joystick haptique connecté | — |
+| IGameInputDevice | v2 | `IsForceFeedbackMotorPoweredOn` | partial | 1.5 : vrai pour le moteur 0 d'un joystick haptique connecté | — |
 | IGameInputDevice | v0 | `PowerOff` | stub |  | — |
 | IGameInputDevice | v0 | `ReleaseExclusiveRawDeviceAccess` | stub |  | — |
 | IGameInputDevice | v0 | `SendInputSynchronizationHint` | stub |  | — |
 | IGameInputDevice | v0 | `SendRawDeviceOutput` | not_implemented |  | — |
 | IGameInputDevice | v0 | `SendRawDeviceOutputWithResponse` | not_implemented |  | — |
-| IGameInputDevice | v0 | `SetForceFeedbackMotorGain` | stub |  | — |
-| IGameInputDevice | v1 | `SetForceFeedbackMotorGain` | stub |  | — |
-| IGameInputDevice | v2 | `SetForceFeedbackMotorGain` | stub |  | — |
+| IGameInputDevice | v0 | `SetForceFeedbackMotorGain` | partial | 1.5 : SDL_SetHapticGain si le matériel le permet | — |
+| IGameInputDevice | v1 | `SetForceFeedbackMotorGain` | partial | 1.5 : SDL_SetHapticGain si le matériel le permet | — |
+| IGameInputDevice | v2 | `SetForceFeedbackMotorGain` | partial | 1.5 : SDL_SetHapticGain si le matériel le permet | — |
 | IGameInputDevice | v0 | `SetHapticMotorState` | not_implemented |  | — |
 | IGameInputDevice | v0 | `SetInputSynchronizationState` | stub |  | — |
 | IGameInputDevice | v0 | `SetRawDeviceFeature` | not_implemented |  | — |
@@ -141,5 +141,29 @@
 | IGameInputDispatcher | v1 | `Dispatch` | partial | renvoie false (aucune tâche en file), quota ignoré | `facade_probe_v2.cpp`, `stress_facade_common.hpp`, `stress_facade_probe.cpp` |
 | IGameInputDispatcher | v0 | `OpenWaitHandle` | implemented |  | `stress_facade_common.hpp` |
 | IGameInputDispatcher | v1 | `OpenWaitHandle` | implemented |  | `stress_facade_common.hpp` |
+| IGameInputForceFeedbackEffect | v0 | `GetDevice` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v2.cpp`, `stress_facade_probe.cpp` |
+| IGameInputForceFeedbackEffect | v1 | `GetDevice` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v2.cpp`, `stress_facade_probe.cpp` |
+| IGameInputForceFeedbackEffect | v2 | `GetDevice` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v2.cpp`, `stress_facade_probe.cpp` |
+| IGameInputForceFeedbackEffect | v0 | `GetGain` | implemented |  | — |
+| IGameInputForceFeedbackEffect | v1 | `GetGain` | implemented |  | — |
+| IGameInputForceFeedbackEffect | v2 | `GetGain` | implemented |  | — |
+| IGameInputForceFeedbackEffect | v0 | `GetMotorIndex` | implemented |  | — |
+| IGameInputForceFeedbackEffect | v1 | `GetMotorIndex` | implemented |  | — |
+| IGameInputForceFeedbackEffect | v2 | `GetMotorIndex` | implemented |  | — |
+| IGameInputForceFeedbackEffect | v0 | `GetParams` | implemented |  | — |
+| IGameInputForceFeedbackEffect | v1 | `GetParams` | implemented |  | — |
+| IGameInputForceFeedbackEffect | v2 | `GetParams` | implemented |  | — |
+| IGameInputForceFeedbackEffect | v0 | `GetState` | partial | 1.5 : fin d'un effet borné estimée par sa durée | — |
+| IGameInputForceFeedbackEffect | v1 | `GetState` | partial | 1.5 : fin d'un effet borné estimée par sa durée | — |
+| IGameInputForceFeedbackEffect | v2 | `GetState` | partial | 1.5 : fin d'un effet borné estimée par sa durée | — |
+| IGameInputForceFeedbackEffect | v0 | `SetGain` | implemented |  | — |
+| IGameInputForceFeedbackEffect | v1 | `SetGain` | implemented |  | — |
+| IGameInputForceFeedbackEffect | v2 | `SetGain` | implemented |  | — |
+| IGameInputForceFeedbackEffect | v0 | `SetParams` | partial | 1.5 : même type d'effet seulement (limite SDL) | — |
+| IGameInputForceFeedbackEffect | v1 | `SetParams` | partial | 1.5 : même type d'effet seulement (limite SDL) | — |
+| IGameInputForceFeedbackEffect | v2 | `SetParams` | partial | 1.5 : même type d'effet seulement (limite SDL) | — |
+| IGameInputForceFeedbackEffect | v0 | `SetState` | partial | 1.5 : Running/Stopped via SDL ; Paused = arrêt ; refusé en arrière-plan (focus Honor) | — |
+| IGameInputForceFeedbackEffect | v1 | `SetState` | partial | 1.5 : Running/Stopped via SDL ; Paused = arrêt ; refusé en arrière-plan (focus Honor) | — |
+| IGameInputForceFeedbackEffect | v2 | `SetState` | partial | 1.5 : Running/Stopped via SDL ; Paused = arrêt ; refusé en arrière-plan (focus Honor) | — |
 
-Totaux : implemented 27, not_implemented 21, partial 66, stub 27
+Totaux : implemented 42, not_implemented 18, partial 84, stub 21
