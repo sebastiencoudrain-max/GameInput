@@ -34,6 +34,7 @@
 #include "reading_threshold.hpp"
 #include "focus_policy.hpp"
 #include "gameinput_v2.hpp"
+#include "device_extras.hpp"
 #include "session_metrics.hpp"
 #include "backend_loader.hpp"
 #include "hybrid_backend.hpp"
@@ -115,6 +116,13 @@ public:
 // Dispatch(). Same observable contract as the third-party Baldur's Gate 3
 // workaround reviewed for 1.1; see unified/README.md and dispatcher_state.hpp.
 unified::DispatcherStats dispatcherStats;
+// 1.5: motion sampling starts on the first v2 request for sensors (any thread).
+unified::SensorDemand sensorDemand;
+inline void requestSensors(const char* where) noexcept {
+    if(sensorDemand.request())trace("sensors requested by=%s",where);
+}
+// 1.5: capabilities sampled once when a logical device is published.
+struct DeviceCaps {uint32_t system=0;uint32_t sensors=0;bool battery=false;};
 class DispatcherV1 final : public View<::IGameInputDispatcher,gi1::IGameInputDispatcher> {
 public:
     explicit DispatcherV1(::IGameInputDispatcher& owner):View(owner){}
@@ -163,7 +171,7 @@ class Device;
 class DeviceV1 final : public View<::IGameInputDevice,gi1::IGameInputDevice> {
     gi1::GameInputDeviceInfo info_{};
 public:
-    DeviceV1(::IGameInputDevice& owner,const ControllerValue& c,const char* name);
+    DeviceV1(::IGameInputDevice& owner,const ControllerValue& c,const char* name,DeviceCaps caps);
     HRESULT STDMETHODCALLTYPE GetDeviceInfo(const gi1::GameInputDeviceInfo** info) noexcept override {
         if(!info)return E_POINTER;*info=&info_;return S_OK;
     }
@@ -183,7 +191,7 @@ public:
 class DeviceV2 final : public View<::IGameInputDevice,gi2::IGameInputDevice> {
     gi2::GameInputDeviceInfo info_{};
 public:
-    DeviceV2(::IGameInputDevice& owner,const ControllerValue& c,const char* name);
+    DeviceV2(::IGameInputDevice& owner,const ControllerValue& c,const char* name,DeviceCaps caps);
     HRESULT STDMETHODCALLTYPE GetDeviceInfo(const gi2::GameInputDeviceInfo** info) noexcept override {
         if(!info)return E_POINTER;*info=&info_;return S_OK;
     }
@@ -210,7 +218,8 @@ static APP_LOCAL_DEVICE_ID idFor(Connection c) noexcept {
     std::memcpy(reinterpret_cast<unsigned char*>(&id)+sizeof(c.id),&c.epoch,sizeof(c.epoch));
     return id;
 }
-DeviceV1::DeviceV1(::IGameInputDevice& owner,const ControllerValue& c,const char* name):View(owner) {
+DeviceV1::DeviceV1(::IGameInputDevice& owner,const ControllerValue& c,const char* name,DeviceCaps caps):View(owner) {
+    info_.supportedSystemButtons=static_cast<gi1::GameInputSystemButtons>(caps.system);
     info_.vendorId=c.vendor;info_.productId=c.product;
     info_.usage={1,5};info_.deviceId=idFor(c.connection);info_.deviceRootId=info_.deviceId;
     info_.deviceFamily=gi1::GameInputFamilyHid;
@@ -229,13 +238,19 @@ static const gi1::GameInputGamepadInfo xboxLabels{
     gi1::GameInputLabelXboxX,gi1::GameInputLabelXboxY,gi1::GameInputLabelXboxDPadUp,gi1::GameInputLabelXboxDPadDown,
     gi1::GameInputLabelXboxDPadLeft,gi1::GameInputLabelXboxDPadRight,gi1::GameInputLabelXboxLeftShoulder,
     gi1::GameInputLabelXboxRightShoulder,gi1::GameInputLabelXboxLeftStickButton,gi1::GameInputLabelXboxRightStickButton};
-DeviceV2::DeviceV2(::IGameInputDevice& owner,const ControllerValue& c,const char* name):View(owner) {
+DeviceV2::DeviceV2(::IGameInputDevice& owner,const ControllerValue& c,const char* name,DeviceCaps caps):View(owner) {
+    static const gi2::GameInputSensorsInfo sensorKinds[4]{{0},{1},{2},{3}};
+    info_.supportedSystemButtons=static_cast<gi1::GameInputSystemButtons>(caps.system);
+    if(caps.sensors&3u){
+        info_.supportedInput=static_cast<gi1::GameInputKind>(static_cast<uint32_t>(gi1::GameInputKindGamepad)|gi2::kindSensors);
+        info_.sensorsInfo=&sensorKinds[caps.sensors&3u];
+    }
     // Same identity as the v1 view; versions, container ID and PnP path stay
     // zero/null (no physical identity is fabricated).
     info_.vendorId=c.vendor;info_.productId=c.product;info_.revisionNumber=c.revision;
     info_.usage={1,5};info_.deviceId=idFor(c.connection);info_.deviceRootId=info_.deviceId;
     info_.deviceFamily=gi1::GameInputFamilyHid;
-    info_.supportedInput=gi1::GameInputKindGamepad;
+    if(!info_.sensorsInfo)info_.supportedInput=gi1::GameInputKindGamepad;
     info_.supportedRumbleMotors=static_cast<gi1::GameInputRumbleMotors>((c.mainRumble?3u:0u)|(c.triggerRumble?12u:0u));
     info_.displayName=name;
     info_.gamepadInfo=&xboxLabels;
@@ -248,10 +263,12 @@ class Device final : public Counted<::IGameInputDevice,Device> {
     GameInputString name_{};
     std::atomic<bool> connected_{true};
     unified::Observation observation_;
+    const DeviceCaps caps_;
+    std::atomic<uint32_t> battery_{0}; // unified::packBattery, written by the owner
     DeviceV1 v1_;
     DeviceV2 v2_;
 public:
-    Device(Runtime& r,const ControllerValue& c,Lease l):runtime_(r),value_(c),lease_(l),v1_(*this,value_,value_.name.c_str()),v2_(*this,value_,value_.name.c_str()) {
+    Device(Runtime& r,const ControllerValue& c,Lease l,DeviceCaps caps):runtime_(r),value_(c),lease_(l),caps_(caps),v1_(*this,value_,value_.name.c_str(),caps),v2_(*this,value_,value_.name.c_str(),caps) {
         info_.infoSize=static_cast<uint32_t>(sizeof(info_));info_.vendorId=c.vendor;info_.productId=c.product;info_.revisionNumber=c.revision;
         info_.usage={1,5};info_.deviceId=idFor(c.connection);info_.deviceRootId=info_.deviceId;
         info_.deviceFamily=GameInputFamilyHid;info_.supportedInput=GameInputKindGamepad;
@@ -266,6 +283,9 @@ public:
         info_.gamepadInfo=&labels;
     }
     Lease lease()const noexcept{return lease_;}
+    const DeviceCaps& caps()const noexcept{return caps_;}
+    // True when the published value changed.
+    bool setBattery(unified::BatteryInfo b)noexcept{return battery_.exchange(unified::packBattery(b))!=unified::packBattery(b);}
     void invalidateObservation()noexcept{observation_.invalidate();}
     void confirmObservation(uint64_t timestamp)noexcept{observation_.confirm(timestamp);}
     bool permitsTemporal(uint64_t timestamp)const noexcept{return observation_.permitsTemporal(timestamp);}
@@ -274,7 +294,15 @@ public:
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id,void** out) noexcept override{return query<::IGameInputDevice,gi1::IGameInputDevice,gi2::IGameInputDevice>(this,&v1_,&v2_,id,out);}
     const GameInputDeviceInfo* STDMETHODCALLTYPE GetDeviceInfo() noexcept override{return &info_;}
     GameInputDeviceStatus STDMETHODCALLTYPE GetDeviceStatus() noexcept override{return connected_?GameInputDeviceConnected|GameInputDeviceInputEnabled:GameInputDeviceNoStatus;}
-    void STDMETHODCALLTYPE GetBatteryState(GameInputBatteryState* s) noexcept override{gap(unified::ApiGap::device_battery_state);if(s){*s={};s->status=GameInputBatteryUnknown;}}
+    void STDMETHODCALLTYPE GetBatteryState(GameInputBatteryState* s) noexcept override{
+        // 1.5: XInput or SDL3 battery when the source reports one, else Unknown.
+        if(!caps_.battery)gap(unified::ApiGap::device_battery_state);
+        if(!s)return;
+        const auto f=unified::batteryFields(unified::unpackBattery(battery_.load()));
+        *s={};s->chargeRate=f.chargeRate;s->maxChargeRate=f.maxChargeRate;
+        s->remainingCapacity=f.remainingCapacity;s->fullChargeCapacity=f.fullChargeCapacity;
+        s->status=static_cast<GameInputBatteryStatus>(f.status);
+    }
     HRESULT STDMETHODCALLTYPE CreateForceFeedbackEffect(uint32_t,const GameInputForceFeedbackParams*,IGameInputForceFeedbackEffect** x) noexcept override{gap(unified::ApiGap::device_force_feedback);return unsupported(x);}
     bool STDMETHODCALLTYPE IsForceFeedbackMotorPoweredOn(uint32_t) noexcept override{gap(unified::ApiGap::device_force_feedback);return false;}
     void STDMETHODCALLTYPE SetForceFeedbackMotorGain(uint32_t,float) noexcept override{gap(unified::ApiGap::device_force_feedback);}
@@ -321,9 +349,12 @@ public:
     bool STDMETHODCALLTYPE GetUiNavigationState(gi1::GameInputUiNavigationState* x) noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return noState(x);}
 };
 class ReadingV2 final : public View<::IGameInputReading,gi2::IGameInputReading> {
+    const unified::MotionSample& motion_;
 public:
-    explicit ReadingV2(::IGameInputReading& owner):View(owner){}
-    gi1::GameInputKind STDMETHODCALLTYPE GetInputKind() noexcept override{return gi1::GameInputKindGamepad;}
+    ReadingV2(::IGameInputReading& owner,const unified::MotionSample& motion):View(owner),motion_(motion){}
+    gi1::GameInputKind STDMETHODCALLTYPE GetInputKind() noexcept override{
+        return static_cast<gi1::GameInputKind>(static_cast<uint32_t>(gi1::GameInputKindGamepad)|(motion_.kinds?gi2::kindSensors:0u));
+    }
     uint64_t STDMETHODCALLTYPE GetTimestamp() noexcept override{return owner_.GetTimestamp();}
     void STDMETHODCALLTYPE GetDevice(gi2::IGameInputDevice** x) noexcept override{
         if(!x)return;*x=nullptr;Ref<::IGameInputDevice> old;owner_.GetDevice(&old.p);if(old.p)as(old.p,x);
@@ -338,7 +369,7 @@ public:
     uint32_t STDMETHODCALLTYPE GetKeyState(uint32_t,gi1::GameInputKeyState*) noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return 0;}
     bool STDMETHODCALLTYPE GetMouseState(gi1::GameInputMouseState* x) noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return noState(x);}
     // No sensor is read; the opaque output is left untouched, as for "no data".
-    bool STDMETHODCALLTYPE GetSensorsState(gi2::GameInputSensorsState*) noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return false;}
+    bool STDMETHODCALLTYPE GetSensorsState(gi2::GameInputSensorsState* x) noexcept override;
     bool STDMETHODCALLTYPE GetArcadeStickState(gi1::GameInputArcadeStickState* x) noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return noState(x);}
     bool STDMETHODCALLTYPE GetFlightStickState(gi1::GameInputFlightStickState* x) noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return noState(x);}
     bool STDMETHODCALLTYPE GetGamepadState(gi1::GameInputGamepadState* x) noexcept override{
@@ -354,9 +385,12 @@ class Reading final : public Counted<::IGameInputReading,Reading> {
     // neutral state while focus-suppressed). source_ is the backend sample it
     // presents, used for change detection and to restore focus. Identical
     // except order/sequence numbering when no focus policy suppresses input.
-    Device& device_;const Snapshot value_;const Snapshot source_;ReadingV1 v1_;ReadingV2 v2_;
+    // motion_ (1.5) is sampled with the reading once sensors were requested.
+    Device& device_;const Snapshot value_;const Snapshot source_;const unified::MotionSample motion_;ReadingV1 v1_;ReadingV2 v2_;
 public:
-    Reading(Device& d,Snapshot published,Snapshot source):device_(d),value_(published),source_(source),v1_(*this),v2_(*this){device_.AddRef();}
+    Reading(Device& d,Snapshot published,Snapshot source,unified::MotionSample motion={})
+        :device_(d),value_(published),source_(source),motion_(motion),v1_(*this),v2_(*this,motion_){device_.AddRef();}
+    const unified::MotionSample& motion() const noexcept{return motion_;}
     ~Reading(){device_.Release();}
     const Snapshot& snapshot() const noexcept{return value_;}
     const Snapshot& source() const noexcept{return source_;}
@@ -391,6 +425,15 @@ public:
     bool STDMETHODCALLTYPE GetUiNavigationState(GameInputUiNavigationState* x) noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return noState(x);}
 };
 
+bool STDMETHODCALLTYPE ReadingV2::GetSensorsState(gi2::GameInputSensorsState* x) noexcept {
+    requestSensors("reading");
+    if(!x)return false;
+    *x={};
+    if(!motion_.kinds){gap(unified::ApiGap::reading_non_gamepad_state);return false;}
+    x->accelerationInGX=motion_.accel[0];x->accelerationInGY=motion_.accel[1];x->accelerationInGZ=motion_.accel[2];
+    x->angularVelocityInRadPerSecX=motion_.gyro[0];x->angularVelocityInRadPerSecY=motion_.gyro[1];x->angularVelocityInRadPerSecZ=motion_.gyro[2];
+    return true; // no compass or fused orientation: heading/orientation stay zero, accuracy unknown
+}
 template<class T> std::shared_ptr<T> adopt(T* p) {
     return std::shared_ptr<T>(p,[](T* value){value->Release();});
 }
@@ -400,14 +443,19 @@ struct Event {
     std::shared_ptr<Reading> reading; // null for topology events
     uint64_t timestamp{};
     GameInputDeviceStatus current{},previous{};
+    // 1.5: Guide/Share edge (GameInputSystemButtons); never set with a reading.
+    bool systemEvent=false;
+    uint32_t system=0,systemPrevious=0;
 };
 using Callbacks=unified::CallbackRegistry<Event>;
 // Versioned callback views (1.4): v1 and v2 share every type except the
 // reading/device interfaces passed to the game.
 struct ModernV1 {using Reading=gi1::IGameInputReading;using Device=gi1::IGameInputDevice;
-    using ReadingCallback=gi1::GameInputReadingCallback;using DeviceCallback=gi1::GameInputDeviceCallback;};
+    using ReadingCallback=gi1::GameInputReadingCallback;using DeviceCallback=gi1::GameInputDeviceCallback;
+    using SystemCallback=gi1::GameInputSystemButtonCallback;};
 struct ModernV2 {using Reading=gi2::IGameInputReading;using Device=gi2::IGameInputDevice;
-    using ReadingCallback=gi2::GameInputReadingCallback;using DeviceCallback=gi2::GameInputDeviceCallback;};
+    using ReadingCallback=gi2::GameInputReadingCallback;using DeviceCallback=gi2::GameInputDeviceCallback;
+    using SystemCallback=gi2::GameInputSystemButtonCallback;};
 using Worker=OwnerLoop<128>;
 struct Runtime {
     const std::thread::id owner=std::this_thread::get_id();
@@ -459,6 +507,12 @@ struct Runtime {
     unified::FocusGate focus;
     uint64_t publishedOrder=0;
     std::map<uint64_t,uint64_t> publishedSequence; // per logical generation
+    // 1.5: Guide/Share, battery and motion (owner only). See device_extras.hpp.
+    unified::SystemButtonTracker systemButtons;
+    unified::ExtrasStats extrasStats,extrasReported;
+    bool extrasAny=false;
+    uint64_t lastBatteryPoll=0;
+    std::vector<uint32_t> sensorsEnabled; // SDL instance IDs with sensors switched on
     explicit Runtime(Worker* w,unified::Mode selected,unified::XInputBinding binding,const unified::HybridConfig& hybrid,uint32_t pulseMs,unified::HeldConfig held,uint32_t reportMs,bool focusHonor)
         :worker(w),gameMode(true),focus(focusHonor?unified::FocusMode::honor:unified::FocusMode::ignore),mode(selected),rumblePulseMs(pulseMs),heldEnabled(held.enabled&&selected==unified::Mode::xinput),hybridPrimary(hybrid.primary),diagnosticsEnabled(gameTrace.load()!=nullptr),reportIntervalUs(static_cast<uint64_t>(reportMs)*1000u) {
         if(mode==unified::Mode::sdl3||mode==unified::Mode::hybrid){
@@ -466,7 +520,7 @@ struct Runtime {
             sdlPort=std::make_unique<SdlPort>(*backend);
         }
         if(mode==unified::Mode::xinput||mode==unified::Mode::hybrid){
-            xtransport=std::make_unique<unified::Win32XInputTransport>(binding.get,binding.set,gameTrace.load()!=nullptr);
+            xtransport=std::make_unique<unified::Win32XInputTransport>(binding.get,binding.set,gameTrace.load()!=nullptr,binding.guide,binding.battery);
             held.enabled=heldEnabled;
             xPort=std::make_unique<unified::XInputBackend>(*xtransport,held);
         }
@@ -617,6 +671,8 @@ struct Runtime {
         },final);
         // 1.1: dispatcher use by the game (one line when changed, none if unused).
         dispatcherStats.report(emit,final);
+        // 1.5: system buttons, battery and motion (only once any is available).
+        unified::reportExtras(emit,extrasStats,extrasReported,extrasAny,final);
         // 1.3: focus policy requested by the game, and time spent in background.
         focus.report(emit,micros(),final);
         if(hybridPort){
@@ -668,13 +724,78 @@ struct Runtime {
     // Publish one backend sample as a new immutable reading. Runtime order and
     // per-generation sequence keep history monotonic even for the rest-state
     // readings presented while focus-suppressed.
-    std::shared_ptr<Reading> publish(const std::shared_ptr<Device>& device,const Snapshot& source,uint64_t timestamp) {
+    std::shared_ptr<Reading> publish(const std::shared_ptr<Device>& device,const Snapshot& source,uint64_t timestamp,unified::MotionSample motion={}) {
         Snapshot published=source;
         published.order=++publishedOrder;
         published.sequence=++publishedSequence[source.epoch];
         published.timestamp=timestamp;
-        if(focus.suppressed())published.state=State{};
-        return adopt(new Reading(*device,published,source));
+        if(focus.suppressed()){published.state=State{};motion={};}
+        return adopt(new Reading(*device,published,source,motion));
+    }
+    // 1.5: native source of a logical connection (exclusive modes: itself;
+    // Hybrid: the provider that currently owns the route).
+    struct NativeSource {unified::Mode provider=unified::Mode::invalid;uint32_t id=0;};
+    NativeSource sourceOf(Connection logical) const {
+        if(mode==unified::Mode::xinput||mode==unified::Mode::sdl3)return {mode,logical.id};
+        if(hybridPort)for(const auto& r:hybridPort->routes())
+            if(r.logical.connection==logical)return {r.source.provider,r.source.connection.id};
+        return {};
+    }
+    SDL_Gamepad* sdlPad(uint32_t id) const {
+        if(!backend)return nullptr;
+        const auto& devices=backend->devices();
+        const auto it=devices.find(id);
+        return it==devices.end()?nullptr:it->second.pad.get();
+    }
+    struct ExtrasSample {uint32_t system=0;bool batteryKnown=false;unified::BatteryInfo battery;unified::MotionSample motion;};
+    // Owner only, outside the published-state lock (native I/O).
+    DeviceCaps capsOf(Connection logical) const {
+        DeviceCaps caps;
+        const auto src=sourceOf(logical);
+        if(src.provider==unified::Mode::xinput&&xtransport){
+            if(xtransport->guideSupported())caps.system=unified::system_button::guide;
+            caps.battery=xtransport->batterySupported();
+        }else if(src.provider==unified::Mode::sdl3){
+            gi_sdl::JoystickLock lock;
+            if(auto* pad=sdlPad(src.id)){
+                if(SDL_GamepadHasButton(pad,SDL_GAMEPAD_BUTTON_GUIDE))caps.system|=unified::system_button::guide;
+                if(SDL_GamepadHasButton(pad,SDL_GAMEPAD_BUTTON_MISC1))caps.system|=unified::system_button::share;
+                if(SDL_GamepadHasSensor(pad,SDL_SENSOR_ACCEL))caps.sensors|=unified::sensor_kind::accelerometer;
+                if(SDL_GamepadHasSensor(pad,SDL_SENSOR_GYRO))caps.sensors|=unified::sensor_kind::gyrometer;
+                caps.battery=true;
+            }
+        }
+        return caps;
+    }
+    ExtrasSample sampleExtras(Connection logical,bool battery,bool motion) {
+        ExtrasSample out;
+        const auto src=sourceOf(logical);
+        if(src.provider==unified::Mode::xinput&&xtransport&&src.id>=1&&src.id<=4){
+            out.system=xtransport->systemButtons(src.id-1);
+            if(battery&&xtransport->batterySupported()){out.batteryKnown=true;out.battery=xtransport->battery(src.id-1);}
+        }else if(src.provider==unified::Mode::sdl3){
+            gi_sdl::JoystickLock lock;
+            auto* pad=sdlPad(src.id);
+            if(!pad)return out;
+            if(SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_GUIDE))out.system|=unified::system_button::guide;
+            if(SDL_GetGamepadButton(pad,SDL_GAMEPAD_BUTTON_MISC1))out.system|=unified::system_button::share;
+            if(battery){int percent=-1;const auto power=SDL_GetGamepadPowerInfo(pad,&percent);out.batteryKnown=true;out.battery=unified::fromSdlPower(static_cast<int>(power),percent);}
+            if(motion){
+                const bool hasAccel=SDL_GamepadHasSensor(pad,SDL_SENSOR_ACCEL),hasGyro=SDL_GamepadHasSensor(pad,SDL_SENSOR_GYRO);
+                if((hasAccel||hasGyro)&&std::find(sensorsEnabled.begin(),sensorsEnabled.end(),src.id)==sensorsEnabled.end()){
+                    // Enabled once per SDL instance; SDL closes them with the pad.
+                    const bool a=hasAccel&&SDL_SetGamepadSensorEnabled(pad,SDL_SENSOR_ACCEL,true);
+                    const bool g=hasGyro&&SDL_SetGamepadSensorEnabled(pad,SDL_SENSOR_GYRO,true);
+                    sensorsEnabled.push_back(src.id);
+                    trace("sensors enabled sdl_id=%u accel=%u gyro=%u",static_cast<unsigned>(src.id),static_cast<unsigned>(a),static_cast<unsigned>(g));
+                }
+                float accel[3]{},gyro[3]{};
+                const bool a=hasAccel&&SDL_GamepadSensorEnabled(pad,SDL_SENSOR_ACCEL)&&SDL_GetGamepadSensorData(pad,SDL_SENSOR_ACCEL,accel,3);
+                const bool g=hasGyro&&SDL_GamepadSensorEnabled(pad,SDL_SENSOR_GYRO)&&SDL_GetGamepadSensorData(pad,SDL_SENSOR_GYRO,gyro,3);
+                out.motion=unified::fromSdlSensors(a,accel,g,gyro);
+            }
+        }
+        return out;
     }
     void requestFocus(uint32_t policy,const char* api) noexcept {
         const auto ordinal=focus.request(policy);
@@ -764,6 +885,28 @@ struct Runtime {
         // Topology lines are traced after the lock (0.1.0 wrote them inside it).
         struct TopologyNote {bool connect;unsigned id,vendor,product,rumble,trigger;uint64_t epoch;};
         std::vector<TopologyNote> topology;
+        // 1.5: Guide/Share, battery (every 2 s) and, once requested, motion,
+        // sampled from the native source before taking the published lock.
+        std::map<uint64_t,ExtrasSample> extrasNow;
+        std::map<uint64_t,DeviceCaps> capsNew;
+        const bool motionWanted=sensorDemand.requested();
+        if(motionWanted&&!extrasStats.sensorsRequested)extrasStats.sensorsRequested=true;
+        {
+            const auto now=micros();
+            const bool batteryDue=!lastBatteryPoll||now-lastBatteryPoll>=2000000u;
+            if(batteryDue)lastBatteryPoll=now;
+            const auto& known=state.ownerView().devices;
+            for(const auto& c:frame.batch.controllers){
+                if(!known.count(c.connection.epoch))capsNew[c.connection.epoch]=capsOf(c.connection);
+                extrasNow[c.connection.epoch]=sampleExtras(c.connection,batteryDue||!known.count(c.connection.epoch),motionWanted);
+            }
+        }
+        // Expected published motion: none while focus-suppressed (rest state).
+        const auto motionFor=[&](uint64_t epoch){
+            if(!motionWanted||focus.suppressed())return unified::MotionSample{};
+            const auto it=extrasNow.find(epoch);
+            return it==extrasNow.end()?unified::MotionSample{}:it->second.motion;
+        };
         state.locked([&](Data& published){
         // Same body as 0.1.0, names bound to the published collections.
         auto& devices=published.devices;auto& latest=published.latest;auto& readable=published.readable;
@@ -779,12 +922,14 @@ struct Runtime {
                     if(gameMode)topology.push_back({false,0,0,0,0,0,it->first});
                     pending.motors.erase(it->first);pending.heldStops.erase(it->first);pending.credits.erase(it->first);
                     publishedSequence.erase(it->first);
+                    systemButtons.forget(it->first);
                     events.push_back({it->second,{},micros(),GameInputDeviceNoStatus,connectedStatus});
                     latest.erase(it->first);it=devices.erase(it);
                 }else ++it;
             }
             for(const auto& c:frame.batch.controllers)if(!devices.count(c.connection.epoch)){
-                auto d=adopt(new Device(*this,c,session->lease(c.connection)));
+                const auto caps=capsNew.find(c.connection.epoch);
+                auto d=adopt(new Device(*this,c,session->lease(c.connection),caps==capsNew.end()?DeviceCaps{}:caps->second));
                 devices.emplace(c.connection.epoch,d);
                 if(gameMode)topology.push_back({true,static_cast<unsigned>(c.connection.id),static_cast<unsigned>(c.vendor),static_cast<unsigned>(c.product),static_cast<unsigned>(c.mainRumble),static_cast<unsigned>(c.triggerRumble),c.connection.epoch});
                 events.push_back({d,{},micros(),connectedStatus,GameInputDeviceNoStatus});
@@ -812,7 +957,8 @@ struct Runtime {
             item.second->confirmObservation(std::max(micros(),sample->timestamp));
             readable.push_back(item.first);
             auto prev=latest.find(item.first);
-            if(prev==latest.end()||prev->second->source().order!=sample->order)changes.push_back(*sample);
+            if(prev==latest.end()||prev->second->source().order!=sample->order||
+                (motionWanted&&prev->second->motion()!=motionFor(item.first)))changes.push_back(*sample);
         }
         const auto observedAt=micros();
         for(const auto& item:devices){
@@ -824,7 +970,8 @@ struct Runtime {
             const auto& d=devices.at(s.epoch);
             auto previous=latest.find(s.epoch);
             const auto timestamp=previous==latest.end()?s.timestamp:std::max(s.timestamp,previous->second->snapshot().timestamp);
-            auto reading=publish(d,s,timestamp);
+            auto reading=publish(d,s,timestamp,motionFor(s.epoch));
+            if(reading->motion().kinds)++extrasStats.motionReadings;
             latest[s.epoch]=reading;
             if(history.append(reading->snapshot(),reading))events.push_back({d,reading,reading->snapshot().timestamp,connectedStatus,connectedStatus});
         }
@@ -838,13 +985,34 @@ struct Runtime {
                 const auto& current=item.second->snapshot();
                 const State wanted=focus.suppressed()?State{}:item.second->source().state;
                 if(gi_sdl::equal(current.state,wanted))continue;
-                auto reading=publish(d,item.second->source(),std::max(now,current.timestamp));
+                auto reading=publish(d,item.second->source(),std::max(now,current.timestamp),motionFor(item.first));
                 item.second=reading;
                 if(history.append(reading->snapshot(),reading))events.push_back({d,reading,reading->snapshot().timestamp,connectedStatus,connectedStatus});
             }
         }
         state.markFrame((complete||!readable.empty())?micros():0);
         });
+        // 1.5: system button edges and battery, on the owner after the commit.
+        {
+            const auto& view=state.ownerView();
+            for(const auto& item:view.devices){
+                const auto sample=extrasNow.find(item.first);
+                if(sample==extrasNow.end())continue;
+                if(const auto edge=systemButtons.update(item.first,sample->second.system)){
+                    ++extrasStats.systemEdges;
+                    Event e{item.second,{},micros(),connectedStatus,connectedStatus};
+                    e.systemEvent=true;e.system=edge->current;e.systemPrevious=edge->previous;
+                    events.push_back(std::move(e));
+                }
+                if(sample->second.batteryKnown&&item.second->setBattery(sample->second.battery))++extrasStats.batteryUpdates;
+            }
+            unsigned guide=0,battery=0,sensors=0;
+            for(const auto& item:view.devices){
+                const auto& caps=item.second->caps();
+                guide+=caps.system!=0;battery+=caps.battery;sensors+=caps.sensors!=0;
+            }
+            extrasStats.guideDevices=guide;extrasStats.batteryDevices=battery;extrasStats.sensorDevices=sensors;
+        }
         // Trace rare diagnostic transitions outside the published-state lock.
         for(const auto& t:topology){
             if(diagnosticsEnabled){if(t.connect)++metrics.connects;else ++metrics.disconnects;}
@@ -1019,26 +1187,36 @@ struct Runtime {
         }
         return S_OK;
     }
-    // 1.2: Guide (v0) and system-button (v1) callbacks. This runtime does not
-    // read those buttons, so the registration is accepted and never fires,
-    // instead of failing with E_NOTIMPL. It owns a real token, so StopCallback,
-    // UnregisterCallback, scope release and the callback quota behave exactly
-    // as for any other registration.
-    HRESULT addInert(const Callbacks::Scope& scope,IGameInputDevice* device,bool hasCallback,const char* kind,GameInputCallbackToken* token) {
+    // 1.5: Guide (v0) and system-button (v1/v2) callbacks fire on Guide/Share
+    // edges sampled by the owner (XInputGetStateEx or SDL3), filtered by the
+    // requested buttons. A device without a readable Guide/Share still accepts
+    // the registration (real token, never fires), as in 1.2.
+    template<class M=ModernV1> HRESULT addSystem(const Callbacks::Scope& scope,IGameInputDevice* device,uint32_t filter,void* context,
+        GameInputGuideButtonCallback legacy,typename M::SystemCallback modern,const char* kind,GameInputCallbackToken* token) {
         if(token)*token=0;
-        if(!hasCallback)return E_INVALIDARG;
+        if(!legacy&&!modern)return E_INVALIDARG;
         if(!owns())return RPC_E_WRONG_THREAD;
         if(refreshing||callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);
         auto hr=refresh();if(FAILED(hr))return hr;
-        if(epochFor(state.ownerView(),device)==unified::unknownEpoch)return GAMEINPUT_E_DEVICE_NOT_FOUND;
+        const auto epoch=epochFor(state.ownerView(),device);
+        if(epoch==unified::unknownEpoch)return GAMEINPUT_E_DEVICE_NOT_FOUND;
         bool quotaWarning=false;
-        const auto id=callbacks.add(scope,[](uint64_t,const Event&){},&quotaWarning);
+        const auto id=callbacks.add(scope,[epoch,filter,context,legacy,modern](uint64_t t,const Event& event){
+            if(!event.systemEvent||(epoch&&event.device->lease().connection.epoch!=epoch))return;
+            if(!((event.system^event.systemPrevious)&filter))return;
+            if(legacy)legacy(t,context,event.device.get(),event.timestamp,(event.system&unified::system_button::guide)!=0);
+            else{
+                Ref<typename M::Device> d;
+                if(SUCCEEDED(as(event.device.get(),&d.p)))modern(t,context,d.p,event.timestamp,
+                    static_cast<gi1::GameInputSystemButtons>(event.system),static_cast<gi1::GameInputSystemButtons>(event.systemPrevious));
+            }
+        },&quotaWarning);
         if(!id){
             if(quotaWarning)trace("callback quota reached; stop does not unregister a token");
             return HRESULT_FROM_WIN32(ERROR_TOO_MANY_CMDS);
         }
         if(token)*token=id;
-        if(gameMode)trace("%s callback registered token=%llu inert=1",kind,static_cast<unsigned long long>(id));
+        if(gameMode)trace("%s callback registered token=%llu filter=0x%x",kind,static_cast<unsigned long long>(id),static_cast<unsigned>(filter));
         return S_OK;
     }
     HRESULT findDevice(Data& d,const APP_LOCAL_DEVICE_ID* id,IGameInputDevice** out) {
@@ -1140,12 +1318,11 @@ public:
         if(device&&FAILED(as(device,&d.p)))return GAMEINPUT_E_DEVICE_NOT_FOUND;
         return guarded([&]{if(runtime_.gameMode&&runtime_.callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);return runtime_.dispatch([&]{return runtime_.addDevice(scope_,d.p,static_cast<GameInputKind>(kind),static_cast<GameInputDeviceStatus>(filter),static_cast<GameInputEnumerationKind>(enumeration),context,nullptr,cb,t);});});
     }
-    HRESULT STDMETHODCALLTYPE RegisterSystemButtonCallback(gi1::IGameInputDevice* device,gi1::GameInputSystemButtons,void*,gi1::GameInputSystemButtonCallback cb,gi1::GameInputCallbackToken* t) noexcept override{
-        // 1.2: accepted, never fires (system buttons are not read); still counted as evidence.
-        gap(unified::ApiGap::v1_system_button_callback);
+    HRESULT STDMETHODCALLTYPE RegisterSystemButtonCallback(gi1::IGameInputDevice* device,gi1::GameInputSystemButtons filter,void* context,gi1::GameInputSystemButtonCallback cb,gi1::GameInputCallbackToken* t) noexcept override{
+        // 1.5: fires on Guide/Share edges matching the filter.
         if(t)*t=0;Ref<::IGameInputDevice> d;
         if(device&&FAILED(as(device,&d.p)))return GAMEINPUT_E_DEVICE_NOT_FOUND;
-        return guarded([&]{if(runtime_.gameMode&&runtime_.callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);return runtime_.dispatch([&]{return runtime_.addInert(scope_,d.p,cb!=nullptr,"system button",t);});});
+        return guarded([&]{if(runtime_.gameMode&&runtime_.callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);return runtime_.dispatch([&]{return runtime_.addSystem<ModernV1>(scope_,d.p,static_cast<uint32_t>(filter),context,nullptr,cb,"system button",t);});});
     }
     HRESULT STDMETHODCALLTYPE RegisterKeyboardLayoutCallback(gi1::IGameInputDevice*,void*,gi1::GameInputKeyboardLayoutCallback,gi1::GameInputCallbackToken* t) noexcept override{gap(unified::ApiGap::v1_keyboard_layout_callback);return tokenUnsupported(t);}
     void STDMETHODCALLTYPE StopCallback(gi1::GameInputCallbackToken t) noexcept override{owner_.StopCallback(t);}
@@ -1168,13 +1345,22 @@ class InputV2 final : public View<::IGameInput,gi2::IGameInput> {
 public:
     InputV2(::IGameInput& owner,Runtime& runtime,const Callbacks::Scope& scope):View(owner),runtime_(runtime),scope_(scope){}
     uint64_t STDMETHODCALLTYPE GetCurrentTimestamp() noexcept override{return owner_.GetCurrentTimestamp();}
+    // 1.5: gamepad readings also carry the motion sensors once requested, so
+    // GameInputKindSensors selects the same readings and starts sampling.
+    static gi1::GameInputKind sensorsAsGamepad(gi1::GameInputKind kind) noexcept {
+        if(!(static_cast<uint32_t>(kind)&gi2::kindSensors))return kind;
+        requestSensors("v2_kind");
+        return static_cast<gi1::GameInputKind>(static_cast<uint32_t>(kind)|static_cast<uint32_t>(gi1::GameInputKindGamepad));
+    }
     HRESULT STDMETHODCALLTYPE GetCurrentReading(gi1::GameInputKind kind,gi2::IGameInputDevice* device,gi2::IGameInputReading** x) noexcept override{
+        kind=sensorsAsGamepad(kind);
         if(!x)return E_POINTER;*x=nullptr;Ref<::IGameInputDevice> d;Ref<::IGameInputReading> reading;
         if(device&&FAILED(as(device,&d.p)))return GAMEINPUT_E_DEVICE_NOT_FOUND;
         const auto hr=owner_.GetCurrentReading(static_cast<GameInputKind>(kind),d.p,&reading.p);
         return FAILED(hr)?hr:as(reading.p,x);
     }
     HRESULT adjacent(gi2::IGameInputReading* ref,gi1::GameInputKind kind,gi2::IGameInputDevice* device,gi2::IGameInputReading** x,bool next) noexcept {
+        kind=sensorsAsGamepad(kind);
         if(!x)return E_POINTER;*x=nullptr;
         Ref<::IGameInputReading> r,result;Ref<::IGameInputDevice> d;
         if(!ref||FAILED(as(ref,&r.p)))return E_INVALIDARG;
@@ -1185,6 +1371,7 @@ public:
     HRESULT STDMETHODCALLTYPE GetNextReading(gi2::IGameInputReading* r,gi1::GameInputKind kind,gi2::IGameInputDevice* d,gi2::IGameInputReading** x) noexcept override{return adjacent(r,kind,d,x,true);}
     HRESULT STDMETHODCALLTYPE GetPreviousReading(gi2::IGameInputReading* r,gi1::GameInputKind kind,gi2::IGameInputDevice* d,gi2::IGameInputReading** x) noexcept override{return adjacent(r,kind,d,x,false);}
     HRESULT STDMETHODCALLTYPE RegisterReadingCallback(gi2::IGameInputDevice* device,gi1::GameInputKind kind,void* context,gi2::GameInputReadingCallback cb,gi1::GameInputCallbackToken* t) noexcept override{
+        kind=sensorsAsGamepad(kind);
         if(t)*t=0;Ref<::IGameInputDevice> d;
         if(device&&FAILED(as(device,&d.p)))return GAMEINPUT_E_DEVICE_NOT_FOUND;
         return guarded([&]{if(runtime_.gameMode&&runtime_.callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);return runtime_.dispatch([&]{return runtime_.addReading<ModernV2>(scope_,d.p,static_cast<GameInputKind>(kind),0.0f,context,nullptr,cb,t);});});
@@ -1194,12 +1381,11 @@ public:
         if(device&&FAILED(as(device,&d.p)))return GAMEINPUT_E_DEVICE_NOT_FOUND;
         return guarded([&]{if(runtime_.gameMode&&runtime_.callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);return runtime_.dispatch([&]{return runtime_.addDevice<ModernV2>(scope_,d.p,static_cast<GameInputKind>(kind),static_cast<GameInputDeviceStatus>(filter),static_cast<GameInputEnumerationKind>(enumeration),context,nullptr,cb,t);});});
     }
-    HRESULT STDMETHODCALLTYPE RegisterSystemButtonCallback(gi2::IGameInputDevice* device,gi1::GameInputSystemButtons,void*,gi2::GameInputSystemButtonCallback cb,gi1::GameInputCallbackToken* t) noexcept override{
-        // Accepted, never fires (system buttons are not read); counted with v1 evidence.
-        gap(unified::ApiGap::v1_system_button_callback);
+    HRESULT STDMETHODCALLTYPE RegisterSystemButtonCallback(gi2::IGameInputDevice* device,gi1::GameInputSystemButtons filter,void* context,gi2::GameInputSystemButtonCallback cb,gi1::GameInputCallbackToken* t) noexcept override{
+        // 1.5: fires on Guide/Share edges matching the filter.
         if(t)*t=0;Ref<::IGameInputDevice> d;
         if(device&&FAILED(as(device,&d.p)))return GAMEINPUT_E_DEVICE_NOT_FOUND;
-        return guarded([&]{if(runtime_.gameMode&&runtime_.callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);return runtime_.dispatch([&]{return runtime_.addInert(scope_,d.p,cb!=nullptr,"system button",t);});});
+        return guarded([&]{if(runtime_.gameMode&&runtime_.callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);return runtime_.dispatch([&]{return runtime_.addSystem<ModernV2>(scope_,d.p,static_cast<uint32_t>(filter),context,nullptr,cb,"system button",t);});});
     }
     HRESULT STDMETHODCALLTYPE RegisterKeyboardLayoutCallback(gi2::IGameInputDevice*,void*,gi2::GameInputKeyboardLayoutCallback,gi1::GameInputCallbackToken* t) noexcept override{gap(unified::ApiGap::v1_keyboard_layout_callback);return tokenUnsupported(t);}
     void STDMETHODCALLTYPE StopCallback(gi1::GameInputCallbackToken t) noexcept override{owner_.StopCallback(t);}
@@ -1256,10 +1442,9 @@ public:
     HRESULT STDMETHODCALLTYPE RegisterDeviceCallback(IGameInputDevice* d,GameInputKind k,GameInputDeviceStatus status,GameInputEnumerationKind enumeration,void* context,GameInputDeviceCallback cb,GameInputCallbackToken* t) noexcept override{
         if(t)*t=0;return guarded([&]{if(runtime_.gameMode&&runtime_.callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);return runtime_.dispatch([&]{return runtime_.addDevice(scope_,d,k,status,enumeration,context,cb,nullptr,t);});});
     }
-    HRESULT STDMETHODCALLTYPE RegisterGuideButtonCallback(IGameInputDevice* d,void*,GameInputGuideButtonCallback cb,GameInputCallbackToken* t) noexcept override{
-        // 1.2: accepted, never fires (the Guide button is not read); still counted as evidence.
-        gap(unified::ApiGap::v0_guide_button_callback);
-        if(t)*t=0;return guarded([&]{if(runtime_.gameMode&&runtime_.callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);return runtime_.dispatch([&]{return runtime_.addInert(scope_,d,cb!=nullptr,"guide button",t);});});
+    HRESULT STDMETHODCALLTYPE RegisterGuideButtonCallback(IGameInputDevice* d,void* context,GameInputGuideButtonCallback cb,GameInputCallbackToken* t) noexcept override{
+        // 1.5: fires on Guide press/release when the source reports it.
+        if(t)*t=0;return guarded([&]{if(runtime_.gameMode&&runtime_.callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);return runtime_.dispatch([&]{return runtime_.addSystem(scope_,d,unified::system_button::guide,context,cb,nullptr,"guide button",t);});});
     }
     HRESULT STDMETHODCALLTYPE RegisterKeyboardLayoutCallback(IGameInputDevice*,void*,GameInputKeyboardLayoutCallback,GameInputCallbackToken* t) noexcept override{gap(unified::ApiGap::v0_keyboard_layout_callback);return tokenUnsupported(t);}
     void STDMETHODCALLTYPE StopCallback(GameInputCallbackToken t) noexcept override{

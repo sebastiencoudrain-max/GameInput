@@ -24,8 +24,17 @@ using v1::GameInputKind;
 using v1::GameInputSystemButtons;
 
 struct GameInputVersion {uint16_t major;uint16_t minor;uint16_t build;uint16_t revision;};
-struct GameInputSensorsInfo;   // never published: no sensors are read
-struct GameInputSensorsState;  // never written: GetSensorsState reports no data
+// 1.5: motion sensors read through SDL3 (accelerometer, gyroscope only).
+struct GameInputSensorsInfo {uint32_t supportedSensors;}; // GameInputSensorsKind
+struct GameInputSensorsState {
+    float accelerationInGX,accelerationInGY,accelerationInGZ;
+    float angularVelocityInRadPerSecX,angularVelocityInRadPerSecY,angularVelocityInRadPerSecZ;
+    float headingInDegreesFromMagneticNorth;
+    uint32_t headingAccuracy; // GameInputSensorAccuracy
+    float orientationW,orientationX,orientationY,orientationZ;
+};
+static_assert(sizeof(GameInputSensorsInfo)==4&&sizeof(GameInputSensorsState)==56,"GameInput v2 sensor layout");
+constexpr uint32_t kindSensors=0x40u; // GameInputKindSensors
 struct GameInputHapticInfo;    // never written: no advanced haptics
 
 struct GameInputDeviceInfo {
