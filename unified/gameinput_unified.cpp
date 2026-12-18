@@ -1420,8 +1420,8 @@ extern "C" __declspec(dllexport) HRESULT WINAPI GameInputCreate(IGameInput** out
     });
 }
 // 1.4: GameInputInitialize, the entry point of GameInput.lib from the v3+ SDK.
-// The IID selects the API version. v0, v1 and v2 return the same per-process
-// object as GameInputCreate; any other IID (v3, v4 or unknown) returns
+// The IID selects the API version. v0, v1 and v2 return what GameInputCreate
+// returns (a new object on the shared per-process runtime), queried for that IID; any other IID (v3, v4 or unknown) returns
 // E_NOINTERFACE, which Microsoft documents as "runtime older than the requested
 // API version". The runtime is still started so that the request is logged.
 extern "C" __declspec(dllexport) HRESULT WINAPI GameInputInitialize(REFIID riid,void** out) noexcept {
