@@ -1,6 +1,6 @@
 # Compatibilité par jeu / Game compatibility
 
-**Mise à jour : 18/12/2026. Runtime : GameInput unifié 1.0.0.**
+**Mise à jour : 18/12/2026. Résultats matériels : GameInput unifié 1.0.0 (stable).**
 
 Cette liste n'est pas une liste de tous les jeux qui utilisent GameInput. Elle distingue notre recette physique, les candidats solides et les simples indices. / This is an evidence-ranked test queue, not a universal compatibility list. A game is only marked confirmed for our DLL after a scoped real-hardware report.
 
@@ -9,6 +9,7 @@ Cette liste n'est pas une liste de tous les jeux qui utilisent GameInput. Elle d
 | Jeu | DLL | Système | Résultat et preuve |
 |---|---|---|---|
 | RENNSPORT | 1.0.0 | Batocera 44 / Proton | ✅ Recette globale réussie selon le mainteneur, 18/12/2026. Versions exactes du jeu/Proton, manettes, INI et sous-tests non précisés pour cette session. |
+| DreamWorks Shrek 2 Remastered | 1.0.0 | Batocera 44 / Proton | ✅ Jeu et commandes fonctionnels, vibrations et reconnexion confirmées par le mainteneur le 18/12/2026. Version exacte du jeu/runner, modèle de manette, INI et durée non précisés. [Contexte technique v1 (Proton #10366)](https://github.com/ValveSoftware/Proton/issues/10366). |
 | RENNSPORT | RC5 (logique de 0.1.0) | Batocera 44 / Proton | Historique : commandes, vibrations fonctionnelles sur manette motorisée, reconnexion. Un seul joueur en jeu, pas de certification multijoueur. |
 
 ## Candidats prioritaires / High-priority candidates
@@ -17,7 +18,6 @@ Cette liste n'est pas une liste de tous les jeux qui utilisent GameInput. Elle d
 |---|---|---|
 | S.T.A.L.K.E.R. 2: Heart of Chornobyl | [Projet amont](https://github.com/andrew-ld/gameinput2xinput) testé ; [retour joueur](https://steamcommunity.com/app/1643320/discussions/0/4626981776940673939/) et [Proton #8260](https://github.com/ValveSoftware/Proton/issues/8260). | Très bon candidat ; notre 1.0.0 non testée |
 | Kingdom Come: Deliverance II | [Projet amont](https://github.com/andrew-ld/gameinput2xinput) testé ; [discussion Proton #8727](https://github.com/ValveSoftware/Proton/issues/8727). | Très bon candidat ; notre 1.0.0 non testée |
-| DreamWorks Shrek 2 Remastered | [Proton #10366](https://github.com/ValveSoftware/Proton/issues/10366), build 26575938 : GameInput v1, lecture/callbacks/rumble ; une autre couche XInput a fonctionné. Notre [couverture v0/v1](../development/API_COVERAGE.md) comprend ces méthodes, au moins partiellement. | Bon candidat ; notre 1.0.0 non testée |
 | Chicken Invaders Collection (bêta) | [Forum du jeu](https://forum.chickeninvaders.com/t/chicken-invaders-collection-beta-steam/38956?page=4), un adaptateur amont permettait le lancement mais clavier et contrôle de manette non confirmés. | Candidat de recherche, compatibilité partielle possible |
 
 ## Autres pistes : présence de GameInput, pas preuve de compatibilité

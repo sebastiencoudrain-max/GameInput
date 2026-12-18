@@ -110,7 +110,7 @@ simply means: **"For gameinput, prefer a Windows DLL (n = native), and fall back
 
 ## 6. Will it work with my game?
 
-Honestly: **we can't promise it**. So far, the maintainer has validated the controller-reading logic on **one game** (RENNSPORT, single-player), on **one system** (Batocera 44 with Proton), with one and then two controllers. That was RC5, whose logic was kept in stable 0.1.0. Version 1.0.0 keeps this logic and mainly adds diagnostics. On 18 December 2026 the maintainer confirmed successful overall 1.0.0 hardware acceptance in RENNSPORT on Batocera 44 / Proton. Everything else (Steam Deck, Bazzite, Mint, other games…) is **still to be discovered, with your help**.
+Honestly: **we can't promise it**. Historically, the maintainer validated the controller-reading logic on **one game** (RENNSPORT, single-player), on **one system** (Batocera 44 with Proton), with one and then two controllers. That was RC5, whose logic was kept in stable 0.1.0. Version 1.0.0 keeps this logic and mainly adds diagnostics. On 18 December 2026 the maintainer confirmed successful overall 1.0.0 hardware acceptance in RENNSPORT on Batocera 44 / Proton. DreamWorks Shrek 2 Remastered also works with 1.0.0 on Batocera 44 / Proton (vibration and reconnect verified). See the [game register](../compatibility/GAMES.md). Everything else (Steam Deck, Bazzite, Mint, other games…) is **still to be discovered, with your help**.
 
 Your game may be affected if:
 

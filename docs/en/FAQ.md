@@ -42,7 +42,7 @@ The log contains technical information: version, settings, detected controllers 
 ## Compatibility
 
 ### Is my game compatible?
-We don't know yet for most games. Controller reading was validated by the maintainer on **RENNSPORT** (Batocera 44, Proton) with RC5 (0.1.0 logic). On 18 December 2026 the maintainer also confirmed overall physical acceptance of 1.0.0 in the same scope. See the [game candidate register](../compatibility/GAMES.md). Everything else is still to be tested, and every test counts. See the [results table](SHARE_YOUR_RESULT.md#results).
+We don't know yet for most games. Controller reading was validated by the maintainer on **RENNSPORT** (Batocera 44, Proton) with RC5 (0.1.0 logic). On 18 December 2026 the maintainer also confirmed overall physical acceptance of 1.0.0 in the same scope. DreamWorks Shrek 2 Remastered was also confirmed on 1.0.0 / Batocera 44 / Proton, including vibration and reconnect. See the [game compatibility register](../compatibility/GAMES.md). Everything else is still to be tested, and every test counts. See the [results table](SHARE_YOUR_RESULT.md#results).
 
 ### Steam Deck?
 The installation method is the same as for any Linux system with Steam: [Steam guide](install/STEAM_LINUX.md#steam-deck-and-steamos). It hasn't been tested on Steam Deck by the team yet.

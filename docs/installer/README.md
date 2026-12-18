@@ -37,7 +37,7 @@ Chaque guide se termine par la même vérification simple : **un nouveau fichier
 
 | Version | Pour qui ? |
 |---|---|
-| **GameInput unifié 1.0.0** (stable, la plus récente) | Version publiée recommandée pour un essai ; **recette confirmée dans RENNSPORT / Batocera 44 / Proton**, autres configurations à tester. C'est celle que décrivent ces guides. |
+| **GameInput unifié 1.0.0** (stable, la plus récente) | Version publiée recommandée pour un essai ; **recette confirmée dans RENNSPORT et DreamWorks Shrek 2 Remastered / Batocera 44 / Proton**, autres configurations à tester. C'est celle que décrivent ces guides. |
 | GameInput unifié 0.1.0 (stable précédente) | Solution de repli si la 1.0.0 pose problème : elle conserve la logique RC5 testée sur RENNSPORT / Batocera 44 / Proton. Même installation. [Page de la version](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/gameinput-unified-0.1.0). |
 | GameInput2XInput 1.5.0 (ancienne génération, un seul fichier) | Plan B si la version unifiée ne fonctionne pas avec votre jeu. [Son guide est séparé](https://github.com/sebastiencoudrain-max/GameInput/tree/master). Ne mélangez jamais les deux. |
 

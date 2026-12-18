@@ -25,7 +25,7 @@ The matrix below tracks the **unified** runtime. Automated CI builds and virtual
 
 | Platform / Système | Environment to record / Environnement à préciser | Physical evidence / État de la recette |
 |---|---|---|
-| Batocera 44 | Wine/Proton/UMU exact version | Maintainer-reported 1.0.0 acceptance in RENNSPORT (18 December 2026, overall success); exact Proton release and individual test details not supplied. Historical RC5: input, reconnect and functional rumble. Other titles, controller configurations and independent reports welcome |
+| Batocera 44 | Wine/Proton/UMU exact version | Maintainer-reported 1.0.0 acceptance in RENNSPORT (18 December 2026, overall success); exact Proton release and individual test details not supplied. DreamWorks Shrek 2 Remastered also confirmed with 1.0.0 on the same OS/runner family (overall success, vibration and reconnect verified). Historical RC5: input, reconnect and functional rumble. Other titles, controller configurations and independent reports welcome |
 | Windows 11 | Edition/build, native runtime | Awaiting community hardware reports / En attente |
 | Linux Mint | Distribution version, Proton/Wine or UMU version | Awaiting community reports / En attente |
 | Ubuntu | Distribution version, Proton/Wine or UMU version | Awaiting community reports / En attente |
@@ -52,8 +52,9 @@ Not tested is different from fail. Don't claim a fix when the game already works
 | Date | DLL | Game | OS / runner | Verdict | Evidence |
 |---|---|---|---|---|---|
 | 2026-12-18 | Unified 1.0.0 | RENNSPORT (build not supplied) | Batocera 44 / Proton (version not supplied) | Overall success, maintainer testimony | [Games register](GAMES.md) |
+| 2026-12-18 | Unified 1.0.0 | DreamWorks Shrek 2 Remastered (build not supplied) | Batocera 44 / Proton (version not supplied) | Overall success, vibration and reconnect verified; maintainer testimony | [Games register](GAMES.md) |
 
-Detailed per-feature results for this 1.0.0 session were not supplied; do not carry the RC5 feature-specific observations over automatically. No independent reproduction is claimed.
+Detailed per-feature results for the RENNSPORT 1.0.0 session were not supplied; do not carry the RC5 feature-specific observations over automatically. No independent reproduction is claimed.
 
 ## Reviewed community results / Résultats communautaires relus
 
