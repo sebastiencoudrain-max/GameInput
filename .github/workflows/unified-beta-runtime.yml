@@ -529,12 +529,13 @@ jobs:
           $ErrorActionPreference = 'Stop'
           $log = Join-Path $PWD 'package/HID_PREFERENCES_TESTS.txt'
           # The fixture DLL treats SDL virtual joysticks as HID devices for registration only.
-          foreach ($case in @('new','kept','off')) {
+          foreach ($case in @('new','kept','present','off')) {
             $dir = Join-Path $PWD "register-$case"
             New-Item -ItemType Directory -Path $dir | Out-Null
             Copy-Item fixtures/gameinput.dll,mapping_facade_probe.exe $dir
             Copy-Item -LiteralPath $env:SDL_DLL -Destination "$dir/SDL3.dll"
             if ($case -eq 'kept') { @('[SDL3Devices]','; player choice, must survive','1234:7A12=directinput ; mine') | Set-Content -Encoding ascii "$dir/gameinput.ini" }
+            if ($case -eq 'present') { @('[SDL3Devices]','1234:7a12=xinput ; invalid word, still never rewritten') | Set-Content -Encoding ascii "$dir/gameinput.ini" }
             if ($case -eq 'off') { @('[SDL3]','RegisterDevices=false') | Set-Content -Encoding ascii "$dir/gameinput.ini" }
             Push-Location $dir
             try {
@@ -554,6 +555,12 @@ jobs:
                   if ($trace | Select-String -Quiet -SimpleMatch 'sdl device registered') { throw 'kept: existing entry was registered again' }
                   if (!($ini | Select-String -Quiet -SimpleMatch '1234:7A12=directinput ; mine')) { throw 'kept: player entry changed' }
                   if (!($ini | Select-String -Quiet -SimpleMatch '; player choice, must survive')) { throw 'kept: comment lost' }
+                }
+                'present' {
+                  if (!($trace | Select-String -Quiet -Pattern 'sdl devices register=1 entries=1 directinput=0 invalid=1')) { throw 'present: preference summary missing' }
+                  if (!($trace | Select-String -Quiet -SimpleMatch 'sdl device kept key=1234:7a12')) { throw 'present: kept trace missing' }
+                  if ($trace | Select-String -Quiet -SimpleMatch 'sdl device registered') { throw 'present: entry rewritten' }
+                  if (!($ini | Select-String -Quiet -SimpleMatch '1234:7a12=xinput ; invalid word, still never rewritten')) { throw 'present: player entry changed' }
                 }
                 'off' {
                   if (!($trace | Select-String -Quiet -Pattern 'sdl devices register=0 ')) { throw 'off: preference summary missing' }

@@ -966,7 +966,8 @@ struct Runtime {
             const int n=MultiByteToWideChar(CP_UTF8,0,value.data(),static_cast<int>(value.size()),nullptr,0);
             if(n>0){wideValue.resize(static_cast<std::size_t>(n));MultiByteToWideChar(CP_UTF8,0,value.data(),static_cast<int>(value.size()),wideValue.data(),n);}
         }
-        if(wideValue.empty()||!WritePrivateProfileStringW(L"SDL3Devices",wideKey.c_str(),wideValue.c_str(),sdlIniPath.c_str())){
+        if(wideValue.empty()){trace("sdl device register failed key=%s win32=0",key.c_str());return;}
+        if(!WritePrivateProfileStringW(L"SDL3Devices",wideKey.c_str(),wideValue.c_str(),sdlIniPath.c_str())){
             trace("sdl device register failed key=%s win32=%lu",key.c_str(),static_cast<unsigned long>(GetLastError()));
             return;
         }
@@ -2208,7 +2209,12 @@ void applyHidPreferences(const unified::Config& cfg,bool shared) {
         static_cast<unsigned>(sdlRegisterDevices),prefs.entries,static_cast<unsigned>(prefs.directinput.size()),prefs.invalid,
         static_cast<unsigned>(cfg.hidSectionTruncated),static_cast<unsigned>(shared));
     if(prefs.directinput.empty()||shared)return;
-    const auto list=hp::ignoreList(prefs.directinput);
+    auto list=hp::ignoreList(prefs.directinput);
+    // Keep a value the player set through the environment (Proton launch options).
+    if(const char* previous=SDL_GetHint(SDL_HINT_HIDAPI_IGNORE_DEVICES))
+        if(*previous)list=std::string(previous)+","+list;
+    for(const auto& id:prefs.directinput)
+        if(id.vendor==0x045e)trace("sdl hidapi ignore warning key=%s (Xbox controllers are refused by SDL's DirectInput driver)",hp::key(id).c_str());
     if(!SDL_SetHintWithPriority(SDL_HINT_HIDAPI_IGNORE_DEVICES,list.c_str(),SDL_HINT_OVERRIDE)){
         trace("sdl hidapi ignore failed: %s",unified::sdl_mappings::logSafe(safeText(SDL_GetError()),160).c_str());
         return;
