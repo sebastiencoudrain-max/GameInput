@@ -31,6 +31,7 @@
 #include "trace_reports.hpp"
 #include "api_gaps.hpp"
 #include "dispatcher_state.hpp"
+#include "reading_threshold.hpp"
 #include "session_metrics.hpp"
 #include "backend_loader.hpp"
 #include "hybrid_backend.hpp"
@@ -745,14 +746,28 @@ struct Runtime {
         float threshold,void* context,GameInputReadingCallback legacy,gi1::GameInputReadingCallback modern,GameInputCallbackToken* token) {
         if(token)*token=0;
         if(!legacy&&!modern)return E_INVALIDARG;
-        if(!(kind&GameInputKindGamepad)||threshold!=0.0f){gap(unified::ApiGap::v0_reading_callback_threshold);return E_NOTIMPL;}
+        // 1.2: accepted instead of E_NOTIMPL. A kind without Gamepad registers
+        // a callback that never fires (this runtime only publishes gamepads);
+        // a nonzero analogThreshold is honoured by ReadingThresholdFilter.
+        // Both still count as evidence of a reduced/partial surface.
+        const bool gamepad=(kind&GameInputKindGamepad)!=0;
+        const float analog=unified::readingThreshold(threshold);
+        if(!gamepad||analog>0.0f)gap(unified::ApiGap::v0_reading_callback_threshold);
         if(!owns())return RPC_E_WRONG_THREAD;
         if(refreshing||callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);
         auto hr=refresh();if(FAILED(hr))return hr;
         const auto epoch=epochFor(state.ownerView(),device);if(epoch==unified::unknownEpoch)return GAMEINPUT_E_DEVICE_NOT_FOUND;
         bool quotaWarning=false;
-        const auto id=callbacks.add(scope,[epoch,context,legacy,modern](uint64_t t,const Event& event){
-            if(!event.reading||(epoch&&event.device->lease().connection.epoch!=epoch))return;
+        auto filter=std::make_shared<unified::ReadingThresholdFilter<State>>(analog);
+        const auto id=callbacks.add(scope,[epoch,gamepad,filter,context,legacy,modern](uint64_t t,const Event& event){
+            if(!gamepad||(epoch&&event.device->lease().connection.epoch!=epoch))return;
+            if(!event.reading){
+                // Topology event: forget the reference state of a retired generation.
+                if(filter->active()&&!(event.current&GameInputDeviceConnected))filter->forget(event.device->lease().connection.epoch);
+                return;
+            }
+            const auto& snapshot=event.reading->snapshot();
+            if(!filter->admit(snapshot.epoch,snapshot.state))return;
             if(legacy)legacy(t,context,event.reading.get(),false);
             else {Ref<gi1::IGameInputReading> r;if(SUCCEEDED(as(event.reading.get(),&r.p)))modern(t,context,r.p);}
         },&quotaWarning);
@@ -760,22 +775,27 @@ struct Runtime {
             if(quotaWarning)trace("callback quota reached; stop does not unregister a token");
             return HRESULT_FROM_WIN32(ERROR_TOO_MANY_CMDS);
         }
-        if(token)*token=id;if(gameMode)trace("reading callback registered token=%llu",static_cast<unsigned long long>(id));return S_OK;
+        if(token)*token=id;
+        if(gameMode)trace("reading callback registered token=%llu gamepad=%u analog_threshold=%.3f",static_cast<unsigned long long>(id),static_cast<unsigned>(gamepad),static_cast<double>(analog));
+        return S_OK;
     }
     HRESULT addDevice(const Callbacks::Scope& scope,IGameInputDevice* device,GameInputKind kind,
         GameInputDeviceStatus filter,GameInputEnumerationKind enumeration,void* context,
         GameInputDeviceCallback legacy,gi1::GameInputDeviceCallback modern,GameInputCallbackToken* token) {
         if(token)*token=0;
         if((!legacy&&!modern)||!filter)return E_INVALIDARG;
-        if(!(kind&GameInputKindGamepad)){gap(unified::ApiGap::v0_device_callback_non_gamepad);return E_NOTIMPL;}
+        // 1.2: a kind without Gamepad is accepted (as the Microsoft runtime
+        // does when no such device exists) and simply never reports a device.
+        const bool gamepad=(kind&GameInputKindGamepad)!=0;
+        if(!gamepad)gap(unified::ApiGap::v0_device_callback_non_gamepad);
         if(enumeration!=GameInputBlockingEnumeration&&enumeration!=GameInputNoEnumeration&&enumeration!=GameInputAsyncEnumeration)return E_INVALIDARG;
         if(!owns())return RPC_E_WRONG_THREAD;
         if(refreshing||callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);
         auto hr=refresh();if(FAILED(hr))return hr;
         const auto epoch=epochFor(state.ownerView(),device);if(epoch==unified::unknownEpoch)return GAMEINPUT_E_DEVICE_NOT_FOUND;
         bool quotaWarning=false;
-        const auto id=callbacks.add(scope,[epoch,filter,context,legacy,modern](uint64_t t,const Event& event){
-            if(event.reading||(epoch&&event.device->lease().connection.epoch!=epoch))return;
+        const auto id=callbacks.add(scope,[epoch,gamepad,filter,context,legacy,modern](uint64_t t,const Event& event){
+            if(!gamepad||event.reading||(epoch&&event.device->lease().connection.epoch!=epoch))return;
             if(!(filter&(event.current^event.previous)))return;
             if(legacy)legacy(t,context,event.device.get(),event.timestamp,event.current,event.previous);
             else{
@@ -788,7 +808,7 @@ struct Runtime {
             if(quotaWarning)trace("callback quota reached; stop does not unregister a token");
             return HRESULT_FROM_WIN32(ERROR_TOO_MANY_CMDS);
         }
-        if(enumeration==GameInputAsyncEnumeration){
+        if(gamepad&&enumeration==GameInputAsyncEnumeration){
             try{
                 std::vector<Event> initial;
                 for(const auto& item:state.ownerView().devices)initial.push_back({item.second,{},micros(),connectedStatus,GameInputDeviceNoStatus});
@@ -796,12 +816,34 @@ struct Runtime {
             }catch(...){callbacks.remove(scope,id);throw;}
         }
         if(token)*token=id;
-        if(gameMode)trace("device callback registered token=%llu enumeration=%u",static_cast<unsigned long long>(id),static_cast<unsigned>(enumeration));
-        if(enumeration==GameInputBlockingEnumeration){
+        if(gameMode)trace("device callback registered token=%llu enumeration=%u gamepad=%u",static_cast<unsigned long long>(id),static_cast<unsigned>(enumeration),static_cast<unsigned>(gamepad));
+        if(gamepad&&enumeration==GameInputBlockingEnumeration){
             for(const auto& item:state.ownerView().devices)if(!callbacks.enumerate(id,{item.second,{},micros(),connectedStatus,GameInputDeviceNoStatus})){
                 callbacks.remove(scope,id);if(token)*token=0;return E_FAIL;
             }
         }
+        return S_OK;
+    }
+    // 1.2: Guide (v0) and system-button (v1) callbacks. This runtime does not
+    // read those buttons, so the registration is accepted and never fires,
+    // instead of failing with E_NOTIMPL. It owns a real token, so StopCallback,
+    // UnregisterCallback, scope release and the callback quota behave exactly
+    // as for any other registration.
+    HRESULT addInert(const Callbacks::Scope& scope,IGameInputDevice* device,bool hasCallback,const char* kind,GameInputCallbackToken* token) {
+        if(token)*token=0;
+        if(!hasCallback)return E_INVALIDARG;
+        if(!owns())return RPC_E_WRONG_THREAD;
+        if(refreshing||callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);
+        auto hr=refresh();if(FAILED(hr))return hr;
+        if(epochFor(state.ownerView(),device)==unified::unknownEpoch)return GAMEINPUT_E_DEVICE_NOT_FOUND;
+        bool quotaWarning=false;
+        const auto id=callbacks.add(scope,[](uint64_t,const Event&){},&quotaWarning);
+        if(!id){
+            if(quotaWarning)trace("callback quota reached; stop does not unregister a token");
+            return HRESULT_FROM_WIN32(ERROR_TOO_MANY_CMDS);
+        }
+        if(token)*token=id;
+        if(gameMode)trace("%s callback registered token=%llu inert=1",kind,static_cast<unsigned long long>(id));
         return S_OK;
     }
     HRESULT findDevice(Data& d,const APP_LOCAL_DEVICE_ID* id,IGameInputDevice** out) {
@@ -903,7 +945,13 @@ public:
         if(device&&FAILED(as(device,&d.p)))return GAMEINPUT_E_DEVICE_NOT_FOUND;
         return guarded([&]{if(runtime_.gameMode&&runtime_.callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);return runtime_.dispatch([&]{return runtime_.addDevice(scope_,d.p,static_cast<GameInputKind>(kind),static_cast<GameInputDeviceStatus>(filter),static_cast<GameInputEnumerationKind>(enumeration),context,nullptr,cb,t);});});
     }
-    HRESULT STDMETHODCALLTYPE RegisterSystemButtonCallback(gi1::IGameInputDevice*,gi1::GameInputSystemButtons,void*,gi1::GameInputSystemButtonCallback,gi1::GameInputCallbackToken* t) noexcept override{gap(unified::ApiGap::v1_system_button_callback);return tokenUnsupported(t);}
+    HRESULT STDMETHODCALLTYPE RegisterSystemButtonCallback(gi1::IGameInputDevice* device,gi1::GameInputSystemButtons,void*,gi1::GameInputSystemButtonCallback cb,gi1::GameInputCallbackToken* t) noexcept override{
+        // 1.2: accepted, never fires (system buttons are not read); still counted as evidence.
+        gap(unified::ApiGap::v1_system_button_callback);
+        if(t)*t=0;Ref<::IGameInputDevice> d;
+        if(device&&FAILED(as(device,&d.p)))return GAMEINPUT_E_DEVICE_NOT_FOUND;
+        return guarded([&]{if(runtime_.gameMode&&runtime_.callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);return runtime_.dispatch([&]{return runtime_.addInert(scope_,d.p,cb!=nullptr,"system button",t);});});
+    }
     HRESULT STDMETHODCALLTYPE RegisterKeyboardLayoutCallback(gi1::IGameInputDevice*,void*,gi1::GameInputKeyboardLayoutCallback,gi1::GameInputCallbackToken* t) noexcept override{gap(unified::ApiGap::v1_keyboard_layout_callback);return tokenUnsupported(t);}
     void STDMETHODCALLTYPE StopCallback(gi1::GameInputCallbackToken t) noexcept override{owner_.StopCallback(t);}
     bool STDMETHODCALLTYPE UnregisterCallback(gi1::GameInputCallbackToken t) noexcept override{return runtime_.callbacks.removeWait(scope_,t,{[](std::uint64_t token,std::uint64_t ms,void*) noexcept {
@@ -953,7 +1001,11 @@ public:
     HRESULT STDMETHODCALLTYPE RegisterDeviceCallback(IGameInputDevice* d,GameInputKind k,GameInputDeviceStatus status,GameInputEnumerationKind enumeration,void* context,GameInputDeviceCallback cb,GameInputCallbackToken* t) noexcept override{
         if(t)*t=0;return guarded([&]{if(runtime_.gameMode&&runtime_.callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);return runtime_.dispatch([&]{return runtime_.addDevice(scope_,d,k,status,enumeration,context,cb,nullptr,t);});});
     }
-    HRESULT STDMETHODCALLTYPE RegisterGuideButtonCallback(IGameInputDevice*,void*,GameInputGuideButtonCallback,GameInputCallbackToken* t) noexcept override{gap(unified::ApiGap::v0_guide_button_callback);return tokenUnsupported(t);}
+    HRESULT STDMETHODCALLTYPE RegisterGuideButtonCallback(IGameInputDevice* d,void*,GameInputGuideButtonCallback cb,GameInputCallbackToken* t) noexcept override{
+        // 1.2: accepted, never fires (the Guide button is not read); still counted as evidence.
+        gap(unified::ApiGap::v0_guide_button_callback);
+        if(t)*t=0;return guarded([&]{if(runtime_.gameMode&&runtime_.callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);return runtime_.dispatch([&]{return runtime_.addInert(scope_,d,cb!=nullptr,"guide button",t);});});
+    }
     HRESULT STDMETHODCALLTYPE RegisterKeyboardLayoutCallback(IGameInputDevice*,void*,GameInputKeyboardLayoutCallback,GameInputCallbackToken* t) noexcept override{gap(unified::ApiGap::v0_keyboard_layout_callback);return tokenUnsupported(t);}
     void STDMETHODCALLTYPE StopCallback(GameInputCallbackToken t) noexcept override{
         if(runtime_.gameMode)runtime_.callbacks.stop(scope_,t);

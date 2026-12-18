@@ -1,6 +1,6 @@
-# Recette physique courante — GameInput unifié 1.1.0-rc.1 (FR)
+# Recette physique courante — GameInput unifié 1.2.0-rc.1 (FR)
 
-> Candidate : seule nouveauté par rapport à la 1.0.0 (stable, recommandée), `CreateDispatcher`. Rejouer la non-régression 1.0 puis la section J.
+> Candidate : nouveautés par rapport à la 1.0.0 (stable, recommandée) : `CreateDispatcher` (1.1, section J) et enregistrements de rappels acceptés (1.2, section K). Rejouer la non-régression 1.0 puis les sections J et K.
 
 Document de recette vivant. Les recettes RC1–RC3 d’origine restent dans le dépôt pour traçabilité ; suivre ce fichier pour les essais de compatibilité de la version courante.
 
@@ -115,5 +115,15 @@ Pour la RC4, suivre toutes les sections applicables. Un succès des simulations 
 - **Non-régression d'abord** : RENNSPORT / Batocera 44 / Proton, configuration habituelle, commandes, vibrations, reconnexion, fermeture. RENNSPORT ne crée probablement pas de dispatcher : vérifier qu'aucune ligne `dispatcher` n'apparaît, ou noter laquelle.
 - **Jeu demandant un dispatcher** (piste : Baldur's Gate 3, version Microsoft Store, d'après le [rapport tiers](https://github.com/domsvoboda/nexus-launcher/issues/540) ; non testé avec notre DLL). Relever la plateforme d'achat, la version du jeu, le runner exact. Vérifier dans le journal `dispatcher created api=v0` (ou v1) puis la ligne `dispatcher … dispatch_calls=… wait_handles=…` : elle prouve que le jeu a obtenu et utilise le dispatcher. Tester menu, commandes en jeu, reconnexion et fermeture.
 - **Limites connues** : les rappels restent sur le thread propriétaire (pas sur le thread qui appelle `Dispatch`). Un gel, un plantage après la création du dispatcher ou des rappels manquants doivent être rapportés avec le journal (gardé privé). Le rapport tiers cite d'autres blocages sans rapport avec GameInput (Crashpad, sauvegardes XGameRuntime) : les distinguer d'un échec de notre DLL.
+
+**Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :
+
+
+## K — 1.2.0-rc.1 : enregistrements de rappels acceptés
+
+- **Non-régression** : RENNSPORT / Batocera 44 / Proton, configuration habituelle ; commandes, vibrations, reconnexion, fermeture. Vérifier qu'aucune réactivité ne change (seuil 0 = comportement 1.1 inchangé).
+- **Journal** : chercher `reading callback registered … analog_threshold=` (un jeu demande-t-il un seuil ?), `device callback registered … gamepad=0` (enregistrement pour clavier, souris ou contrôleur générique), `guide button callback registered … inert=1` / `system button callback registered … inert=1`, et les lignes `api_gap` correspondantes. Leur présence prouve qu'un jeu utilise ces voies ; les rapporter (journal privé).
+- **Jeu qui échouait** : si un jeu ne détectait pas la manette en 1.0/1.1 et que le journal montrait `api_gap name=v0_reading_callback_threshold`, `v0_device_callback_non_gamepad` ou `v0_guide_button_callback`, le retester en 1.2 à configuration identique.
+- **Limites** : le bouton Guide/Xbox et les boutons système ne sont toujours pas transmis au jeu ; clavier, souris et volants non plus.
 
 **Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :

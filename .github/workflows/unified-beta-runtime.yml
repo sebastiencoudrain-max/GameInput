@@ -128,6 +128,10 @@ jobs:
           if errorlevel 1 exit /b 1
           dispatcher_tests.exe
           if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT tests\unified\reading_threshold_tests.cpp /Fe:reading_threshold_tests.exe
+          if errorlevel 1 exit /b 1
+          reading_threshold_tests.exe
+          if errorlevel 1 exit /b 1
           cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT tests\unified\owner_loop_tests.cpp /Fe:owner_loop_tests.exe
           if errorlevel 1 exit /b 1
           owner_loop_tests.exe

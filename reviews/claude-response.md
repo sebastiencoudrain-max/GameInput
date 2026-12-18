@@ -1135,3 +1135,24 @@ Branche `candidate/unified-1.1.0-rc.1`. Contre-revue ChatGPT bienvenue avant tou
   - l'exécution sous Wine (cassé dans l'environnement) ;
   - Windows réel, Proton, Batocera ;
   - Baldur's Gate 3, que personne n'a testé avec notre DLL.
+
+## Candidate 1.2.0-rc.1 — enregistrements de rappels (18/12/2026, à la demande de Sébastien)
+
+Branche `candidate/unified-1.2.0-rc.1` (inclut la 1.1.0-rc.1). Trois cas où un jeu recevait `E_NOTIMPL` à l'enregistrement d'un rappel sont corrigés ; ils sont issus de la lecture du code, aucun jeu n'est confirmé.
+
+1. `RegisterReadingCallback` avec `analogThreshold` non nul : seuil réellement appliqué (`unified/reading_threshold.hpp`), par enregistrement et par génération ; strictement supérieur au seuil depuis la dernière lecture livrée ; boutons toujours livrés ; négatif ou NaN traité comme 0 ; 0 = chemin 1.1 inchangé.
+2. `RegisterReadingCallback` / `RegisterDeviceCallback` avec un type sans Gamepad : accepté avec un jeton réel, ne se déclenche jamais, aucune énumération.
+3. `RegisterGuideButtonCallback` (v0) / `RegisterSystemButtonCallback` (v1) : acceptés avec un jeton réel, ne se déclenchent jamais. Rappel nul : `E_INVALIDARG`.
+
+Les compteurs `api_gap` existants restent la preuve d'usage.
+
+Tests :
+- suite portable `reading_threshold` ;
+- sondes SDK v0 et v1 étendues : enregistrements acceptés, aucun rappel pour clavier, contrôleur générique ou Guide, désinscription.
+
+Vérifié ici : 19 suites × UBSan/ASan, 7 sous TSan, scripts de cohérence, compilation MinGW de la sonde v0.
+
+Non vérifié :
+- MSVC et SDK réel (rôle de la CI) ;
+- Windows réel, Proton, Batocera ;
+- un jeu qui utiliserait réellement ces voies.

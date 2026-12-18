@@ -1,6 +1,6 @@
-# GameInput unified — 1.1.0-rc.1
+# GameInput unified — 1.2.0-rc.1
 
-**Candidate on top of stable 1.0.0 (still recommended): adds `CreateDispatcher` (v0/v1).** See [dispatcher](#dispatcher-11-candidate) and [release notes](RELEASE_NOTES_1.1.0-rc.1.md). The 1.0.0 description below remains valid.
+**Candidate on top of stable 1.0.0 (still recommended):** `CreateDispatcher` (v0/v1, 1.1) and [callback registrations](#callback-registrations-12-candidate) that no longer fail with `E_NOTIMPL` (1.2). See the [1.2 release notes](RELEASE_NOTES_1.2.0-rc.1.md). The 1.0.0 description below remains valid.
 
 **Major unified release source requested by the maintainer.** Incorporates the 0.1.1 concurrency/trace hardening, evidence-only API and correlation diagnostics, configurable session metrics, offline reports and stronger SDK fixture tests. XInput, SDL3, conservative Hybrid, ABI coverage and rumble defaults remain unchanged; no claim of full Microsoft GameInput equivalence. Prior 0.1.0 acceptance is historical. On 18 December 2026 the maintainer independently reported an overall successful physical 1.0.0 acceptance in RENNSPORT on Batocera 44/Proton; exact runner build and individual test details were not supplied. See [game register](../docs/compatibility/GAMES.md); no general platform, API or multiplayer certification.
 
@@ -101,6 +101,14 @@ The unified facade now uses its own registry without changing the pinned SDL3 so
 
 - Temporal reads retain access to real journaled changes. An unavailable/disconnected logical generation cannot extrapolate its last known reading beyond its final successful poll, even if a different device is still freshly readable. Held/unchanged inputs from a currently confirmed device remain valid; no synthetic history samples are added. Adjacent reads still navigate genuine journal entries. RC5 treats an exact still-current reference evicted by another device as normal end-of-stream only for forward navigation filtered to that same freshly observed generation. Global/other-device filters and previous navigation retain TOO_OLD if the reference has left the journal; no unknown gap is skipped. This is a conservative compatibility policy, not full reconstruction of unknown intervals; reads still require a non-stale published frame.
 - XInput retries a failed zero-motor command at the next owner poll, without waiting for the original pulse deadline. A failed start is also potentially effective and requires cleanup. Pending failed stops block new starts, including on another slot in the same frame; a successful scan after retry re-enables output. Hybrid uses its existing global stop barrier for provider output errors and may stop other **owned** outputs conservatively before restoring routing. While that barrier is pending, the facade withholds fresh published readings even from otherwise healthy leases, for both primary priorities. Explicit stops are drained before starts on the owner. No commands are sent to a known disconnected lease; no guarantees after process kill or a blocked owner thread. The default 250 ms pulse and INI range are unchanged.
+
+<a id="callback-registrations-12-candidate"></a>
+## Callback registrations (1.2 candidate)
+
+- `RegisterReadingCallback` (v0) honours `analogThreshold`: per registration and per logical generation, a reading is delivered when it is the first one seen, when any button changed, or when any trigger/thumbstick moved by strictly more than the threshold since the last *delivered* reading (drift accumulates). Negative/NaN thresholds mean 0; +∞ means digital changes only; 0 is the unchanged 1.1 path. The reference state of a generation is dropped on its disconnect event. Owner thread only, no lock (`unified/reading_threshold.hpp`).
+- `RegisterReadingCallback` and `RegisterDeviceCallback` with a kind that lacks `GameInputKindGamepad` are accepted with a real token, never fire, and enumerate nothing.
+- `RegisterGuideButtonCallback` (v0) and `RegisterSystemButtonCallback` (v1) are accepted with a real token and never fire (buttons not read). Null callback: `E_INVALIDARG`; unknown device: `GAMEINPUT_E_DEVICE_NOT_FOUND`.
+- These tokens follow the existing registry rules (stop, timeout/barrier unregistration, scope release, quota). The corresponding `api_gap` counters still record each request. `RegisterKeyboardLayoutCallback` remains `E_NOTIMPL`.
 
 <a id="dispatcher-11-candidate"></a>
 ## Dispatcher (1.1 candidate)
