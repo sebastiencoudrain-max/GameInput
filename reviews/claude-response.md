@@ -1294,3 +1294,11 @@ Documenté :
 - compilation MSVC en local (pas de SDK ici ; c'est la CI qui la fait) ;
 - comportement réel du mode hidraw de Proton ;
 - stabilité de la manette Xbox One filaire, que les nouvelles lignes doivent éclairer.
+
+**Ajout demandé avant la fusion (18/12/2026) : base communautaire fournie.** Sébastien a demandé d'incorporer la dernière grande base de correspondances communautaire.
+- `unified/mappings/gamecontrollerdb.txt` est une copie exacte de [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) au commit `3fcd764` du 17/12/2026 : 2 322 lignes, dont 874 `platform:Windows` ; elle contient la manette HORI Horipad Mini 4 `0f0d:00ee`.
+- La licence zlib est conservée et livrée avec le fichier.
+- L'épinglage (commit et SHA-256) est dans `UPSTREAM_SOURCES.json` (`vendoredData`), vérifié par `check-integration-sources.py`. Un `-text` dans `.gitattributes` garde les octets d'origine.
+- Le fichier est livré dans l'archive, et `MappingsFile=gamecontrollerdb.txt` est mis dans l'INI fourni. Le vérificateur de publication l'exige à partir de la 1.6.
+- La sonde charge la base réelle dans SDL (cas `community`).
+- Le mapping `xinput` de la base est identique à celui intégré à SDL 3.4.22 : aucun changement pour les manettes Xbox vues par XInput.

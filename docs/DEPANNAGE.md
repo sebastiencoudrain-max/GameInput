@@ -82,7 +82,7 @@ Avec la **1.3.0-rc.1**, ou avec `FocusPolicy=Honor` à partir de la 1.4.0-rc.1, 
 
 1. Avec `Mode=SDL3` ou `Mode=Hybrid`, cherchez `sdl device` dans le journal : une ligne par appareil vu par SDL. `driver=xinput` et `PID=028e` : Wine présente la manette comme une manette Xbox 360 (réglage Proton habituel). `driver=hidapi` ou `directinput` avec le vrai `VID`/`PID` : la manette arrive en données brutes (mode HID brut de Proton).
 2. `role=joystick` et `mapping=none` : SDL ne sait pas que c'est une manette. `role=gamepad` mais boutons mélangés : la correspondance utilisée est fausse.
-3. Dans les deux cas, ajoutez un fichier de correspondances (`[SDL3] MappingsFile=gamecontrollerdb.txt`, voir [Réglages → manette mal reconnue](REGLAGES.md#correspondances)), relancez et vérifiez `mapping=file`.
+3. Dans les deux cas, vérifiez que `gamecontrollerdb.txt` (fourni) est bien à côté de `gameinput.dll` et que `gameinput.ini` contient `MappingsFile=gamecontrollerdb.txt` (voir [Réglages → manette mal reconnue](REGLAGES.md#correspondances)), relancez et vérifiez `mapping=file`.
 4. Toujours rien : copiez la valeur `guid=` de la ligne `sdl device` et créez une ligne `guid,Nom de la manette,a:b0,b:b1,…,platform:Windows,` en fin de fichier (l'outil SDL2 Gamepad Tool aide à trouver les numéros des boutons). Une ligne du fichier communautaire ne s'applique que si son GUID correspond exactement, y compris le pilote : une ligne écrite pour `directinput` ne sert pas si la manette arrive par `hidapi`. Ou [signalez-le](SIGNALER_UN_RESULTAT.md) avec cette ligne du journal.
 5. `sdl mappings … status=missing` : le fichier n'est pas à côté de `gameinput.dll`, ou son nom ne correspond pas à `MappingsFile`.
 

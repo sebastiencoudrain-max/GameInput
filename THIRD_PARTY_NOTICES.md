@@ -79,4 +79,10 @@ The historical standalone 1.1.0 XInput package did not include SDL2 or SDL3. The
 - License: zlib; [original version-specific license](https://github.com/libsdl-org/SDL/blob/release-3.4.22/LICENSE.txt). The unified runtime package includes the original license extracted from the verified archive as `SDL3-LICENSE.txt` (already provided by `unified-beta-runtime.yml`).
 - [SDL upstream](https://github.com/libsdl-org/SDL). The separately imported project adapter/source tree is identified in `UPSTREAM_SOURCES.json`; it is not the SDL3 library itself.
 
+## SDL_GameControllerDB (unified runtime package, from 1.6.0-rc.1)
+
+- Distributed file: `gamecontrollerdb.txt`, an exact and unmodified copy of the community controller mapping database, kept in the repository as `unified/mappings/gamecontrollerdb.txt`.
+- Upstream: https://github.com/mdqinc/SDL_GameControllerDB, commit `3fcd764d7663159540146fc2840e044938581c1e` (17 December 2026). Pin and SHA-256 in `UPSTREAM_SOURCES.json` (`vendoredData`), verified by `scripts/check-integration-sources.py`.
+- License: zlib (Copyright (C) 1997-2025 Sam Lantinga). The original notice is kept as `unified/mappings/SDL_GameControllerDB-LICENSE.txt` and shipped in the package as `SDL_GameControllerDB-LICENSE.txt`.
+
 These provenance notices do not resolve licensing questions concerning inherited third-party SDK declarations.

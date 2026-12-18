@@ -36,6 +36,9 @@ def verify(directory, version, source, arch):
                 "VERSION", "BUILD_INFO.txt", "SHA256SUMS.txt"}
     if int(version.split(".",1)[0])>=1:
         required |= {"INSTALL.md", "API_COVERAGE.md", "unified-log-report.exe", "STRESS_TESTS.txt"}
+    major_minor = tuple(int(x) for x in version.split("-", 1)[0].split(".")[:2])
+    if major_minor >= (1, 6):
+        required |= {"gamecontrollerdb.txt", "SDL_GameControllerDB-LICENSE.txt"}
     if not required <= files.keys():
         raise ValueError(f"{directory}: incomplete artifact")
     if files["VERSION"].read_text().strip() != version:

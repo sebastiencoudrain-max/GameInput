@@ -82,7 +82,7 @@ With **1.3.0-rc.1**, or with `FocusPolicy=Honor` from 1.4.0-rc.1 on, the control
 
 1. With `Mode=SDL3` or `Mode=Hybrid`, look for `sdl device` in the log: one line per device SDL sees. `driver=xinput` and `PID=028e`: Wine presents the controller as an Xbox 360 controller (usual Proton setting). `driver=hidapi` or `directinput` with the real `VID`/`PID`: the controller arrives as raw data (Proton's raw HID mode).
 2. `role=joystick` and `mapping=none`: SDL does not know it is a gamepad. `role=gamepad` but mixed-up buttons: the mapping in use is wrong.
-3. In both cases, add a mapping file (`[SDL3] MappingsFile=gamecontrollerdb.txt`, see [Settings → badly recognised controller](SETTINGS.md#mappings)), restart and check for `mapping=file`.
+3. In both cases, check that `gamecontrollerdb.txt` (provided) is next to `gameinput.dll` and that `gameinput.ini` contains `MappingsFile=gamecontrollerdb.txt` (see [Settings → badly recognised controller](SETTINGS.md#mappings)), restart and check for `mapping=file`.
 4. Still nothing: copy the `guid=` value of the `sdl device` line and add a line `guid,Controller name,a:b0,b:b1,…,platform:Windows,` at the end of the file (SDL2 Gamepad Tool helps find the button numbers). A line from the community file only applies when its GUID matches exactly, driver included: a line written for `directinput` does not help if the controller arrives through `hidapi`. Or [report it](SHARE_YOUR_RESULT.md) with that log line.
 5. `sdl mappings … status=missing`: the file is not next to `gameinput.dll`, or its name does not match `MappingsFile`.
 

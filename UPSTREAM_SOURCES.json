@@ -77,5 +77,18 @@
       "tree": "ab435ee35d0b806a0f9aa7b1fcce23f440155a2a",
       "location": "backends/steaminput"
     }
+  },
+  "vendoredData": {
+    "sdlGameControllerDB": {
+      "path": "unified/mappings/gamecontrollerdb.txt",
+      "sha256": "701c4f7ecb5d00a5cb40129aeb225601a1028868e94fa69c6d06d58b5ead322a",
+      "licensePath": "unified/mappings/SDL_GameControllerDB-LICENSE.txt",
+      "licenseSha256": "97f35b302b361680ec1e891e95d2d52097bb95abff361434916d99dc1305f127",
+      "repository": "https://github.com/mdqinc/SDL_GameControllerDB",
+      "commit": "3fcd764d7663159540146fc2840e044938581c1e",
+      "commitDate": "2026-12-17",
+      "license": "zlib",
+      "relationship": "exact upstream copy, unmodified; shipped next to gameinput.dll and loaded through [SDL3] MappingsFile"
+    }
   }
 }
