@@ -1,55 +1,78 @@
-# GameInput — unified compatibility project
+# GameInput unifié — 1.0.0
 
-**Community compatibility project, not the Microsoft GameInput runtime.** / Projet communautaire de compatibilité, non affilié à Microsoft.
+### Votre manette ne fonctionne pas dans un jeu Windows sous Linux ? Ce petit fichier peut régler ça.
 
-**GameInput unified 1.0.0 — evidence-driven unified runtime.** The 1.0 branch incorporates the maintenance hardening and planned 0.2 diagnostics, with advanced session logs and an explicit Wine/Proton installation guide. Prior physical acceptance applies to 0.1.0 on RENNSPORT/Batocera 44 only; 1.0.0 requires its own CI and community hardware reports.
+Certains jeux Windows récents lisent les manettes avec une technologie de Microsoft appelée **GameInput**, dont la prise en charge peut être absente ou incomplète selon la version de Proton et Wine. Résultat : le jeu démarre, mais **ignore votre manette**. GameInput unifié est un fichier à **déposer dans le dossier du jeu** : il répond au jeu à la place de Microsoft et lui transmet votre manette.
 
-The unified game-local DLL implements a partial GameInput v0/v1 compatibility layer for Windows games, including selected Wine/Proton runners. It supports XInput, SDL3, automatic startup selection and conservative Hybrid; adaptive handoff is opt-in research. It is not Microsoft's runtime and does not claim full API conformance.
+- ✅ **Gratuit et libre** (GPL-3.0), sans compte ni inscription
+- ✅ **Rien à installer dans le système** : pas de pilote, pas de mot de passe
+- ✅ **Réversible** : sauvegardez les fichiers et réglages existants avant installation
+- 🧪 Prévu pour Steam Deck, Bazzite, CachyOS, Nobara, Mint, Ubuntu, Batocera et tout Linux avec Steam ou Wine. **La plupart de ces systèmes restent à tester** : votre essai compte.
 
-## Installation with Wine / Proton — important
+## ⬇️ Télécharger
 
-Copy the unified archive's `gameinput.dll`, matching `SDL3.dll`, and `gameinput.ini` beside the **actual game executable**, not necessarily its launcher. In Steam, open the game's Properties → General → Launch Options and specify:
+**Version recommandée : GameInput unifié 1.0.0**
 
-```sh
-WINEDLLOVERRIDES="gameinput=n,b" %command%
-```
-
-For Wine without Steam, use `WINEDLLOVERRIDES="gameinput=n,b" wine ./Game.exe` in the existing prefix. For Batocera/UMU, set the same environment variable in the per-game runner. The unified DLL already has the correct name; rename `gameinput2xinput.dll` only if using that independent legacy distribution. Merge existing overrides rather than removing them. **[Complete installation and troubleshooting guide](unified/INSTALL.md)** (Windows, Proton, Batocera, diagnostics and rollback).
-
-## Which build should I use? / Quelle version choisir ?
-
-| Build | Status | Where to get it |
-|---|---|---|
-| GameInput2XInput stable (1.5.0 on 2026-12-17) | Stable, dedicated XInput branch; scoped RENNSPORT acceptance | [Standalone stable](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/v1.5.0) |
-| GameInput2XInput 1.6.0 RC1 | Independent XInput candidate | [Pre-release](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/v1.6.0-rc1) |
-| GameInput2SDL3 POC 0.7.0 | Independent SDL3 experiment | [Pre-release](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/sdl3-poc-0.7.0) |
-| GameInput unified 0.1.0 | First stable unified release, scoped RC5 acceptance | [Unified stable](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/gameinput-unified-0.1.0) — choose actual EXE architecture |
-| GameInput unified 1.0.0 | Current major release source; scoped compatibility, independent acceptance | [Releases and verified archives](https://github.com/sebastiencoudrain-max/GameInput/releases) |
-
-Do not mix DLLs and INIs from different engines or install in a system directory. For stable XInput installation, use the [stable branch README](https://github.com/sebastiencoudrain-max/GameInput/tree/master). For this unified release, follow the instructions below.
-
-## Documentation / Quel document lire ?
-
-| Goal / Objectif | Document |
+| Votre jeu est en… | Téléchargement |
 |---|---|
-| Install and configure the unified runtime | [Unified runtime guide](unified/README.md) |
-| Test on Batocera/Wine/Proton and report results | [Recette physique FR (document courant)](unified/TEST_FR.md) |
-| Submit a community compatibility report / Déposer un retour | [Community compatibility](docs/compatibility/COMMUNITY_COMPATIBILITY.md) |
-| Check compatibility and diagnostic tools | [Documentation index](docs/README.md) |
-| Understand architecture, integration and source pins | [Integration plan](INTEGRATION.md) · [Branch policy](docs/BRANCHING.md) · [Source manifest](UPSTREAM_SOURCES.json) |
-| Read changes and reviews | [Changelog](CHANGELOG.md) · [Technical review](reviews/claude-response.md) · [Documentation review](reviews/claude-revu.md) |
+| **64 bits** (la grande majorité des jeux récents) | [gameinput-unified-1.0.0-x64.zip](https://github.com/sebastiencoudrain-max/GameInput/releases/download/gameinput-unified-1.0.0/gameinput-unified-1.0.0-x64.zip) |
+| 32 bits | [gameinput-unified-1.0.0-x86.zip](https://github.com/sebastiencoudrain-max/GameInput/releases/download/gameinput-unified-1.0.0/gameinput-unified-1.0.0-x86.zip) |
 
-The relocated [XInput integration baseline](backends/xinput/integration/README.md) and exact imported [SDL3 subtree](backends/sdl3/README.md) remain independently built. CI and virtual gamepad tests do not establish physical acceptance, simultaneous multiplayer, or compatibility with every game. The standalone stable and specialized releases remain independently available.
+Pas sûr ? Vérifiez l'architecture du vrai exécutable. [Comment vérifier](docs/installer/PREPARER.md#architecture).
 
-[GPL-3.0](LICENSE) · Upstream: [andrew-ld/gameinput2xinput](https://github.com/andrew-ld/gameinput2xinput) · [Third-party notices](THIRD_PARTY_NOTICES.md)
+## 🚀 Installer en 3 étapes
 
-## Repository layout
+1. **Sauvegardez** les fichiers existants, puis **copiez** `gameinput.dll`, `SDL3.dll` et `gameinput.ini` (contenus dans l'archive) dans le dossier du jeu, à côté de son programme `.exe`. Pour beaucoup de jeux, c'est le sous-dossier `Binaries/Win64`.
+2. **Sous Linux, dans Steam :** Propriétés du jeu → Options de lancement → collez :
+   ```sh
+   WINEDLLOVERRIDES="gameinput=n,b" %command%
+   ```
+3. **Lancez le jeu.** Un nouveau fichier `gameinput-unified-….log` apparaît dans le dossier de la DLL ? Notre DLL a été appelée : testez votre manette. L'absence de journal ne prouve pas à elle seule une absence de chargement.
 
-- [unified/](unified/README.md) — principal runtime.
-- [backends/](backends/README.md) — standalone snapshots and integration baseline.
-- [tools/](tools/README.md) — diagnostics.
-- [docs/](docs/README.md) — installation, compatibility and development.
-- [reviews/](reviews/README.md) — public technical discussions.
-- [tests/](tests/README.md) — active automated tests.
+> ⚠️ **Suivez plutôt le guide détaillé si** le dossier du jeu contient déjà un `gameinput.dll` ou un `SDL3.dll` (à ne pas écraser), si le champ « Options de lancement » n'est pas vide, ou si vous n'êtes pas sur Steam.
 
-`main` is the active source of truth; `Gameinput` and `migration/monorepo` are preserved checkpoints. The historical branches and releases remain unchanged; the migration itself is not a new binary release. To build a previously released tag, use its own repository tree and instructions. This is a community compatibility project, not the Microsoft GameInput runtime.
+👉 **Guide détaillé pour votre système : [Installer pas à pas](docs/installer/README.md)**
+(Steam Deck · Bazzite · CachyOS · Nobara · Mint/Ubuntu · Batocera · Lutris · Heroic · Bottles · Windows)
+
+## 📚 Aide
+
+[Comment ça marche ?](docs/COMMENT_CA_MARCHE.md) · [Dépannage](docs/DEPANNAGE.md) · [Questions fréquentes](docs/FAQ.md) · [Réglages](docs/REGLAGES.md) · [Désinstaller](docs/installer/DESINSTALLER.md) · [Toute la documentation](docs/README.md)
+
+## ⚠️ À savoir avant d'essayer
+
+- **Ça ne marchera pas avec tous les jeux.** La lecture des manettes a été validée par le mainteneur sur un jeu (**RENNSPORT**, sous **Batocera 44 / Proton**, avec une et deux manettes), avec la RC5 (logique de la stable 0.1.0), dans un jeu à un seul joueur. La 1.0.0 conserve les principes de lecture et ajoute des diagnostics avancés. Elle n'a pas encore été testée sur du matériel. En cas de problème, la [0.1.0](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/gameinput-unified-0.1.0) reste disponible.
+- **Manettes uniquement** : pas de volant, clavier ni souris.
+- **Jeux en ligne avec anti-triche** : abstenez-vous en cas de doute ([pourquoi](docs/FAQ.md#anti-triche)).
+- Ce projet n'est **pas affilié à Microsoft ni à Valve**.
+
+## 🤝 Aidez-nous : dites-nous si ça marche
+
+Vous avez essayé ? **Partagez votre résultat**, même si ça n'a pas marché : c'est la meilleure façon de faire avancer le projet.
+→ **[Partager votre résultat](docs/SIGNALER_UN_RESULTAT.md)**
+
+---
+
+<details>
+<summary><strong>🇬🇧 In English</strong></summary>
+
+**GameInput unified** is a community, open-source (GPL-3.0) drop-in `gameinput.dll` that lets Windows games using Microsoft **GameInput** see your controller under **Proton/Wine**. Back up existing files and settings; copy `gameinput.dll`, `SDL3.dll` and `gameinput.ini` next to the game's actual `.exe` (often `Binaries/Win64`; if the game already has SDL3.dll, leave it intact and select XInput only), add `WINEDLLOVERRIDES="gameinput=n,b" %command%` to the Steam launch options, and launch. A fresh `gameinput-unified-….log` in the DLL folder confirms the factory was called; absence of a log is not decisive. Recommended release: **1.0.0** ([x64](https://github.com/sebastiencoudrain-max/GameInput/releases/download/gameinput-unified-1.0.0/gameinput-unified-1.0.0-x64.zip) · [x86](https://github.com/sebastiencoudrain-max/GameInput/releases/download/gameinput-unified-1.0.0/gameinput-unified-1.0.0-x86.zip)); the archive's `INSTALL.md` is the English installation guide. Physical validation so far: RENNSPORT / Batocera 44 / Proton (RC5, 0.1.0 logic; not 1.0.0). Gamepads only. [English installation guide](unified/INSTALL.md) · [Technical reference](unified/README.md) · [Community compatibility](docs/compatibility/COMMUNITY_COMPATIBILITY.md). Not affiliated with Microsoft or Valve.
+
+</details>
+
+<details>
+<summary><strong>Autres versions et contenu du dépôt</strong> (testeurs et développeurs)</summary>
+
+| Version | Statut |
+|---|---|
+| GameInput unifié **0.1.0** | Version stable précédente, validée sur RENNSPORT / Batocera 44 (logique RC5). Solution de repli. |
+| GameInput2XInput **1.5.0** | Ancienne génération (XInput seul, un seul fichier), stable. [Guide séparé](https://github.com/sebastiencoudrain-max/GameInput/tree/master). Ne jamais la mélanger avec la version unifiée. |
+| GameInput2XInput 1.6.0 RC1 | [Préversion indépendante](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/v1.6.0-rc1). |
+| [SDL3 POC](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/sdl3-poc-0.7.0), HID, Steam Input, sonde guidée | Expériences et outils de diagnostic pour développeurs. |
+
+**Dépôt :** [unified/](unified/README.md) code du runtime · [backends/](backends/README.md) instantanés de référence · [tools/](tools/README.md) diagnostics · [tests/](tests/README.md) tests automatiques · [reviews/](reviews/README.md) revues techniques publiques · [docs/](docs/README.md) documentation.
+
+`main` est la branche active. `Gameinput`, `migration/monorepo`, les branches spécialisées et les tags restent des points de référence distincts. Voir [intégration](INTEGRATION.md), [branches](docs/BRANCHING.md), [changelog](CHANGELOG.md) et [manifest des sources](UPSTREAM_SOURCES.json).
+
+Licence [GPL-3.0](LICENSE) · Projet d'origine : [andrew-ld/gameinput2xinput](https://github.com/andrew-ld/gameinput2xinput) · [Composants tiers](THIRD_PARTY_NOTICES.md) · [Sécurité](SECURITY.md) · [Contribuer](CONTRIBUTING.md)
+
+</details>

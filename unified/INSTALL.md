@@ -1,9 +1,11 @@
 # GameInput unified — installation / guide d'installation
 
+**Guide joueur détaillé en français : [installation par système](../docs/installer/README.md) (dans le dépôt), [dépannage](../docs/DEPANNAGE.md), [retours](../docs/SIGNALER_UN_RESULTAT.md).** The links are repository-relative; when reading the release ZIP, see the [online guides](https://github.com/sebastiencoudrain-max/GameInput/tree/main/docs/installer).
+
 ## Choose the correct archive / Choisir l'archive
 
 - `gameinput-unified-1.0.0-x64.zip` for a 64-bit **game executable**, `gameinput-unified-1.0.0-x86.zip` for a 32-bit executable. The OS or launcher architecture does not determine the correct DLL.
-- Back up any existing game-local `gameinput.dll` and `gameinput.ini` before replacing them. Do not install to Windows System32/SysWOW64 or modify Wine's system DLLs. Close the game before changing files.
+- Back up any existing game-local `gameinput.dll`, `gameinput.ini` and launch settings before replacing them. Do not overwrite or remove a game's own `SDL3.dll`; leave it in place and use `Mode=XInput` instead. Do not install to Windows System32/SysWOW64 or modify Wine's system DLLs. Close the game before changing files.
 - Extract `gameinput.dll`, `SDL3.dll` (pinned matching architecture, needed for SDL3/Hybrid) and `gameinput.ini` next to the executable that actually loads GameInput. For an Unreal Engine game this may be the shipping executable under `Binaries/Win64`, not the root launcher. Keep the filenames. The unified archive already contains **`gameinput.dll`**; no renaming is needed. If using the separate legacy GameInput2XInput package containing `gameinput2xinput.dll`, rename that legacy DLL to `gameinput.dll` instead. Do not combine the two replacement DLLs.
 
 Example:
@@ -52,7 +54,7 @@ Merge any required existing overrides; do not replace the runner or prefix and d
 
 ### Windows native
 
-Copy the three files beside the correct EXE. The Wine environment variable is not used on native Windows. Whether a game loads a game-local DLL depends on its loader policy. Do not change global DLL search/security settings or bypass a game's anti-cheat. If the file is not selected by the normal loader, use a supported loading mechanism or report the incompatibility. Physical native Windows acceptance remains separate from the automated Windows fixtures.
+Copy the appropriate files beside the correct EXE (see the SDL3 exception above). The Wine environment variable is not used on native Windows. Whether a game loads a game-local DLL depends on its loader policy. Do not change global DLL search/security settings or bypass a game's anti-cheat. If the file is not selected by the normal loader, use a supported loading mechanism or report the incompatibility. Physical native Windows acceptance remains separate from the automated Windows fixtures.
 
 ## Configuration and verification
 
@@ -83,4 +85,4 @@ For Wine, use the existing runner to execute the utility or run its portable sou
 
 ## Rollback
 
-Close the game, remove the replacement files (or restore the saved game-local DLL/INI), remove only our `gameinput=n,b` override if no longer needed, and keep the logs. The previously accepted stable 0.1.0 remains available as a rollback from the [release history](https://github.com/sebastiencoudrain-max/GameInput/releases). See the [French physical acceptance checklist](TEST_FR.md).
+Close the game, remove only the files you installed and restore every saved game-local file (never remove a game's own SDL3.dll), remove only our `gameinput=n,b` override if no longer needed, and keep the logs. The previously accepted stable 0.1.0 remains available as a rollback from the [release history](https://github.com/sebastiencoudrain-max/GameInput/releases). See the [French physical acceptance checklist](TEST_FR.md).

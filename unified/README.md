@@ -4,6 +4,8 @@
 
 ## Installation
 
+For a player-first French walkthrough, use the [installation index](../docs/installer/README.md). This page remains the detailed technical reference. If a game already supplies SDL3.dll, leave it intact and use exclusive XInput.
+
 Use the archive matching the actual game EXE architecture (x64/x86). Back up the preceding game-local DLL and INI. Copy `gameinput.dll`, `SDL3.dll` and `gameinput.ini` beside the actual game EXE. Never install to System32. **For Steam / Proton, add the following to the game launch options:**
 
 ```sh
@@ -57,7 +59,7 @@ Before initializing its own SDL instance, the facade disables both SDL GameInput
 
 Explicitly select `Backend.Mode=XInput` and `Rumble.Mode=Held` (or Auto when XInput wins). Pulse is the default, including in the shipped Hybrid config; SDL3/Hybrid run actual Pulse even when Held is requested, and trace requested/effective mode. Unknown rumble modes fall back to Pulse. `HoldLivenessMs` 100–2000 (default 300), `HoldCapMs` 1000–600000 (default 30000); invalid values use defaults. An initial nonzero request starts the PulseMs window from submission, not the owner drain. Only delivered current reads of the precise returned generation can extend it, up to the episode's original absolute cap. Repeated/changed requests never move deadlines; identical requests and credits make no extra motor writes. After expiry, fault or incomplete inventory, the episode is locked until explicit zero is acknowledged or the native generation retires. Stops are retained separately from coalesced starts, retries retain the existing global failed-stop barrier. No automatic restart from reads, no historical credits, no physical identity, focus or abrupt-kill guarantee. A long legitimate game effect may be cut deliberately; use Pulse if this policy does not suit the game.
 
-See the [Held research specification](https://github.com/sebastiencoudrain-max/gameinput2xinput/blob/Gameinput/unified/research/HELD_RUMBLE.md) for remaining SDL and Hybrid gates. Windows fixture tests and portable fake-clock tests do not establish physical acceptance.
+See the [Held research specification](https://github.com/sebastiencoudrain-max/GameInput/blob/Gameinput/unified/research/HELD_RUMBLE.md) for remaining SDL and Hybrid gates. Windows fixture tests and portable fake-clock tests do not establish physical acceptance.
 
 ### Correlation (Hybrid)
 
@@ -132,4 +134,4 @@ With logging enabled, at the configured heartbeat interval (five seconds by defa
 
 ## Candidate history
 
-RC1 introduced observation and opt-in adaptive ownership; RC2 hardened per-lease partial frames, polling and configurable pulses; RC3 hardened callback lifecycle, temporal observation, motor-stop priority and review diagnostics; RC4 adds SDL recursion guard, whitelisted environment overrides and exclusive-XInput Held research; RC5 corrects quiet-current filtered traversal and adds long-session diagnostics. Detailed [changelog](https://github.com/sebastiencoudrain-max/gameinput2xinput/blob/Gameinput/CHANGELOG.md) and [integration history](https://github.com/sebastiencoudrain-max/gameinput2xinput/blob/Gameinput/INTEGRATION.md). Historical acceptance checklists remain in the repository; use `TEST_FR.md` for current testing.
+RC1 introduced observation and opt-in adaptive ownership; RC2 hardened per-lease partial frames, polling and configurable pulses; RC3 hardened callback lifecycle, temporal observation, motor-stop priority and review diagnostics; RC4 adds SDL recursion guard, whitelisted environment overrides and exclusive-XInput Held research; RC5 corrects quiet-current filtered traversal and adds long-session diagnostics. Detailed [changelog](https://github.com/sebastiencoudrain-max/GameInput/blob/Gameinput/CHANGELOG.md) and [integration history](https://github.com/sebastiencoudrain-max/GameInput/blob/Gameinput/INTEGRATION.md). Historical acceptance checklists remain in the repository; use `TEST_FR.md` for current testing.

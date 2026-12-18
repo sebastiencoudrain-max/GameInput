@@ -11,3 +11,5 @@
 | [steaminput](steaminput/README.md) | Exact SteamInput experiment |
 
 All historical trees, including their original nested docs, tests and workflows, remain immutable. Nested workflows do not run as root workflows. Source branch/commit/tree pins are in [UPSTREAM_SOURCES.json](../UPSTREAM_SOURCES.json). Changes to specialized engines occur on their dedicated branches and are imported only via reviewed updates. This is not a merger of runtime implementations.
+
+For players use the [current unified documentation](../docs/installer/README.md). Some imported backend guides are historical copies inherited from the standalone XInput project; they are not current instructions for SDL3, HID or Steam Input. The nested snapshots are intentionally unmodified.

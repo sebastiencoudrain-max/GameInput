@@ -8,10 +8,12 @@ Le mainteneur ne dispose pas de tous les systèmes. Vos retours, même en cas d'
 
 ## Submit a report / Déposer un retour
 
+[Guide de contribution pas à pas (FR)](../SIGNALER_UN_RESULTAT.md). Issues are currently disabled (18 December 2026); the pull-request alternative below is the available route.
+
 - **[Open the compatibility form / Ouvrir le formulaire](https://github.com/sebastiencoudrain-max/GameInput/issues/new?template=compatibility-report.yml)** (when Issues are enabled / lorsque les Issues sont activées).
 - Alternative: fork the repository, copy [the Markdown report template](COMMUNITY_REPORT_TEMPLATE.md) to `docs/compatibility/reports/<your-short-report-name>.md`, complete it and submit a pull request. This works even if Issues are unavailable. Do not edit the reviewed matrix directly.
 
-Start with a published build from [Releases](https://github.com/sebastiencoudrain-max/GameInput/releases). [Unified installation guide](../../unified/README.md) · [Physical test checklist (FR)](../../unified/TEST_FR.md). Identify the exact artifact and architecture; do not combine standalone backends and unified DLLs. Only test if the game permits game-local DLL replacement; back up the original and restore it if needed. Do not bypass anti-cheat or integrity controls.
+Start with a published build from [Releases](https://github.com/sebastiencoudrain-max/GameInput/releases). [Unified installation guide (EN)](../../unified/INSTALL.md) · [Guides par système (FR)](../installer/README.md) · [Physical test checklist (FR)](../../unified/TEST_FR.md). Identify the exact artifact and architecture; do not combine standalone backends and unified DLLs. Only test if the game permits game-local DLL replacement; back up the original and restore it if needed. Do not bypass anti-cheat or integrity controls.
 
 Commencez par une version publiée. Indiquez la version du jeu, le système, le runner, le modèle et la connexion de la manette ; comparez si possible avec l'état sans notre DLL. Ne contournez aucun contrôle d'intégrité.
 
@@ -23,7 +25,7 @@ The matrix below tracks the **unified** runtime. Automated CI builds and virtual
 
 | Platform / Système | Environment to record / Environnement à préciser | Physical evidence / État de la recette |
 |---|---|---|
-| Batocera 44 | Wine/Proton/UMU exact version | Maintainer-reported RENNSPORT on RC5: input, reconnect and functional rumble. The first stable 0.1.0 preserves RC5 runtime logic; stable-package and other title/configuration reports welcome |
+| Batocera 44 | Wine/Proton/UMU exact version | Maintainer-reported RENNSPORT on RC5: input, reconnect and functional rumble. The first stable 0.1.0 preserves RC5 runtime logic; 1.0.0 requires independent physical reports; stable-package and other title/configuration reports welcome |
 | Windows 11 | Edition/build, native runtime | Awaiting community hardware reports / En attente |
 | Linux Mint | Distribution version, Proton/Wine or UMU version | Awaiting community reports / En attente |
 | Ubuntu | Distribution version, Proton/Wine or UMU version | Awaiting community reports / En attente |

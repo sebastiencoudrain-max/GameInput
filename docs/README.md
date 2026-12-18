@@ -1,17 +1,41 @@
-# Documentation index / Index documentaire
+# Documentation
 
-**GameInput** is the organized multi-backend repository. Unified users should start at the [unified runtime guide](../unified/README.md); standalone XInput users can use the [XInput stable README](https://github.com/sebastiencoudrain-max/GameInput/tree/master); the independent XInput documents below describe the independent engine and its historical development, not every unified-runtime feature.
+Choisissez selon ce que vous voulez faire.
 
-| Public / Audience | Documents |
+## 🎮 Je veux jouer
+
+| Je veux… | Page |
 |---|---|
-| Installation du runtime unifié | [Unified guide](../unified/README.md) · [Recette FR — document de test courant](../unified/TEST_FR.md) |
-| Installation XInput indépendante (FR/EN) | [Guide FR](installation/GUIDE_UTILISATEUR.md) · [User guide EN](installation/USER_GUIDE.md) · [Linux FR](installation/INSTALLATION_LINUX_FR.md) · [Linux EN](installation/LINUX_INSTALLATION.md) |
-| Compatibilité communautaire du runtime unifié | [Community compatibility / Compatibilité](compatibility/COMMUNITY_COMPATIBILITY.md) · [Report template / Modèle](compatibility/COMMUNITY_REPORT_TEMPLATE.md) |
-| Diagnostic et compatibilité XInput | [CLI](compatibility/GAMEINPUT_TEST.md) · [Test Center](compatibility/GAMEINPUT_TEST_CENTER.md) · [Compatibility register](compatibility/COMPATIBILITY.md) |
-| Développement | [Integration](../INTEGRATION.md) · [Development](development/DEVELOPMENT.md) · [API v1](development/GAMEINPUT_V1.md) · [Multidevice](development/MULTIDEVICE_ARCHITECTURE.md) · [Hotplug roadmap](development/HOTPLUG_ROADMAP.md) · [Hotplug performance](development/HOTPLUG_PERFORMANCE.md) · [Input latency](development/INPUT_LATENCY.md) · [Configuration](configuration/CONFIGURATION_ROADMAP.md) |
-| Relectures | [Questions RC2](../reviews/claude.ai) · [Réponses RC2/RC3](../reviews/claude-response.md) · [Revue documentaire](../reviews/claude-revu.md) · [Pre-RC review](research/PRE_RC_REVIEW.md) · [Audit 1.2](research/AUDIT_1.2.0.md) · [Audit 1.3](research/AUDIT_1.3.0.md) |
-| Historique et gouvernance | [Branching](BRANCHING.md) · [Contributing](../CONTRIBUTING.md) · [Security reporting](../SECURITY.md) · [Changelog](../CHANGELOG.md) · [Roadmap](../ROADMAP.md) · [Validation](../VALIDATION.md) · [Release notes](../RELEASE_NOTES.md) · [RC1 notes](../RELEASE_NOTES_RC1.md) |
+| Comprendre le principe, sans jargon | [Comment ça marche ?](COMMENT_CA_MARCHE.md) |
+| Installer, pas à pas | [Installer](installer/README.md) |
+| Régler une option (méthode, vibrations, journal) | [Réglages](REGLAGES.md) |
+| Résoudre un problème | [Dépannage](DEPANNAGE.md) |
+| Revenir en arrière | [Désinstaller](installer/DESINSTALLER.md) |
+| Une réponse rapide | [Questions fréquentes](FAQ.md) |
+| Comprendre un mot | [Petit lexique](GLOSSAIRE.md) |
 
-Les recettes RC1–RC3 historiques conservent leurs liens et leur contenu d'origine. Les fichiers de dialogue Claude restent à la racine pour la continuité des revues. Les guides FR/EN des branches spécialisées ne doivent pas être remplacés aveuglément par des guides d'une autre branche.
+## 🤝 Je veux aider
 
-- [Sonde guidée (FR)](../tools/guided_probe/GUIDED_PROBE_FR.md) ; [plan de migration et politique de publication](development/MONOREPO.md).
+| Je veux… | Page |
+|---|---|
+| Dire si ça marche chez moi | [Partager votre résultat](SIGNALER_UN_RESULTAT.md) |
+| Participer aux tests approfondis d'une version candidate | [Recette physique détaillée](../unified/TEST_FR.md) *(testeurs avancés)* |
+| Comparer notre fichier au GameInput de Microsoft | [Sonde guidée](../tools/guided_probe/GUIDED_PROBE_FR.md) *(testeurs avancés)* |
+
+<a id="technique"></a>
+## 🛠️ Je suis développeur ou curieux
+
+| Sujet | Page |
+|---|---|
+| Fonctionnement détaillé, comportements et limites | [Référence technique du runtime](../unified/README.md) |
+| Tous les réglages, y compris expérimentaux | [Configuration avancée](../unified/README.md#configuration) |
+| Contenu du journal, ligne par ligne | [Journaux](../unified/README.md#diagnostics) |
+| Architecture, sources épinglées, branches | [Intégration](https://github.com/sebastiencoudrain-max/GameInput/blob/main/INTEGRATION.md) · [Branches](https://github.com/sebastiencoudrain-max/GameInput/blob/main/docs/BRANCHING.md) |
+| Compiler et tester | [Développement](development/DEVELOPMENT.md) |
+| Historique, revues, recherches | [Journal des modifications](https://github.com/sebastiencoudrain-max/GameInput/blob/main/CHANGELOG.md) · [Revues](https://github.com/sebastiencoudrain-max/GameInput/tree/main/reviews) · [Archives](archives/README.md) |
+
+---
+
+**English:** [Installation](../unified/INSTALL.md) · [Runtime reference](../unified/README.md) · [Community compatibility](compatibility/COMMUNITY_COMPATIBILITY.md). Une traduction complète des nouvelles pages est souhaitable, mais n'est pas encore publiée.
+
+[Registre communautaire et méthode de revue](compatibility/COMMUNITY_COMPATIBILITY.md) · [Modèle de retour](compatibility/COMMUNITY_REPORT_TEMPLATE.md) · [Test Center](../tools/README.md).

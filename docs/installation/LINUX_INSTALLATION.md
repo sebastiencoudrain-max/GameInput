@@ -1,5 +1,7 @@
 # Linux installation — GameInput2XInput 1.3.0
 
+> **Archive — moteur GameInput2XInput indépendant / historical standalone XInput guide.** Pour la version unifiée actuelle, voir [installation FR](../installer/README.md) / [current unified installation (EN)](../../unified/INSTALL.md). Les versions et commandes historiques ci-dessous sont conservées pour référence.
+
 [Guide français](INSTALLATION_LINUX_FR.md) · [Stable release](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.3.0) · [Compatibility register](../compatibility/COMPATIBILITY.md)
 
 > This tutorial intentionally uses **stable 1.3.0** packages and commands. To test 1.5, download [RC1](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.5.0-rc1) and follow the [RC1 acceptance checklist (FR)](../compatibility/RC1_TEST_CHECKLIST_FR.md); do not use the 1.3.0 download URLs below as a 1.5 test. Published physical acceptance is for 1.3.0.

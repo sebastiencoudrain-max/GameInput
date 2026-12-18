@@ -1,5 +1,7 @@
 # Guide utilisateur — GameInput2XInput
 
+> **Archive — moteur GameInput2XInput indépendant / historical standalone XInput guide.** Pour la version unifiée actuelle, voir [installation FR](../installer/README.md) / [current unified installation (EN)](../../unified/INSTALL.md). Les versions et commandes historiques ci-dessous sont conservées pour référence.
+
 **Version stable : [1.3.0](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.3.0)**, recommandée pour l'usage courant dans le périmètre documenté. **[1.5.0-RC1](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.5.0-rc1)** est une candidate : CI réussie, recette physique non réalisée. Les builds dev et expérimentaux ne remplacent ni la stable ni la RC1.
 
 ## 1. Choisir la version
