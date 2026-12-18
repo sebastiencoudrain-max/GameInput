@@ -1,6 +1,6 @@
-# GameInput unified — 1.6.0-rc.1
+# GameInput unified — 1.7.0-rc.1
 
-**Candidate on top of stable 1.0.0 (still recommended):** `CreateDispatcher` (v0/v1, 1.1) and [callback registrations](#callback-registrations-12-candidate) that no longer fail with `E_NOTIMPL` (1.2), an opt-in cautious [focus policy](#focus-policy-13-candidate) (1.3, off by default since 1.4), [`GameInputInitialize` with a partial API v2](#api-v2-14-candidate) (1.4), [system buttons, battery, motion, wheels, sticks and force feedback](#devices-15-candidate) (1.5), and an [SDL3 mapping file with per-device SDL diagnostics](#mappings-16-candidate) (1.6). See the [1.6 release notes](RELEASE_NOTES_1.6.0-rc.1.md). The 1.0.0 description below remains valid.
+**Candidate on top of stable 1.0.0 (still recommended):** `CreateDispatcher` (v0/v1, 1.1) and [callback registrations](#callback-registrations-12-candidate) that no longer fail with `E_NOTIMPL` (1.2), an opt-in cautious [focus policy](#focus-policy-13-candidate) (1.3, off by default since 1.4), [`GameInputInitialize` with a partial API v2](#api-v2-14-candidate) (1.4), [system buttons, battery, motion, wheels, sticks and force feedback](#devices-15-candidate) (1.5), an [SDL3 mapping file with per-device SDL diagnostics](#mappings-16-candidate) (1.6), and [registration of HID controllers with a per-controller driver choice](#hid-devices-17-candidate) (1.7). See the [1.7 release notes](RELEASE_NOTES_1.7.0-rc.1.md). The 1.0.0 description below remains valid.
 
 **Major unified release source requested by the maintainer.** Incorporates the 0.1.1 concurrency/trace hardening, evidence-only API and correlation diagnostics, configurable session metrics, offline reports and stronger SDK fixture tests. XInput, SDL3, conservative Hybrid, ABI coverage and rumble defaults remain unchanged; no claim of full Microsoft GameInput equivalence. Prior 0.1.0 acceptance is historical. On 18 December 2026 the maintainer independently reported an overall successful physical 1.0.0 acceptance in RENNSPORT on Batocera 44/Proton; exact runner build and individual test details were not supplied. See [game register](../docs/compatibility/GAMES.md); no general platform, API or multiplayer certification.
 
@@ -38,6 +38,8 @@ ShareSDL=false
 ; to gameinput.dll. The package ships the community gamecontrollerdb.txt.
 ; Only platform:Windows lines apply. Empty: SDL built-in mappings only.
 MappingsFile=gamecontrollerdb.txt
+; Write controllers received as HID to [SDL3Devices] below (true/false).
+RegisterDevices=true
 
 [Logging]
 Enabled=true
@@ -127,6 +129,15 @@ The unified facade now uses its own registry without changing the pinned SDL3 so
 - Motors: entering the background queues a zero-motor stop on each lease (Held: retained stop); starts are refused and counted as `output_denied`, Held credits are cleared. No automatic restart on return.
 - `ExclusiveForeground` (0x2) and the Guide/Share flags (0x4–0x20) are accepted and ignored. Test fixtures may force the state with `GAMEINPUT_UNIFIED_TEST_FOREGROUND=fg|bg|unknown` (diagnostic, not a player setting).
 - Evidence: `focus policy requested=… api=… mode=…` (first eight), `focus background|foreground policy=… neutral_input=…`, and the additive heartbeat line `focus policy=… requests=… mode=… seen_foreground=… background=… background_transitions=… background_ms=… final=…` (only after a request, when changed or final). Portable logic: `unified/focus_policy.hpp`.
+
+<a id="hid-devices-17-candidate"></a>
+## HID controller registration and driver choice (1.7 candidate)
+
+- **`[SDL3Devices]`** (SDL3/Hybrid, `[SDL3] RegisterDevices=true` by default). When SDL3 reports a controller through its `hidapi` or `directinput` driver (Proton raw HID mode, or a non-XInput HID controller), its VID:PID is written once to `gameinput.ini` as `0f0d:00ee=hidapi ; HORIPAD mini4`: the driver SDL used, then the device name as a comment. Controllers seen through `xinput` (Wine's usual Xbox 360 presentation), RawInput, WGI or virtual are not written. Writing happens on the owner thread when SDL's joystick list changes, through `WritePrivateProfileStringW`; failure (read-only folder) is only logged.
+- **Driver choice.** At the next start every `directinput` entry is put into SDL's `SDL_HINT_HIDAPI_IGNORE_DEVICES` (`0xVVVV/0xPPPP,…`) before `SDL_INIT_GAMEPAD`. SDL's HIDAPI driver then leaves that controller, and SDL's DirectInput driver opens it (SDL's DirectInput enumeration skips devices HIDAPI handles). Its DirectInput line in `gamecontrollerdb.txt`, if any, then applies; HIDAPI-only features (PlayStation rumble, gyroscope, battery, touchpad) are lost for that controller. `hidapi` or no entry: SDL's default. A controller HIDAPI does not support stays on DirectInput whatever the entry. Not applied to a shared host SDL (`ShareSDL=true` with an SDL already initialised). Restart required.
+- **Player entries are never rewritten.** Before writing, the key is looked up in the INI (case-insensitive, even an empty or invalid value counts as present); keys found at startup are not looked up again. Deleting a line makes the controller detectable again. Duplicate keys: the first one wins, as with `GetPrivateProfileString`.
+- Evidence: `sdl devices register=… entries=… directinput=… invalid=… truncated=… shared=…` at startup, `sdl hidapi ignore count=… devices=…`, then `sdl device registered key=… driver=…`, `sdl device kept key=…` or `sdl device register failed key=… win32=…`.
+- Portable logic: `unified/hid_preferences.hpp`. How Wine's profile functions preserve comments and layout when they append a key is not verified (Windows keeps them; CI checks that on Windows).
 
 <a id="mappings-16-candidate"></a>
 ## SDL3 mapping file and SDL device diagnostics (1.6 candidate)

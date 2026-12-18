@@ -1302,3 +1302,23 @@ Documenté :
 - Le fichier est livré dans l'archive, et `MappingsFile=gamecontrollerdb.txt` est mis dans l'INI fourni. Le vérificateur de publication l'exige à partir de la 1.6.
 - La sonde charge la base réelle dans SDL (cas `community`).
 - Le mapping `xinput` de la base est identique à celui intégré à SDL 3.4.22 : aucun changement pour les manettes Xbox vues par XInput.
+
+## Candidate 1.7.0-rc.1 — inscription des manettes HID et choix du pilote (18/12/2026, à la demande de Sébastien)
+
+Branche `candidate/unified-1.7.0-rc.1`.
+
+**Demande de Sébastien.** Inscrire dans l'INI, au fur et à mesure, les manettes reçues en HID. Pour chacune, une option permet de choisir DirectInput ou non ; par défaut, c'est le pilote chargé qui est inscrit. Un commentaire explique comment changer l'option. Une manette modifiée par le joueur ne doit jamais être réécrite.
+
+1. **Section `[SDL3Devices]`** au format `VID:PID=pilote ; nom`.
+   - Écrite une seule fois par manette lue par les pilotes SDL `hidapi` ou `directinput`, via `WritePrivateProfileStringW` sur le thread propriétaire, quand la liste SDL change.
+   - Une clé présente n'est jamais réécrite, même avec une valeur vide ou invalide.
+   - Réglage `[SDL3] RegisterDevices=true` par défaut.
+2. **Application au démarrage.** Les entrées `directinput` sont passées dans `SDL_HINT_HIDAPI_IGNORE_DEVICES` avant `SDL_INIT_GAMEPAD`. Vérifié dans SDL 3.4.22 : l'énumération DirectInput saute les manettes gérées par HIDAPI (`SDL_JoystickHandledByAnotherDriver`), donc une manette ignorée par HIDAPI est reprise par DirectInput. Ce n'est jamais appliqué à un SDL partagé avec le jeu.
+3. **Pourquoi pas de bascule automatique** « ligne DirectInput dans la base ⇒ DirectInput » : 869 des 874 lignes Windows de la base sont DirectInput, y compris celles des manettes PS4, PS5 et Switch. Ces manettes perdraient vibrations, gyroscope et batterie. Et SDL classe la HORI `0f0d:00ee` comme manette PS4 : un filtre « sans pilote HIDAPI » l'exclurait justement.
+4. **Tests.**
+   - Suite portable `hid_preferences` (25 suites au total).
+   - Exécutions CI avec la DLL de test, où une manette virtuelle compte comme HID : inscription, conservation d'une entrée du joueur et de son commentaire, réglage d'exclusion HIDAPI, `RegisterDevices=false`.
+
+**Non vérifié :**
+- conservation des commentaires par les fonctions de profil de Wine (Windows les garde, la CI le vérifie) ;
+- correction réelle des boutons de la HORI en DirectInput sous Proton.

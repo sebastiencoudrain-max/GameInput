@@ -24,14 +24,14 @@ jobs:
       - run: python3 scripts/test-unified-version.py
       - run: python3 -I scripts/test_api_coverage.py -q
       - run: python3 scripts/check-monorepo-links.py
-      - name: Build and verify all twenty-four portable suites (NDEBUG, sanitizers)
+      - name: Build and verify all twenty-five portable suites (NDEBUG, sanitizers)
         env:
           SANITIZER: ${{ matrix.sanitizer }}
           UBSAN_OPTIONS: halt_on_error=1
           ASAN_OPTIONS: halt_on_error=1:detect_leaks=1
         run: |
           set -euo pipefail
-          for test in xinput_backend selection hybrid_backend correlation callback_registry observation xinput_diagnostics held_rumble adjacent_history published_state trace_core owner_loop api_gaps compat_report correlation_rejections session_metrics unified_log_report dispatcher reading_threshold focus_policy device_extras joystick_state force_feedback sdl_mappings; do
+          for test in xinput_backend selection hybrid_backend correlation callback_registry observation xinput_diagnostics held_rumble adjacent_history published_state trace_core owner_loop api_gaps compat_report correlation_rejections session_metrics unified_log_report dispatcher reading_threshold focus_policy device_extras joystick_state force_feedback sdl_mappings hid_preferences; do
             echo "=== $test ($SANITIZER) ==="
             g++ -std=c++17 -DNDEBUG -O1 -g -Wall -Wextra -Werror -pedantic -fsanitize="$SANITIZER" -fno-sanitize-recover=all -pthread "tests/unified/${test}_tests.cpp" -o "${test}-tests"
             timeout 60s "./${test}-tests"
