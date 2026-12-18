@@ -25,6 +25,8 @@ CLASSES = {  # classe C++ -> (interface, version)
     "Reading": ("IGameInputReading", "v0"), "ReadingV1": ("IGameInputReading", "v1"),
     "Dispatcher": ("IGameInputDispatcher", "v0"), "DispatcherV1": ("IGameInputDispatcher", "v1"),
     "InputV2": ("IGameInput", "v2"), "DeviceV2": ("IGameInputDevice", "v2"), "ReadingV2": ("IGameInputReading", "v2"),
+    "Effect": ("IGameInputForceFeedbackEffect", "v0"), "EffectV1": ("IGameInputForceFeedbackEffect", "v1"),
+    "EffectV2": ("IGameInputForceFeedbackEffect", "v2"),
 }
 SKIP = {"QueryInterface", "AddRef", "Release"}
 # Restrictions connues, vérifiées par lecture de be22f52 ; à tenir à jour en revue.
@@ -55,6 +57,12 @@ PARTIAL = {
     "GetRacingWheelState": "1.5 : volants SDL3, correspondance heuristique (axe 0 volant, 1-3 pédales)",
     "GetFlightStickState": "1.5 : joysticks de vol SDL3, correspondance heuristique",
     "GetArcadeStickState": "1.5 : sticks arcade SDL3, correspondance heuristique",
+    "CreateForceFeedbackEffect": "1.5 : joysticks SDL3 avec retour haptique (11 effets selon le matériel) ; manettes : E_NOTIMPL",
+    "IsForceFeedbackMotorPoweredOn": "1.5 : vrai pour le moteur 0 d'un joystick haptique connecté",
+    "SetForceFeedbackMotorGain": "1.5 : SDL_SetHapticGain si le matériel le permet",
+    "SetState": "1.5 : Running/Stopped via SDL ; Paused = arrêt ; refusé en arrière-plan (focus Honor)",
+    "GetState": "1.5 : fin d'un effet borné estimée par sa durée",
+    "SetParams": "1.5 : même type d'effet seulement (limite SDL)",
 }
 METHOD = re.compile(r"STDMETHODCALLTYPE\s+(\w+)\s*\(")
 CLASS = re.compile(r"^(?:class|struct)\s+(\w+)\s+final\b", re.M)
@@ -144,7 +152,7 @@ def evidence(root, rows):
 def markdown(rows):
     out = ["| Interface | Version | Méthode | État | Restriction | Preuves (tests du dépôt) |",
            "|---|---|---|---|---|---|"]
-    order = {"IGameInput": 0, "IGameInputDevice": 1, "IGameInputReading": 2, "IGameInputDispatcher": 3}
+    order = {"IGameInput": 0, "IGameInputDevice": 1, "IGameInputReading": 2, "IGameInputDispatcher": 3, "IGameInputForceFeedbackEffect": 4}
     for r in sorted(rows, key=lambda r: (order[r["interface"]], r["method"], r["version"])):
         ev = ", ".join("`%s`" % pathlib.PurePosixPath(e).name for e in r["evidence"][:4])
         if len(r["evidence"]) > 4:

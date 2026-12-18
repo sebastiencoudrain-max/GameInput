@@ -24,14 +24,14 @@ jobs:
       - run: python3 scripts/test-unified-version.py
       - run: python3 -I scripts/test_api_coverage.py -q
       - run: python3 scripts/check-monorepo-links.py
-      - name: Build and verify all twenty-two portable suites (NDEBUG, sanitizers)
+      - name: Build and verify all twenty-three portable suites (NDEBUG, sanitizers)
         env:
           SANITIZER: ${{ matrix.sanitizer }}
           UBSAN_OPTIONS: halt_on_error=1
           ASAN_OPTIONS: halt_on_error=1:detect_leaks=1
         run: |
           set -euo pipefail
-          for test in xinput_backend selection hybrid_backend correlation callback_registry observation xinput_diagnostics held_rumble adjacent_history published_state trace_core owner_loop api_gaps compat_report correlation_rejections session_metrics unified_log_report dispatcher reading_threshold focus_policy device_extras joystick_state; do
+          for test in xinput_backend selection hybrid_backend correlation callback_registry observation xinput_diagnostics held_rumble adjacent_history published_state trace_core owner_loop api_gaps compat_report correlation_rejections session_metrics unified_log_report dispatcher reading_threshold focus_policy device_extras joystick_state force_feedback; do
             echo "=== $test ($SANITIZER) ==="
             g++ -std=c++17 -DNDEBUG -O1 -g -Wall -Wextra -Werror -pedantic -fsanitize="$SANITIZER" -fno-sanitize-recover=all -pthread "tests/unified/${test}_tests.cpp" -o "${test}-tests"
             timeout 60s "./${test}-tests"
@@ -50,7 +50,7 @@ jobs:
         run: |
           set -euo pipefail
           g++ --version
-          for test in callback_registry published_state trace_core owner_loop api_gaps correlation_rejections dispatcher focus_policy device_extras joystick_state; do
+          for test in callback_registry published_state trace_core owner_loop api_gaps correlation_rejections dispatcher focus_policy device_extras joystick_state force_feedback; do
             echo "=== $test (TSan) ==="
             g++ -std=c++17 -DNDEBUG -O1 -g -Wall -Wextra -Werror -pedantic -fsanitize=thread -pthread "tests/unified/${test}_tests.cpp" -o "${test}-tsan"
             TSAN_OPTIONS=halt_on_error=1 timeout 60s "./${test}-tsan"
