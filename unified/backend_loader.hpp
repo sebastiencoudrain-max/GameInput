@@ -138,6 +138,9 @@ struct XInputBinding {
     HMODULE module=nullptr;
     GetState get=nullptr;
     SetState set=nullptr;
+    // 1.5: get is XInputGetStateEx (Guide reported); battery may be null.
+    bool guide=false;
+    GetBattery battery=nullptr;
 };
 #ifdef GAMEINPUT_UNIFIED_TEST_TRANSPORT
 // Compiled only into the isolated CI fixture. Never shipped in runtime package.
@@ -149,6 +152,18 @@ inline DWORD WINAPI fixtureGet(DWORD slot,XINPUT_STATE* sample) {
     sample->Gamepad.wButtons=slot==0?XINPUT_GAMEPAD_A:XINPUT_GAMEPAD_B;
     sample->Gamepad.sThumbLX=-32768;sample->Gamepad.sThumbLY=32767;
     sample->Gamepad.bLeftTrigger=255;
+    // 1.5: Guide (XInputGetStateEx bit) on slot 0 while the variable is "1".
+    wchar_t guide[4]{};
+    if(slot==0&&GetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_GUIDE",guide,4)==1&&guide[0]==L'1')
+        sample->Gamepad.wButtons|=xinputGuide;
+    return ERROR_SUCCESS;
+}
+// 1.5: slot 0 on alkaline batteries at medium level, slot 1 wired.
+inline DWORD WINAPI fixtureBattery(DWORD slot,BYTE,XINPUT_BATTERY_INFORMATION* info) {
+    if(slot>=2)return ERROR_DEVICE_NOT_CONNECTED;
+    *info={};
+    info->BatteryType=slot==0?BATTERY_TYPE_ALKALINE:BATTERY_TYPE_WIRED;
+    info->BatteryLevel=slot==0?BATTERY_LEVEL_MEDIUM:BATTERY_LEVEL_FULL;
     return ERROR_SUCCESS;
 }
 inline DWORD WINAPI fixtureControlledGet(DWORD slot,XINPUT_STATE* sample) {
@@ -197,17 +212,22 @@ inline XInputBinding loadXInput() noexcept {
     wchar_t kind[16]{};
     const auto n=GetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_XINPUT",kind,16);
     if(n==7&&std::wstring_view(kind,n)==L"missing")return {};
-    if(n==5&&std::wstring_view(kind,n)==L"empty")return {nullptr,fixtureEmpty,fixtureSet};
-    if(n==10&&std::wstring_view(kind,n)==L"controlled")return {nullptr,fixtureControlledGet,fixtureSet};
-    if(n==7&&std::wstring_view(kind,n)==L"partial")return {nullptr,fixturePartialGet,fixtureSet};
-    return {nullptr,fixtureGet,fixtureSet};
+    if(n==5&&std::wstring_view(kind,n)==L"empty")return {nullptr,fixtureEmpty,fixtureSet,true,fixtureBattery};
+    if(n==10&&std::wstring_view(kind,n)==L"controlled")return {nullptr,fixtureControlledGet,fixtureSet,true,fixtureBattery};
+    if(n==7&&std::wstring_view(kind,n)==L"partial")return {nullptr,fixturePartialGet,fixtureSet,true,fixtureBattery};
+    return {nullptr,fixtureGet,fixtureSet,true,fixtureBattery};
 #else
     for(const auto* name:{L"xinput1_4.dll",L"xinput1_3.dll",L"xinput9_1_0.dll"}) {
         const auto mod=LoadLibraryExW(name,nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
         if(!mod)continue;
         const auto get=getProc<GetState>(mod,"XInputGetState");
         const auto set=getProc<SetState>(mod,"XInputSetState");
-        if(get)return {mod,get,set};
+        // 1.5: XInputGetStateEx is exported by ordinal 100 only (xinput1_3/1_4);
+        // same signature, plus the Guide bit. Fall back to XInputGetState.
+        const auto raw=GetProcAddress(mod,MAKEINTRESOURCEA(100));GetState ex=nullptr;
+        static_assert(sizeof(raw)==sizeof(ex));std::memcpy(&ex,&raw,sizeof(ex));
+        const auto battery=getProc<GetBattery>(mod,"XInputGetBatteryInformation");
+        if(get)return {mod,ex?ex:get,set,ex!=nullptr,battery};
         FreeLibrary(mod);
     }
     return {};

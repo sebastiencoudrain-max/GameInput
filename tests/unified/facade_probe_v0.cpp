@@ -33,6 +33,16 @@ void CALLBACK countDevice(GameInputCallbackToken,void* context,IGameInputDevice*
 void CALLBACK countGuide(GameInputCallbackToken,void* context,IGameInputDevice*,uint64_t,bool){
     ++static_cast<Counter*>(context)->calls;
 }
+// 1.5: Guide edges and per-device battery.
+struct GuideLog {std::atomic<unsigned> presses{0},releases{0};};
+void CALLBACK onGuide(GameInputCallbackToken,void* context,IGameInputDevice* device,uint64_t,bool pressed){
+    if(device)++(pressed?static_cast<GuideLog*>(context)->presses:static_cast<GuideLog*>(context)->releases);
+}
+struct Devices {IGameInputDevice* items[4]{};unsigned count=0;};
+void CALLBACK collectDevice(GameInputCallbackToken,void* context,IGameInputDevice* device,uint64_t,GameInputDeviceStatus now,GameInputDeviceStatus){
+    auto& d=*static_cast<Devices*>(context);
+    if(device&&(now&GameInputDeviceConnected)&&d.count<4){device->AddRef();d.items[d.count++]=device;}
+}
 void CALLBACK gatedV0(GameInputCallbackToken token,void* context,IGameInputDevice*,uint64_t,GameInputDeviceStatus,GameInputDeviceStatus){
     static_cast<CallbackGate*>(context)->arrive(token);
 }
@@ -191,6 +201,30 @@ int wmain(int argc,wchar_t** argv){
         CHECK(SetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_FOREGROUND",nullptr)&&SetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_CAPTURE_RUMBLE",nullptr));
         CHECK(pump()==S_OK);
         std::puts("Unified SDK v0 1.3 focus policy PASS (rest state in background, haptics off, fail-open, EnableBackgroundInput)");
+        // 1.5: the fixture reports Guide through the XInputGetStateEx bit on
+        // slot 0, and batteries through XInputGetBatteryInformation.
+        GuideLog guide;GameInputCallbackToken guideToken=0;
+        CHECK(input->RegisterGuideButtonCallback(nullptr,&guide,onGuide,&guideToken)==S_OK&&guideToken);
+        CHECK(SetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_GUIDE",L"1")&&pump()==S_OK);
+        CHECK(guide.presses==1&&guide.releases==0);
+        CHECK(pump()==S_OK&&guide.presses==1);                      // held: no repeat
+        CHECK(SetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_GUIDE",nullptr)&&pump()==S_OK);
+        CHECK(guide.presses==1&&guide.releases==1);
+        CHECK(input->UnregisterCallback(guideToken,1000000));
+        Devices devices;GameInputCallbackToken enumToken=0;
+        CHECK(input->RegisterDeviceCallback(nullptr,GameInputKindGamepad,GameInputDeviceConnected,GameInputBlockingEnumeration,
+            &devices,collectDevice,&enumToken)==S_OK&&input->UnregisterCallback(enumToken,1000000));
+        CHECK(devices.count==2);
+        unsigned onBattery=0,wired=0;
+        for(unsigned i=0;i<devices.count;++i){
+            GameInputBatteryState battery{};devices.items[i]->GetBatteryState(&battery);
+            if(battery.status==GameInputBatteryDischarging&&battery.fullChargeCapacity==1.0f&&
+                battery.remainingCapacity>0.64f&&battery.remainingCapacity<0.66f)++onBattery;
+            if(battery.status==GameInputBatteryNotPresent&&battery.fullChargeCapacity==0.0f)++wired;
+            devices.items[i]->Release();
+        }
+        CHECK(onBattery==1&&wired==1);
+        std::puts("Unified SDK v0 1.5 Guide callback and battery PASS");
     }
     CHECK(shutdown()==S_OK&&shutdown()==S_FALSE&&!GetModuleHandleW(L"SDL3.dll"));
     CHECK(backend(&selected)==S_FALSE&&selected==0);

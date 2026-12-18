@@ -29,15 +29,15 @@
 | IGameInput | v0 | `RegisterDeviceCallback` | partial | Gamepad ; autres kinds acceptés sans périphérique signalé (1.2) | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `held_facade_probe.cpp` (+3) |
 | IGameInput | v1 | `RegisterDeviceCallback` | partial | Gamepad ; autres kinds acceptés sans périphérique signalé (1.2) | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `held_facade_probe.cpp` (+3) |
 | IGameInput | v2 | `RegisterDeviceCallback` | partial | Gamepad ; autres kinds acceptés sans périphérique signalé (1.2) | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `held_facade_probe.cpp` (+3) |
-| IGameInput | v0 | `RegisterGuideButtonCallback` | partial | 1.2 : accepté, jeton réel, jamais déclenché (bouton non lu) | `facade_probe_v0.cpp` |
+| IGameInput | v0 | `RegisterGuideButtonCallback` | partial | 1.5 : Guide lu par XInputGetStateEx ou SDL3 ; sans source, jeton réel jamais déclenché | `facade_probe_v0.cpp` |
 | IGameInput | v0 | `RegisterKeyboardLayoutCallback` | not_implemented |  | `stress_facade_probe_v1.cpp` |
 | IGameInput | v1 | `RegisterKeyboardLayoutCallback` | not_implemented |  | `stress_facade_probe_v1.cpp` |
 | IGameInput | v2 | `RegisterKeyboardLayoutCallback` | not_implemented |  | `stress_facade_probe_v1.cpp` |
 | IGameInput | v0 | `RegisterReadingCallback` | partial | Gamepad ; seuil analogique filtré, autres kinds acceptés sans rappel (1.2) | `facade_probe_v0.cpp`, `facade_probe_v2.cpp` |
 | IGameInput | v1 | `RegisterReadingCallback` | partial | Gamepad ; seuil analogique filtré, autres kinds acceptés sans rappel (1.2) | `facade_probe_v0.cpp`, `facade_probe_v2.cpp` |
 | IGameInput | v2 | `RegisterReadingCallback` | partial | Gamepad ; seuil analogique filtré, autres kinds acceptés sans rappel (1.2) | `facade_probe_v0.cpp`, `facade_probe_v2.cpp` |
-| IGameInput | v1 | `RegisterSystemButtonCallback` | partial | 1.2 : accepté, jeton réel, jamais déclenché (boutons non lus) | `facade_probe_v1.cpp` |
-| IGameInput | v2 | `RegisterSystemButtonCallback` | partial | 1.2 : accepté, jeton réel, jamais déclenché (boutons non lus) | `facade_probe_v1.cpp` |
+| IGameInput | v1 | `RegisterSystemButtonCallback` | partial | 1.5 : Guide (XInputGetStateEx/SDL3) et Share (SDL3) filtrés ; sans source, jamais déclenché | `facade_probe_v1.cpp` |
+| IGameInput | v2 | `RegisterSystemButtonCallback` | partial | 1.5 : Guide (XInputGetStateEx/SDL3) et Share (SDL3) filtrés ; sans source, jamais déclenché | `facade_probe_v1.cpp` |
 | IGameInput | v0 | `SetFocusPolicy` | partial | 1.3 : arrière-plan -> état neutre, vibrations coupées ; prudent (fail-open) ; optionnel depuis 1.4 (INI Honor, Ignore par défaut) ; drapeaux Exclusive/Guide/Share sans effet | `facade_probe_v0.cpp`, `facade_probe_v2.cpp` |
 | IGameInput | v1 | `SetFocusPolicy` | partial | 1.3 : arrière-plan -> état neutre, vibrations coupées ; prudent (fail-open) ; optionnel depuis 1.4 (INI Honor, Ignore par défaut) ; drapeaux Exclusive/Guide/Share sans effet | `facade_probe_v0.cpp`, `facade_probe_v2.cpp` |
 | IGameInput | v2 | `SetFocusPolicy` | partial | 1.3 : arrière-plan -> état neutre, vibrations coupées ; prudent (fail-open) ; optionnel depuis 1.4 (INI Honor, Ignore par défaut) ; drapeaux Exclusive/Guide/Share sans effet | `facade_probe_v0.cpp`, `facade_probe_v2.cpp` |
@@ -54,7 +54,7 @@
 | IGameInputDevice | v0 | `CreateRawDeviceReport` | not_implemented |  | — |
 | IGameInputDevice | v2 | `DirectInputEscape` | not_implemented |  | `facade_probe_v2.cpp` |
 | IGameInputDevice | v0 | `ExecuteRawDeviceIoControl` | not_implemented |  | — |
-| IGameInputDevice | v0 | `GetBatteryState` | partial | répond toujours Unknown | `stress_facade_probe.cpp` |
+| IGameInputDevice | v0 | `GetBatteryState` | partial | 1.5 : XInput (4 niveaux estimés) ou SDL3 (pourcentage) ; capacités en fraction, Unknown sans source | `stress_facade_probe.cpp` |
 | IGameInputDevice | v0 | `GetDeviceInfo` | partial | famille HID, usage 1/5, identité de session, labels Xbox | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `hybrid_facade_probe.cpp` |
 | IGameInputDevice | v1 | `GetDeviceInfo` | partial | famille HID, usage 1/5, identité de session, labels Xbox | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `hybrid_facade_probe.cpp` |
 | IGameInputDevice | v2 | `GetDeviceInfo` | partial | famille HID, usage 1/5, identité de session, labels Xbox | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `hybrid_facade_probe.cpp` |
@@ -127,7 +127,7 @@
 | IGameInputReading | v1 | `GetRacingWheelState` | stub |  | — |
 | IGameInputReading | v2 | `GetRacingWheelState` | stub |  | — |
 | IGameInputReading | v0 | `GetRawReport` | stub |  | — |
-| IGameInputReading | v2 | `GetSensorsState` | stub |  | `facade_probe_v2.cpp` |
+| IGameInputReading | v2 | `GetSensorsState` | partial | 1.5 : accéléromètre et gyroscope via SDL3, échantillonnés à la première demande v2 ; pas de boussole ni d'orientation | `facade_probe_v2.cpp` |
 | IGameInputReading | v0 | `GetSequenceNumber` | implemented |  | `facade_probe_v0.cpp` |
 | IGameInputReading | v0 | `GetTimestamp` | implemented |  | `facade_probe_v2.cpp`, `partial_facade_probe.cpp`, `stress_facade_common.hpp` |
 | IGameInputReading | v1 | `GetTimestamp` | implemented |  | `facade_probe_v2.cpp`, `partial_facade_probe.cpp`, `stress_facade_common.hpp` |
@@ -142,4 +142,4 @@
 | IGameInputDispatcher | v0 | `OpenWaitHandle` | implemented |  | `stress_facade_common.hpp` |
 | IGameInputDispatcher | v1 | `OpenWaitHandle` | implemented |  | `stress_facade_common.hpp` |
 
-Totaux : implemented 27, not_implemented 21, partial 38, stub 55
+Totaux : implemented 27, not_implemented 21, partial 39, stub 54
