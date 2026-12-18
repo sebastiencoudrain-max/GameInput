@@ -77,6 +77,17 @@ With **1.3.0-rc.1**, or with `FocusPolicy=Honor` from 1.4.0-rc.1 on, the control
 3. Throttle or brake "pressed" at rest: set `InvertPedals=true` in the `[Wheel]` section.
 4. No force feedback: the `joystick connect` line ends with `ffb=0x0` when Wine does not expose the wheel's force feedback. [Report it](SHARE_YOUR_RESULT.md) with the wheel model.
 
+<a id="mappings"></a>
+### Mixed-up buttons, or controller seen as a "joystick" (1.6.0-rc.1 candidate)
+
+1. With `Mode=SDL3` or `Mode=Hybrid`, look for `sdl device` in the log: one line per device SDL sees. `driver=xinput` and `PID=028e`: Wine presents the controller as an Xbox 360 controller (usual Proton setting). `driver=hidapi` or `directinput` with the real `VID`/`PID`: the controller arrives as raw data (Proton's raw HID mode).
+2. `role=joystick` and `mapping=none`: SDL does not know it is a gamepad. `role=gamepad` but mixed-up buttons: the mapping in use is wrong.
+3. In both cases, add a mapping file (`[SDL3] MappingsFile=gamecontrollerdb.txt`, see [Settings → badly recognised controller](SETTINGS.md#mappings)), restart and check for `mapping=file`.
+4. Still nothing: copy the `guid=` value of the `sdl device` line and add a line `guid,Controller name,a:b0,b:b1,…,platform:Windows,` at the end of the file (SDL2 Gamepad Tool helps find the button numbers). Or [report it](SHARE_YOUR_RESULT.md) with that log line.
+5. `sdl mappings … status=missing`: the file is not next to `gameinput.dll`, or its name does not match `MappingsFile`.
+
+Bluetooth controllers do not get through Proton's raw HID mode: keep the usual Proton setting (SDL enabled) for them.
+
 <a id="no-longer-starts"></a>
 ## 4. The game no longer starts
 

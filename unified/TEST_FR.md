@@ -1,6 +1,6 @@
-# Recette physique courante — GameInput unifié 1.5.0-rc.1 (FR)
+# Recette physique courante — GameInput unifié 1.6.0-rc.1 (FR)
 
-> Candidate : nouveautés par rapport à la 1.0.0 (stable, recommandée) : `CreateDispatcher` (1.1, section J), enregistrements de rappels acceptés (1.2, section K), politique de focus (1.3, section L, optionnelle depuis la 1.4) `GameInputInitialize` / API v2 (1.4, section M), et bouton Guide, batterie, gyroscope, volants, sticks et retour de force (1.5, section N). Rejouer la non-régression 1.0 puis les sections J à N.
+> Candidate : nouveautés par rapport à la 1.0.0 (stable, recommandée) : `CreateDispatcher` (1.1, section J), enregistrements de rappels acceptés (1.2, section K), politique de focus (1.3, section L, optionnelle depuis la 1.4) `GameInputInitialize` / API v2 (1.4, section M), bouton Guide, batterie, gyroscope, volants, sticks et retour de force (1.5, section N), et fichier de correspondances SDL3 avec journal des appareils SDL (1.6, section O). Rejouer la non-régression 1.0 puis les sections J à O.
 
 Document de recette vivant. Les recettes RC1–RC3 d’origine restent dans le dépôt pour traçabilité ; suivre ce fichier pour les essais de compatibilité de la version courante.
 
@@ -164,5 +164,19 @@ Matériel du mainteneur : manette Xbox 360, manette Xbox One/Series, manette Pla
 - **Manette ne doit pas changer** : avec volant ET manette branchés, la manette reste la manette du jeu (un jeu qui ne demande que des manettes ne voit pas le volant).
 - **Désactivation** : `[Input] Joysticks=false` → plus aucune ligne `joystick`, comportement 1.4.
 - **Limites** : pas de clavier/souris ; levier de vitesses en H et frein à main non mappés en champs dédiés (disponibles en axes/boutons génériques) ; la pause d'un effet l'arrête ; comportement réel sous Wine/Proton non vérifié.
+
+**Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :
+
+## O — 1.6.0-rc.1 : fichier de correspondances SDL3 (MappingsFile) et journal des appareils SDL
+
+But : faire fonctionner le mode HID brut de Proton (hidraw, SDL de Proton désactivé) au moins en filaire. Le Bluetooth ne passe pas en mode brut sous Proton : hors du champ de cette version.
+
+- **Non-régression** (réglage Proton habituel, `MappingsFile=` vide) : RENNSPORT et Shrek 2 comme en 1.5. Nouveau dans le journal : une ligne `sdl device … driver=xinput … mapping=sdl` par manette (en Hybride ou `Mode=SDL3`), sans autre changement.
+- **Diagnostic du mode brut** (Proton : HID brut activé, SDL désactivé ; `Mode=SDL3`) : brancher en filaire la manette HORI puis la manette Xbox One. Pour chaque appareil, noter la ligne `sdl device` : `driver` (`hidapi`, `directinput`, `xinput`…), `VID`/`PID`, `mapping` et `guid`. Si la même manette apparaît plusieurs fois ou alterne entre `028e` et son vrai PID, garder tout le journal : c'est l'information qui manque pour la manette Xbox One « chaotique ».
+- **Fichier de correspondances** : télécharger `gamecontrollerdb.txt` depuis [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB), le poser à côté de `gameinput.dll`, mettre `[SDL3] MappingsFile=gamecontrollerdb.txt`, relancer. Journal : `sdl mappings file="gamecontrollerdb.txt" status=ok … windows=…` (plusieurs centaines de lignes `windows`). La manette HORI doit alors afficher `mapping=file` si le fichier la connaît ; vérifier en jeu que les boutons sont aux bons endroits.
+- **Correspondance faite à la main** (si la HORI reste mal mappée) : copier son `guid` du journal et créer une ligne `guid,Nom,a:b1,b:b2,…,platform:Windows,` (outil conseillé : SDL2 Gamepad Tool, ou noter les numéros de boutons) ; l'ajouter en fin de fichier, relancer, vérifier `mapping=file`.
+- **Erreurs à rapporter** : `status=missing` (mauvais nom ou dossier), `status=too_large`, `status=sdl_failed` et la ligne `sdl mappings error:` qui suit.
+- **Désactivation** : `MappingsFile=` vide → plus de ligne `sdl mappings`, comportement 1.5.
+- **Limites** : seules les lignes `platform:Windows` comptent (la DLL utilise le SDL Windows, même sous Wine) ; pas de Bluetooth en mode brut sous Proton ; le fichier n'est pas appliqué si `ShareSDL=true` avec un SDL déjà initialisé par le jeu.
 
 **Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :

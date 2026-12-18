@@ -99,9 +99,28 @@ InvertPedals=false
 
 See [Troubleshooting → wheel](TROUBLESHOOTING.md#wheel).
 
+<a id="mappings"></a>
+### 6. Badly recognised controller (mixed-up buttons) — `[SDL3]` `MappingsFile=` (1.6.0-rc.1 candidate)
+
+From the **1.6.0-rc.1** candidate, you can give our file a list of controller mappings in the [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) format. This helps when a controller is seen but its buttons are mixed up, or when it is not seen as a controller at all, especially with Proton's raw HID mode (wired controller). It only works with `Mode=SDL3` or `Mode=Hybrid`.
+
+1. Download `gamecontrollerdb.txt` from the SDL_GameControllerDB project page and put it **next to `gameinput.dll`**.
+2. In `gameinput.ini`:
+
+```ini
+[SDL3]
+MappingsFile=gamecontrollerdb.txt
+```
+
+3. Restart the game. The log contains `sdl mappings file="gamecontrollerdb.txt" status=ok`, and the `sdl device` line of your controller says `mapping=file` if the file knows it.
+
+- Empty (**provided**): only the mappings built into SDL are used.
+- Only lines marked `platform:Windows` count, even on Linux: our file uses the Windows build of SDL inside Wine.
+- Your controller is not in the file? The log gives its identifier (`guid=…` on the `sdl device` line), which lets you write a line for it. See [Troubleshooting → mixed-up buttons](TROUBLESHOOTING.md#mappings).
+
 ## The other settings: leave them alone
 
-The `[Hybrid]` and `[SDL3]` sections and the other `[Rumble]` keys (`Mode=Held`, `HoldLivenessMs`, `HoldCapMs`) are for **developer experiments**. `ShareSDL=false` forbids deliberately sharing an already-loaded SDL module; `true` attempts experimental sharing of that same already-loaded SDL module, under strict conditions, and is not a universal fix. Some options enable **experimental** features that can cut vibrations or change how controllers are presented to the game.
+The `[Hybrid]` and `[SDL3]` sections (except `MappingsFile`) and the other `[Rumble]` keys (`Mode=Held`, `HoldLivenessMs`, `HoldCapMs`) are for **developer experiments**. `ShareSDL=false` forbids deliberately sharing an already-loaded SDL module; `true` attempts experimental sharing of that same already-loaded SDL module, under strict conditions, and is not a universal fix. Some options enable **experimental** features that can cut vibrations or change how controllers are presented to the game.
 
 Don't change them unless the team explicitly asks you to. They are documented in the [technical reference](../../unified/README.md). `Adaptive` can change routing and is not enabled by default; `Held` is experimental and only applies to exclusive XInput. No standalone HID or Steam Input backend is included in the unified engine.
 
