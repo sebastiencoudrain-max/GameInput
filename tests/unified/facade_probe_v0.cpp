@@ -203,14 +203,14 @@ int wmain(int argc,wchar_t** argv){
         std::puts("Unified SDK v0 1.3 focus policy PASS (rest state in background, haptics off, fail-open, EnableBackgroundInput)");
         // 1.5: the fixture reports Guide through the XInputGetStateEx bit on
         // slot 0, and batteries through XInputGetBatteryInformation.
-        GuideLog guide;GameInputCallbackToken guideToken=0;
-        CHECK(input->RegisterGuideButtonCallback(nullptr,&guide,onGuide,&guideToken)==S_OK&&guideToken);
+        GuideLog guideLog;GameInputCallbackToken guideLogToken=0;
+        CHECK(input->RegisterGuideButtonCallback(nullptr,&guideLog,onGuide,&guideLogToken)==S_OK&&guideLogToken);
         CHECK(SetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_GUIDE",L"1")&&pump()==S_OK);
-        CHECK(guide.presses==1&&guide.releases==0);
-        CHECK(pump()==S_OK&&guide.presses==1);                      // held: no repeat
+        CHECK(guideLog.presses==1&&guideLog.releases==0);
+        CHECK(pump()==S_OK&&guideLog.presses==1);                      // held: no repeat
         CHECK(SetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_GUIDE",nullptr)&&pump()==S_OK);
-        CHECK(guide.presses==1&&guide.releases==1);
-        CHECK(input->UnregisterCallback(guideToken,1000000));
+        CHECK(guideLog.presses==1&&guideLog.releases==1);
+        CHECK(input->UnregisterCallback(guideLogToken,1000000));
         Devices devices;GameInputCallbackToken enumToken=0;
         CHECK(input->RegisterDeviceCallback(nullptr,GameInputKindGamepad,GameInputDeviceConnected,GameInputBlockingEnumeration,
             &devices,collectDevice,&enumToken)==S_OK&&input->UnregisterCallback(enumToken,1000000));
