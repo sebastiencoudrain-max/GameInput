@@ -1,5 +1,6 @@
 // Test the production bounded compatibility report.
 #include "../../tools/test_center/compat_report.hpp"
+#include "../../unified/api_gaps.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -30,6 +31,18 @@ int main(){
         "schema=1\ndll_version=0.2.0-rc.1\nevidence=testimony\narch=x64\nplatform=proton\nbackend=hybrid\npads=2\n"
         "vid.0=045e\npid.0=028e\ntest.hotplug=not_tested\ntest.rumble_stop=passed\napi_gap.v0_create_dispatcher=3\n";
     CHECK(r.render()==expected);
+    // Every key the runtime can emit must fit the public report (regression:
+    // 35-character api_gap names were silently dropped with a 32 limit).
+    {
+        Report all;
+        for(unsigned i=0;i<unified::ApiGapCounters::size;++i)
+            CHECK(all.set(std::string("api_gap.")+unified::apiGapName(static_cast<unified::ApiGap>(i)),1));
+        for(const char* key:{"created_v0","created_v1","create_failures","dispatch_calls","wait_handles","wait_failures"})
+            CHECK(all.set(std::string("dispatcher.")+key,1));
+        CHECK(all.rejected()==0);
+        CHECK(all.render().find("api_gap.v0_find_device_from_platform_handle=1\n")!=std::string::npos);
+        CHECK(!all.set("api_gap."+std::string(Report::maxKeySuffix+1,'a'),1)); // still bounded
+    }
     // Bornes : nombre d'entrées et taille totale.
     Report big;unsigned accepted=0;
     for(unsigned i=0;i<200;++i)if(big.set("xinput_error.c"+std::to_string(i),std::uint64_t(18446744073709551615ull)))++accepted;

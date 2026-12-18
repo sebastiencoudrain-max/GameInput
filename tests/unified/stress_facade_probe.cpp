@@ -18,6 +18,8 @@ int main(){
     CHECK((checkDispatcher<IGameInput,IGameInputDispatcher>(input)));
     // Deterministic api_gap evidence for the public report (CreateDispatcher is no longer a gap in 1.1).
     IGameInputDevice* aggregate=nullptr;CHECK(input->CreateAggregateDevice(GameInputKindGamepad,&aggregate)==E_NOTIMPL&&!aggregate);
+    // Longest gap name (35 characters): must reach the public report end to end.
+    IGameInputDevice* byHandle=nullptr;CHECK(input->FindDeviceFromPlatformHandle(nullptr,&byHandle)==E_NOTIMPL&&!byHandle);
     // A dispatcher kept across reconnects and shutdown must remain a valid COM object.
     IGameInputDispatcher* retainedDispatcher=nullptr;CHECK(input->CreateDispatcher(&retainedDispatcher)==S_OK&&retainedDispatcher);
     StressShared shared{GAMEINPUT_E_DEVICE_DISCONNECTED,GAMEINPUT_E_READING_NOT_FOUND,GAMEINPUT_E_REFERENCE_READING_TOO_OLD,GAMEINPUT_E_DEVICE_NOT_FOUND};

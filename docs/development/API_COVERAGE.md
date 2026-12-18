@@ -7,7 +7,7 @@
 | IGameInput | v0 | `FindDeviceFromId` | implemented |  | `facade_probe_v0.cpp` |
 | IGameInput | v1 | `FindDeviceFromId` | implemented |  | `facade_probe_v0.cpp` |
 | IGameInput | v0 | `FindDeviceFromObject` | not_implemented |  | — |
-| IGameInput | v0 | `FindDeviceFromPlatformHandle` | not_implemented |  | — |
+| IGameInput | v0 | `FindDeviceFromPlatformHandle` | not_implemented |  | `stress_facade_probe.cpp` |
 | IGameInput | v0 | `FindDeviceFromPlatformString` | not_implemented |  | — |
 | IGameInput | v1 | `FindDeviceFromPlatformString` | not_implemented |  | — |
 | IGameInput | v0 | `GetCurrentReading` | partial | Gamepad seulement ; autres kinds -> READING_NOT_FOUND | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `held_facade_probe.cpp`, `history_facade_probe.cpp` (+4) |

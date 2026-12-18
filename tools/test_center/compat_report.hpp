@@ -30,12 +30,13 @@ inline const char* name(Evidence e) noexcept {
 
 class Report {
 public:
-    static constexpr std::size_t maxBytes=4096,maxEntries=96,maxToken=32;
+    // maxKeySuffix covers the longest generated key, e.g. api_gap.v0_find_device_from_platform_handle (35).
+    static constexpr std::size_t maxBytes=4096,maxEntries=96,maxKeySuffix=40;
 private:
     enum class Kind { token, count, hex4, hex40, version, outcome };
     struct Rule { const char* key; Kind kind; bool prefix; };
     // Ordre = ordre de rendu. Les clés à préfixe acceptent un suffixe court
-    // de forme [a-z0-9_]{1,32} (ex. test.rumble_stop, api_gap.v0_create_dispatcher).
+    // de forme [a-z0-9_]{1,40} (ex. test.rumble_stop, api_gap.v0_find_device_from_platform_handle).
     static constexpr Rule rules[]={
         {"schema",Kind::count,false},{"dll_version",Kind::version,false},{"build",Kind::hex40,false},{"evidence",Kind::token,false},
         {"arch",Kind::token,false},{"platform",Kind::token,false},{"distribution",Kind::token,false},{"backend",Kind::token,false},
@@ -56,7 +57,7 @@ private:
     std::size_t rejected_=0;
 
     static bool lowerToken(std::string_view v,bool allowDot) noexcept {
-        if(v.empty()||v.size()>maxToken)return false;
+        if(v.empty()||v.size()>maxKeySuffix)return false;
         return std::all_of(v.begin(),v.end(),[&](char c){
             return (c>='a'&&c<='z')||(c>='0'&&c<='9')||c=='_'||c=='-'||(allowDot&&c=='.');});
     }
