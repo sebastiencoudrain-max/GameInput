@@ -132,6 +132,10 @@ jobs:
           if errorlevel 1 exit /b 1
           reading_threshold_tests.exe
           if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT tests\unified\focus_policy_tests.cpp /Fe:focus_policy_tests.exe
+          if errorlevel 1 exit /b 1
+          focus_policy_tests.exe
+          if errorlevel 1 exit /b 1
           cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT tests\unified\owner_loop_tests.cpp /Fe:owner_loop_tests.exe
           if errorlevel 1 exit /b 1
           owner_loop_tests.exe

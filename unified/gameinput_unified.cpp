@@ -32,6 +32,7 @@
 #include "api_gaps.hpp"
 #include "dispatcher_state.hpp"
 #include "reading_threshold.hpp"
+#include "focus_policy.hpp"
 #include "session_metrics.hpp"
 #include "backend_loader.hpp"
 #include "hybrid_backend.hpp"
@@ -272,11 +273,16 @@ public:
     bool STDMETHODCALLTYPE GetUiNavigationState(gi1::GameInputUiNavigationState* x) noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return noState(x);}
 };
 class Reading final : public Counted<::IGameInputReading,Reading> {
-    Device& device_;const Snapshot value_;ReadingV1 v1_;
+    // value_ is the published, immutable snapshot (runtime order/sequence;
+    // neutral state while focus-suppressed). source_ is the backend sample it
+    // presents, used for change detection and to restore focus. Identical
+    // except order/sequence numbering when no focus policy suppresses input.
+    Device& device_;const Snapshot value_;const Snapshot source_;ReadingV1 v1_;
 public:
-    Reading(Device& d,Snapshot s):device_(d),value_(s),v1_(*this){device_.AddRef();}
+    Reading(Device& d,Snapshot published,Snapshot source):device_(d),value_(published),source_(source),v1_(*this){device_.AddRef();}
     ~Reading(){device_.Release();}
     const Snapshot& snapshot() const noexcept{return value_;}
+    const Snapshot& source() const noexcept{return source_;}
     // Identity only, no AddRef: valid while this reading is owned (it holds device_).
     const IGameInputDevice* deviceRaw() const noexcept{return &device_;}
     bool permitsTemporal(uint64_t timestamp)const noexcept{return device_.permitsTemporal(timestamp);}
@@ -365,8 +371,13 @@ struct Runtime {
     Callbacks callbacks;
     std::map<uint64_t,std::vector<Event>> deferredEnumeration;
     bool refreshing=false;
-    explicit Runtime(Worker* w,unified::Mode selected,unified::XInputBinding binding,const unified::HybridConfig& hybrid,uint32_t pulseMs,unified::HeldConfig held,uint32_t reportMs)
-        :worker(w),gameMode(true),mode(selected),rumblePulseMs(pulseMs),heldEnabled(held.enabled&&selected==unified::Mode::xinput),hybridPrimary(hybrid.primary),diagnosticsEnabled(gameTrace.load()!=nullptr),reportIntervalUs(static_cast<uint64_t>(reportMs)*1000u) {
+    // 1.3: SetFocusPolicy and runtime-owned publication numbering (owner only,
+    // except FocusGate::request). See unified/focus_policy.hpp.
+    unified::FocusGate focus;
+    uint64_t publishedOrder=0;
+    std::map<uint64_t,uint64_t> publishedSequence; // per logical generation
+    explicit Runtime(Worker* w,unified::Mode selected,unified::XInputBinding binding,const unified::HybridConfig& hybrid,uint32_t pulseMs,unified::HeldConfig held,uint32_t reportMs,bool focusHonor)
+        :worker(w),gameMode(true),focus(focusHonor?unified::FocusMode::honor:unified::FocusMode::ignore),mode(selected),rumblePulseMs(pulseMs),heldEnabled(held.enabled&&selected==unified::Mode::xinput),hybridPrimary(hybrid.primary),diagnosticsEnabled(gameTrace.load()!=nullptr),reportIntervalUs(static_cast<uint64_t>(reportMs)*1000u) {
         if(mode==unified::Mode::sdl3||mode==unified::Mode::hybrid){
             backend=std::make_unique<Backend>(false);
             sdlPort=std::make_unique<SdlPort>(*backend);
@@ -523,6 +534,8 @@ struct Runtime {
         },final);
         // 1.1: dispatcher use by the game (one line when changed, none if unused).
         dispatcherStats.report(emit,final);
+        // 1.3: focus policy requested by the game, and time spent in background.
+        focus.report(emit,micros(),final);
         if(hybridPort){
             const auto& r=hybridPort->correlation().rejections();
             if(final||r!=reportedRejections){
@@ -533,6 +546,57 @@ struct Runtime {
                     unified::traceU64(r.overflowResets),static_cast<unsigned>(final));
             }
         }
+    }
+    // 1.3: is this process in focus? Resolved dynamically so the DLL keeps
+    // KERNEL32 as its only static import; any failure means "unknown", which
+    // FocusGate treats as in focus (fail-open).
+    static unified::Foreground foregroundState() noexcept {
+#ifdef GAMEINPUT_UNIFIED_TEST_TRANSPORT
+        // Fixture-only override; never compiled into the shipping DLL.
+        wchar_t forced[16]{};
+        const auto n=GetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_FOREGROUND",forced,16);
+        if(n&&n<16){
+            const std::wstring_view v(forced,n);
+            if(v==L"fg")return unified::Foreground::foreground;
+            if(v==L"bg")return unified::Foreground::background;
+            if(v==L"unknown")return unified::Foreground::unknown;
+        }
+#endif
+        using GetForeground=HWND(WINAPI*)();
+        using GetOwner=DWORD(WINAPI*)(HWND,LPDWORD);
+        // Owner thread only. A failed resolution is retried at the next poll, so a
+        // user32 loaded after the first request is still picked up.
+        struct Api {GetForeground foreground=nullptr;GetOwner owner=nullptr;};
+        static Api resolve{};
+        if(!resolve.foreground||!resolve.owner){
+            if(const auto user=GetModuleHandleW(L"user32.dll")){
+                auto a=GetProcAddress(user,"GetForegroundWindow");auto b=GetProcAddress(user,"GetWindowThreadProcessId");
+                static_assert(sizeof(resolve.foreground)==sizeof(a)&&sizeof(resolve.owner)==sizeof(b));
+                if(a&&b){std::memcpy(&resolve.foreground,&a,sizeof(a));std::memcpy(&resolve.owner,&b,sizeof(b));}
+            }
+        }
+        if(!resolve.foreground||!resolve.owner)return unified::Foreground::unknown;
+        const HWND window=resolve.foreground();
+        if(!window)return unified::Foreground::unknown;
+        DWORD pid=0;resolve.owner(window,&pid);
+        if(!pid)return unified::Foreground::unknown;
+        return pid==GetCurrentProcessId()?unified::Foreground::foreground:unified::Foreground::background;
+    }
+    // Publish one backend sample as a new immutable reading. Runtime order and
+    // per-generation sequence keep history monotonic even for the rest-state
+    // readings presented while focus-suppressed.
+    std::shared_ptr<Reading> publish(const std::shared_ptr<Device>& device,const Snapshot& source,uint64_t timestamp) {
+        Snapshot published=source;
+        published.order=++publishedOrder;
+        published.sequence=++publishedSequence[source.epoch];
+        published.timestamp=timestamp;
+        if(focus.suppressed())published.state=State{};
+        return adopt(new Reading(*device,published,source));
+    }
+    void requestFocus(uint32_t policy,const char* api) noexcept {
+        const auto ordinal=focus.request(policy);
+        if(ordinal<=8)trace("focus policy requested=0x%08x api=%s mode=%s",static_cast<unsigned>(policy),api,
+            focus.mode()==unified::FocusMode::honor?"honor":"ignore");
     }
     HRESULT refresh() {
         if(!owns())return RPC_E_WRONG_THREAD;
@@ -549,6 +613,14 @@ struct Runtime {
             if(!callbacks.enumerate(item.first,event))callbackOk=false;
         const auto pollStart=diagnosticsEnabled?micros():0;
         auto frame=session->poll();
+        // 1.3: focus is only queried once a game asked for a policy.
+        auto focusChange=unified::FocusChange::none;
+        if(focus.requested()&&focus.mode()==unified::FocusMode::honor){
+            focusChange=focus.update(foregroundState(),micros());
+            if(focusChange!=unified::FocusChange::none)
+                trace("focus %s policy=0x%08x neutral_input=%u",focusChange==unified::FocusChange::entered?"background":"foreground",
+                    static_cast<unsigned>(focus.policy()),static_cast<unsigned>(focus.suppressed()));
+        }
         if(diagnosticsEnabled)metrics.recordPoll(pollStart,micros(),frame.access==Access::ok?unified::PollOutcome::complete:
             frame.access==Access::incomplete?unified::PollOutcome::partial:unified::PollOutcome::failed);
         reportXInput();
@@ -623,6 +695,7 @@ struct Runtime {
                     it->second->disconnect();
                     if(gameMode)topology.push_back({false,0,0,0,0,0,it->first});
                     pending.motors.erase(it->first);pending.heldStops.erase(it->first);pending.credits.erase(it->first);
+                    publishedSequence.erase(it->first);
                     events.push_back({it->second,{},micros(),GameInputDeviceNoStatus,connectedStatus});
                     latest.erase(it->first);it=devices.erase(it);
                 }else ++it;
@@ -656,7 +729,7 @@ struct Runtime {
             item.second->confirmObservation(std::max(micros(),sample->timestamp));
             readable.push_back(item.first);
             auto prev=latest.find(item.first);
-            if(prev==latest.end()||prev->second->snapshot().order!=sample->order)changes.push_back(*sample);
+            if(prev==latest.end()||prev->second->source().order!=sample->order)changes.push_back(*sample);
         }
         const auto observedAt=micros();
         for(const auto& item:devices){
@@ -666,9 +739,26 @@ struct Runtime {
         std::sort(changes.begin(),changes.end(),[](const Snapshot& a,const Snapshot& b){return a.order<b.order;});
         for(const auto& s:changes){
             const auto& d=devices.at(s.epoch);
-            auto reading=adopt(new Reading(*d,s));
+            auto previous=latest.find(s.epoch);
+            const auto timestamp=previous==latest.end()?s.timestamp:std::max(s.timestamp,previous->second->snapshot().timestamp);
+            auto reading=publish(d,s,timestamp);
             latest[s.epoch]=reading;
-            if(history.append(s,reading))events.push_back({d,reading,s.timestamp,connectedStatus,connectedStatus});
+            if(history.append(reading->snapshot(),reading))events.push_back({d,reading,reading->snapshot().timestamp,connectedStatus,connectedStatus});
+        }
+        // 1.3: on a focus transition, present the rest state (or restore the
+        // real latest state) as a genuine new reading for every device whose
+        // current reading does not already match, so no button stays held.
+        if(focusChange!=unified::FocusChange::none){
+            const auto now=micros();
+            for(auto& item:latest){
+                const auto& d=devices.at(item.first);
+                const auto& current=item.second->snapshot();
+                const State wanted=focus.suppressed()?State{}:item.second->source().state;
+                if(gi_sdl::equal(current.state,wanted))continue;
+                auto reading=publish(d,item.second->source(),std::max(now,current.timestamp));
+                item.second=reading;
+                if(history.append(reading->snapshot(),reading))events.push_back({d,reading,reading->snapshot().timestamp,connectedStatus,connectedStatus});
+            }
         }
         state.markFrame((complete||!readable.empty())?micros():0);
         });
@@ -681,6 +771,28 @@ struct Runtime {
         for(const auto& item:notices)trace("observation %s epoch=%llu uncertain_ms=%llu",
             item.second.notice==unified::ObservationNotice::recovered?"recovered":"unavailable",
             static_cast<unsigned long long>(item.first),static_cast<unsigned long long>(item.second.durationUs/1000u));
+        // 1.3: haptics are disabled while focus-suppressed (Microsoft focus
+        // model). Entering the background queues an explicit stop per device;
+        // while suppressed, queued starts and Held credits are discarded and
+        // only stops reach the backend. Nothing is replayed on return: the
+        // game's next request (Pulse) drives the motors again.
+        if(gameMode&&focus.suppressed()){
+            state.locked([&](Data& d){
+                if(focusChange==unified::FocusChange::entered)for(const auto& item:d.devices){
+                    const PendingMotor stop{item.second->lease(),Motors{},0,micros()};
+                    if(heldEnabled){d.extra.heldStops[item.first]=stop;d.extra.motors.erase(item.first);}
+                    else d.extra.motors[item.first]=stop;
+                }
+                for(auto it=d.extra.motors.begin();it!=d.extra.motors.end();){
+                    const auto& m=it->second;
+                    if(m.duration&&(m.value.low||m.value.high||m.value.left||m.value.right)){
+                        if(diagnosticsEnabled)++metrics.outputDenied;
+                        it=d.extra.motors.erase(it);
+                    }else ++it;
+                }
+                d.extra.credits.clear();
+            });
+        }
         // Game callbacks run after releasing the published-state lock.
         // Drain coalesced motor requests on owner, outside that lock.
         if(gameMode){
@@ -963,7 +1075,7 @@ public:
         const auto hr=owner_.FindDeviceFromId(id,&result.p);return FAILED(hr)?hr:as(result.p,x);
     }
     HRESULT STDMETHODCALLTYPE FindDeviceFromPlatformString(LPCWSTR,gi1::IGameInputDevice** x) noexcept override{gap(unified::ApiGap::v1_find_device_from_platform_string);return unsupported(x);}
-    void STDMETHODCALLTYPE SetFocusPolicy(gi1::GameInputFocusPolicy) noexcept override{gap(unified::ApiGap::v1_set_focus_policy);}
+    void STDMETHODCALLTYPE SetFocusPolicy(gi1::GameInputFocusPolicy policy) noexcept override{runtime_.requestFocus(static_cast<uint32_t>(policy),"v1");}
 };
 class Input final : public Counted<::IGameInput,Input> {
     Runtime& runtime_;const Callbacks::Scope scope_=std::make_shared<int>(0);InputV1 v1_;
@@ -1024,7 +1136,7 @@ public:
     HRESULT STDMETHODCALLTYPE FindDeviceFromPlatformHandle(HANDLE,IGameInputDevice** x) noexcept override{gap(unified::ApiGap::v0_find_device_from_platform_handle);return unsupported(x);}
     HRESULT STDMETHODCALLTYPE FindDeviceFromPlatformString(LPCWSTR,IGameInputDevice** x) noexcept override{gap(unified::ApiGap::v0_find_device_from_platform_string);return unsupported(x);}
     HRESULT STDMETHODCALLTYPE EnableOemDeviceSupport(uint16_t,uint16_t,uint8_t,uint8_t) noexcept override{gap(unified::ApiGap::v0_enable_oem_device_support);return E_NOTIMPL;}
-    void STDMETHODCALLTYPE SetFocusPolicy(GameInputFocusPolicy) noexcept override{gap(unified::ApiGap::v0_set_focus_policy);}
+    void STDMETHODCALLTYPE SetFocusPolicy(GameInputFocusPolicy policy) noexcept override{runtime_.requestFocus(static_cast<uint32_t>(policy),"v0");}
 };
 Runtime* runtime=nullptr; // pinned; backend disposed only by explicit shutdown
 Worker* ownerWorker=nullptr; // intentionally no static thread destructor under loader lock
@@ -1080,8 +1192,8 @@ HRESULT startBackend(const unified::Config& cfg,unified::Mode selected) {
         auto w=std::make_unique<Worker>();
         auto slot=std::make_shared<Runtime*>(nullptr);
         Worker* raw=w.get();
-        if(!w->start(std::chrono::milliseconds(8),[raw,slot,selected,binding,hybrid=cfg.hybrid,pulseMs=cfg.rumblePulseMs,held=cfg.held,reportMs=cfg.logHeartbeat]{
-            auto candidate=std::make_unique<Runtime>(raw,selected,binding,hybrid,pulseMs,held,reportMs);
+        if(!w->start(std::chrono::milliseconds(8),[raw,slot,selected,binding,hybrid=cfg.hybrid,pulseMs=cfg.rumblePulseMs,held=cfg.held,reportMs=cfg.logHeartbeat,focusHonor=cfg.focusHonor]{
+            auto candidate=std::make_unique<Runtime>(raw,selected,binding,hybrid,pulseMs,held,reportMs,focusHonor);
             trace("rumble requested=%s effective=%s pulse_ms=%u hold_liveness_ms=%u hold_cap_ms=%u",held.enabled?"held":"pulse",
                 candidate->heldEnabled?"held":"pulse",pulseMs,held.livenessMs,held.capMs);
             // Prime the latest frame before publishing the facade. An empty

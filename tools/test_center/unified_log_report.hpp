@@ -57,6 +57,8 @@ public:
             const char* const keys[]={"samples","complete","partial","failed","poll_avg_us","poll_max_us","interval_avg_us","interval_max_us","interval_ge_50ms","clock_regressions"};counters(m,"poll.",keys);
         }else if(begins(m,"session_output ")){
             const char* const keys[]={"queued","coalesced","denied","drained","expired","rejected","errors"};counters(m,"output.",keys);
+        }else if(begins(m,"focus policy=")){
+            const char* const keys[]={"requests","seen_foreground","background","background_transitions","background_ms"};counters(m,"focus.",keys);
         }else if(begins(m,"dispatcher created_v0=")){
             const char* const keys[]={"created_v0","created_v1","create_failures","dispatch_calls","wait_handles","wait_failures"};counters(m,"dispatcher.",keys);
         }else if(begins(m,"trace_health ")){

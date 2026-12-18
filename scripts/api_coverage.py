@@ -38,6 +38,7 @@ PARTIAL = {
     "SetRumbleState": "Pulse (Held exp.) ; XInput : quatre moteurs -> deux",
     "GetDeviceStatus": "Connected/InputEnabled seulement",
     "RegisterDeviceCallback": "Gamepad ; autres kinds acceptés sans périphérique signalé (1.2)",
+    "SetFocusPolicy": "1.3 : arrière-plan -> état neutre, vibrations coupées ; prudent (fail-open), INI Ignore ; drapeaux Exclusive/Guide/Share sans effet",
     "RegisterGuideButtonCallback": "1.2 : accepté, jeton réel, jamais déclenché (bouton non lu)",
     "RegisterSystemButtonCallback": "1.2 : accepté, jeton réel, jamais déclenché (boutons non lus)",
     "CreateDispatcher": "1.1 : aucune tâche en file ; rappels sur le thread propriétaire",

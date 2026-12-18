@@ -66,6 +66,21 @@ Les anciens journaux ne sont **jamais effacés automatiquement**. Vous pouvez le
 
 Astuce Steam : `GAMEINPUT_LOGGING=0` (ou `1`) dans les options de lancement remplace `Enabled`.
 
+<a id="arriere-plan"></a>
+### 4. Le jeu en arrière-plan — `[Input]` `FocusPolicy=` (candidate 1.3.0-rc.1)
+
+Ce réglage n'existe qu'à partir de la candidate **1.3.0-rc.1** ; la 1.0.0 l'ignore. Certains jeux demandent à ne plus recevoir la manette quand leur fenêtre n'est plus au premier plan (comme sous Windows). Avec la valeur fournie, notre fichier respecte cette demande : si vous passez sur une **autre** fenêtre (Alt+Tab, bureau, autre programme), le jeu voit la manette au repos et les vibrations s'arrêtent ; tout revient dès que vous revenez au jeu. En cas de doute, le jeu est considéré au premier plan.
+
+```ini
+[Input]
+FocusPolicy=Honor
+```
+
+- `Honor` (**fourni**, et valeur par défaut) : suivre la demande du jeu. Rien ne change pour un jeu qui ne demande rien.
+- `Ignore` : toujours transmettre la manette, même en arrière-plan (comportement de la 1.2).
+
+Si la manette ne répond plus alors que le jeu est bien visible, mettez `FocusPolicy=Ignore` et [signalez-le](SIGNALER_UN_RESULTAT.md). Voir [Dépannage → arrière-plan](DEPANNAGE.md#arriere-plan).
+
 ## Les autres réglages : ne pas y toucher
 
 Les sections `[Hybrid]`, `[SDL3]` et les autres clés de `[Rumble]` (`Mode=Held`, `HoldLivenessMs`, `HoldCapMs`) servent aux **essais des développeurs**. `ShareSDL=false` interdit le partage volontaire d'un module SDL déjà chargé ; `true` tente le partage expérimental du même module SDL déjà chargé, sous conditions strictes, et ne constitue pas un correctif universel. Certaines options activent des fonctions **expérimentales** qui peuvent couper les vibrations ou changer la façon dont les manettes sont présentées au jeu.

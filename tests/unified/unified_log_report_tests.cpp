@@ -18,6 +18,7 @@ int main(){
         "21 [tid=2] session_output queued=10 drained=8 final=1\r\n"
         "22 [tid=2] heartbeat devices=2 final=1\r\n"
         "22 [tid=2] dispatcher created api=v0 ordinal=1 queued_work=0 callbacks=owner_thread\r\n"
+        "22 [tid=2] focus policy=0x00000001 requests=1 mode=honor seen_foreground=1 background=0 background_transitions=2 background_ms=1250 final=1\r\n"
         "22 [tid=2] dispatcher created_v0=1 created_v1=0 create_failures=0 dispatch_calls=480 wait_handles=1 wait_failures=0 queued_work=0 callbacks=owner_thread final=1\r\n"
         "23 [tid=2] arbitrary path=C:/Users/Secret serial=SECRET\r\n";
     source+=std::string(5000,'x')+"\n24 [tid=2] api_gap name=device_battery_state count=999";
@@ -26,6 +27,7 @@ int main(){
     CHECK(report.find("dll_version=1.0.0\n")!=std::string::npos&&report.find("distribution=batocera\n")!=std::string::npos);
     CHECK(report.find("platform=wine\n")!=std::string::npos&&report.find("pads=2\n")!=std::string::npos&&report.find("final_report=1\n")!=std::string::npos);
     CHECK(report.find("api_gap.device_battery_state=19\n")!=std::string::npos&&report.find("adjacent.next_quiet_current_end=9\n")!=std::string::npos);
+    CHECK(report.find("focus.requests=1\n")!=std::string::npos&&report.find("focus.background_transitions=2\n")!=std::string::npos&&report.find("focus.background_ms=1250\n")!=std::string::npos);
     CHECK(report.find("dispatcher.created_v0=1\n")!=std::string::npos&&report.find("dispatcher.dispatch_calls=480\n")!=std::string::npos&&report.find("dispatcher.wait_handles=1\n")!=std::string::npos);
     CHECK(report.find("poll.poll_max_us=300\n")!=std::string::npos&&report.find("output.drained=8\n")!=std::string::npos);
     CHECK(report.find("private_user")==std::string::npos&&report.find("SECRET")==std::string::npos&&report.find("[tid=")==std::string::npos&&report.find("999")==std::string::npos);

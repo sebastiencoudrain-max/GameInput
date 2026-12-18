@@ -39,6 +39,8 @@ int main(){
             CHECK(all.set(std::string("api_gap.")+unified::apiGapName(static_cast<unified::ApiGap>(i)),1));
         for(const char* key:{"created_v0","created_v1","create_failures","dispatch_calls","wait_handles","wait_failures"})
             CHECK(all.set(std::string("dispatcher.")+key,1));
+        for(const char* key:{"requests","seen_foreground","background","background_transitions","background_ms"})
+            CHECK(all.set(std::string("focus.")+key,1));
         CHECK(all.rejected()==0);
         CHECK(all.render().find("api_gap.v0_find_device_from_platform_handle=1\n")!=std::string::npos);
         CHECK(!all.set("api_gap."+std::string(Report::maxKeySuffix+1,'a'),1)); // still bounded

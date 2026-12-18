@@ -149,6 +149,43 @@ int wmain(int argc,wchar_t** argv){
             input->UnregisterCallback(keyboardToken,1000000)&&input->UnregisterCallback(controllerToken,1000000)&&
             input->UnregisterCallback(guideToken,1000000));
         std::printf("Unified SDK v0 1.2 registrations PASS (threshold readings=%u, inert guide/non-gamepad)\n",analog.calls.load());
+
+        // 1.3: SetFocusPolicy. The fixture DLL reads GAMEINPUT_UNIFIED_TEST_FOREGROUND.
+        const auto current=[&](GameInputGamepadState& out,uint64_t& sequence)->IGameInputReading*{
+            IGameInputReading* r=nullptr;
+            if(input->GetCurrentReading(GameInputKindGamepad,nullptr,&r)!=S_OK||!r)return nullptr;
+            out={};r->GetGamepadState(&out);sequence=r->GetSequenceNumber(GameInputKindGamepad);return r;
+        };
+        const auto focusPump=[&](const wchar_t* where){return SetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_FOREGROUND",where)&&pump()==S_OK;};
+        GameInputGamepadState seen{};uint64_t seq0=0,seq1=0;
+        CHECK(focusPump(L"bg"));                                   // no policy requested yet: unchanged
+        IGameInputReading* before=current(seen,seq0);CHECK(before&&seen.buttons!=0);
+        input->SetFocusPolicy(GameInputDefaultFocusPolicy);
+        CHECK(focusPump(L"bg"));                                   // never seen in front: still unchanged
+        {IGameInputReading* r=current(seen,seq1);CHECK(r&&seen.buttons!=0&&seq1==seq0);r->Release();}
+        CHECK(focusPump(L"fg"));
+        CHECK(SetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_CAPTURE_RUMBLE",L"1")&&SetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_MOTOR0",L"-")&&
+            SetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_MOTOR1",L"-"));
+        CHECK(focusPump(L"bg"));                                   // background: rest state as a NEW reading
+        IGameInputReading* rest=current(seen,seq1);
+        CHECK(rest&&seen.buttons==0&&seen.leftTrigger==0&&seen.leftThumbstickX==0&&seen.leftThumbstickY==0&&seq1>seq0);
+        {IGameInputReading* next=nullptr;CHECK(input->GetNextReading(before,GameInputKindGamepad,nullptr,&next)==S_OK&&next);next->Release();}
+        {   // Haptics disabled: a start requested in background never reaches the motor.
+            IGameInputDevice* pad=nullptr;rest->GetDevice(&pad);CHECK(pad);
+            GameInputRumbleParams strong{1.f,1.f,0.f,0.f};pad->SetRumbleState(&strong);CHECK(pump()==S_OK&&pump()==S_OK);
+            wchar_t m0[4]{},m1[4]{};GetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_MOTOR0",m0,4);GetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_MOTOR1",m1,4);
+            CHECK(m0[0]!=L'1'&&m1[0]!=L'1');
+            pad->SetRumbleState(nullptr);pad->Release();
+        }
+        CHECK(focusPump(L"unknown"));                              // fail-open: real state again
+        {IGameInputReading* r=current(seen,seq0);CHECK(r&&seen.buttons!=0&&seq0>seq1);r->Release();}
+        input->SetFocusPolicy(static_cast<GameInputFocusPolicy>(0x40)); // EnableBackgroundInput
+        CHECK(focusPump(L"bg"));
+        {IGameInputReading* r=current(seen,seq1);CHECK(r&&seen.buttons!=0);r->Release();}
+        rest->Release();before->Release();
+        CHECK(SetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_FOREGROUND",nullptr)&&SetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_CAPTURE_RUMBLE",nullptr));
+        CHECK(pump()==S_OK);
+        std::puts("Unified SDK v0 1.3 focus policy PASS (rest state in background, haptics off, fail-open, EnableBackgroundInput)");
     }
     CHECK(shutdown()==S_OK&&shutdown()==S_FALSE&&!GetModuleHandleW(L"SDL3.dll"));
     CHECK(backend(&selected)==S_FALSE&&selected==0);

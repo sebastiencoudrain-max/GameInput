@@ -27,13 +27,13 @@ enum class ApiGap : unsigned {
     v0_find_device_from_platform_handle,
     v0_find_device_from_platform_string,
     v0_enable_oem_device_support,
-    v0_set_focus_policy,         // accepté sans effet
+    v0_set_focus_policy,         // retiré en 1.3 (implémenté) ; conservé pour la compatibilité des rapports
     // IGameInput v1
     v1_system_button_callback,   // 1.2 : accepté, jamais déclenché
     v1_keyboard_layout_callback,
     v1_create_dispatcher,        // retiré en 1.1 (implémenté) ; conservé pour la compatibilité des rapports
     v1_find_device_from_platform_string,
-    v1_set_focus_policy,         // accepté sans effet
+    v1_set_focus_policy,         // retiré en 1.3 (implémenté) ; conservé pour la compatibilité des rapports
     // IGameInputDevice v0/v1
     device_battery_state,        // répond Unknown
     device_force_feedback,       // CreateForceFeedbackEffect, gain, motor powered

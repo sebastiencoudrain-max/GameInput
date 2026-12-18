@@ -1,6 +1,6 @@
 # Gameinput — integration branch / branche d'intégration
 
-**Candidate: GameInput unified 1.2.0-rc.1** — adds `CreateDispatcher` (v0/v1, from 1.1.0-rc.1) and accepts threshold, non-gamepad and Guide/system-button callback registrations instead of `E_NOTIMPL`; stable 1.0.0 below remains the recommended release.
+**Candidate: GameInput unified 1.3.0-rc.1** — honours `SetFocusPolicy` cautiously (rest state and motor stop when another process takes the foreground, `[Input] FocusPolicy=Ignore` to disable), on top of 1.2.0-rc.1, which adds `CreateDispatcher` (v0/v1, from 1.1.0-rc.1) and accepts threshold, non-gamepad and Guide/system-button callback registrations instead of `E_NOTIMPL`; stable 1.0.0 below remains the recommended release.
 
 **Stable 1.0 — unified evidence and diagnostics milestone.** Incorporates maintenance hardening, observation-only API/correlation diagnostics, offline reports, Wine installation guide and expanded concurrent SDK fixture gates. Backend pins, ABI and defaults unchanged except additional optional logging controls. Historical physical acceptance: 0.1.0/RC5; 1.0.0 overall physical acceptance independently reported by the maintainer on 18 December 2026 for RENNSPORT/Batocera 44/Proton only. See [game register](docs/compatibility/GAMES.md).
 
