@@ -283,7 +283,7 @@ struct Runtime {
     uint64_t lastXInputReport=0,hybridStopSince=0;
     bool hybridStopWarned=false;
     unified::SessionMetrics metrics{};
-    const bool diagnostic;
+    const bool diagnosticsEnabled;
     const std::uint64_t reportIntervalUs;
     unified::CorrelationRejections reportedRejections{}; // owner only
     struct PendingMotor {Lease lease;Motors value;uint32_t duration;uint64_t issued;};
@@ -313,7 +313,7 @@ struct Runtime {
     std::map<uint64_t,std::vector<Event>> deferredEnumeration;
     bool refreshing=false;
     explicit Runtime(Worker* w,unified::Mode selected,unified::XInputBinding binding,const unified::HybridConfig& hybrid,uint32_t pulseMs,unified::HeldConfig held,uint32_t reportMs)
-        :worker(w),gameMode(true),mode(selected),rumblePulseMs(pulseMs),heldEnabled(held.enabled&&selected==unified::Mode::xinput),hybridPrimary(hybrid.primary),diagnostic(gameTrace.load()!=nullptr),reportIntervalUs(static_cast<uint64_t>(reportMs)*1000u) {
+        :worker(w),gameMode(true),mode(selected),rumblePulseMs(pulseMs),heldEnabled(held.enabled&&selected==unified::Mode::xinput),hybridPrimary(hybrid.primary),diagnosticsEnabled(gameTrace.load()!=nullptr),reportIntervalUs(static_cast<uint64_t>(reportMs)*1000u) {
         if(mode==unified::Mode::sdl3||mode==unified::Mode::hybrid){
             backend=std::make_unique<Backend>(false);
             sdlPort=std::make_unique<SdlPort>(*backend);
@@ -336,7 +336,7 @@ struct Runtime {
         if(owns())return std::forward<F>(f)();
         if(!worker)return RPC_E_WRONG_THREAD;
         auto r=worker->invoke(std::forward<F>(f),waitForRoom);
-        if(r.status==DispatchStatus::full){if(diagnostic)++metrics.dispatchBusy;return HRESULT_FROM_WIN32(ERROR_BUSY);}
+        if(r.status==DispatchStatus::full){if(diagnosticsEnabled)++metrics.dispatchBusy;return HRESULT_FROM_WIN32(ERROR_BUSY);}
         if(r.status==DispatchStatus::closed)return GAMEINPUT_E_DEVICE_DISCONNECTED;
         return r.value;
     }
@@ -387,9 +387,9 @@ struct Runtime {
         bool stopFailed=false;
         for(const auto& item:stops){
             const auto& m=item.second;
-            if(!session->read(m.lease).snapshot){if(diagnostic)++metrics.outputRejected;continue;}
+            if(!session->read(m.lease).snapshot){if(diagnosticsEnabled)++metrics.outputRejected;continue;}
             const auto reply=heldPort.heldOutput(m.lease.connection,{},0,m.issued);
-            if(diagnostic){++metrics.outputDrained;if(reply.main==Output::error||reply.trigger==Output::error)++metrics.outputErrors;}
+            if(diagnosticsEnabled){++metrics.outputDrained;if(reply.main==Output::error||reply.trigger==Output::error)++metrics.outputErrors;}
             if(reply.main==Output::error){stopFailed=true;trace("held explicit stop failed");}
         }
         // No credit can reopen a latched episode, and no new starts after a
@@ -410,10 +410,10 @@ struct Runtime {
         }
         for(const auto& item:starts){
             const auto& m=item.second;
-            if(micros()-m.issued>100000u){if(diagnostic)++metrics.outputExpired;continue;}
-            if(session->read(m.lease).access!=Access::ok){if(diagnostic)++metrics.outputRejected;continue;}
+            if(micros()-m.issued>100000u){if(diagnosticsEnabled)++metrics.outputExpired;continue;}
+            if(session->read(m.lease).access!=Access::ok){if(diagnosticsEnabled)++metrics.outputRejected;continue;}
             const auto reply=heldPort.heldOutput(m.lease.connection,m.value,m.duration,m.issued);
-            if(diagnostic){++metrics.outputDrained;if(reply.main==Output::error||reply.trigger==Output::error)++metrics.outputErrors;}
+            if(diagnosticsEnabled){++metrics.outputDrained;if(reply.main==Output::error||reply.trigger==Output::error)++metrics.outputErrors;}
             if(reply.main==Output::error)trace("held start/update failed");
 #ifdef GAMEINPUT_UNIFIED_TEST_TRANSPORT
             static unsigned startReports=0;
@@ -492,9 +492,9 @@ struct Runtime {
         bool callbackOk=true;
         for(const auto& item:pending)for(const auto& event:item.second)
             if(!callbacks.enumerate(item.first,event))callbackOk=false;
-        const auto pollStart=diagnostic?micros():0;
+        const auto pollStart=diagnosticsEnabled?micros():0;
         auto frame=session->poll();
-        if(diagnostic)metrics.recordPoll(pollStart,micros(),frame.access==Access::ok?unified::PollOutcome::complete:
+        if(diagnosticsEnabled)metrics.recordPoll(pollStart,micros(),frame.access==Access::ok?unified::PollOutcome::complete:
             frame.access==Access::incomplete?unified::PollOutcome::partial:unified::PollOutcome::failed);
         reportXInput();
         if(hybridPort){
@@ -619,7 +619,7 @@ struct Runtime {
         });
         // Trace rare diagnostic transitions outside the published-state lock.
         for(const auto& t:topology){
-            if(diagnostic){if(t.connect)++metrics.connects;else ++metrics.disconnects;}
+            if(diagnosticsEnabled){if(t.connect)++metrics.connects;else ++metrics.disconnects;}
             if(t.connect)trace("connect id=%u epoch=%llu VID=%04x PID=%04x rumble=%u trigger=%u",t.id,static_cast<unsigned long long>(t.epoch),t.vendor,t.product,t.rumble,t.trigger);
             else trace("disconnect epoch=%llu",static_cast<unsigned long long>(t.epoch));
         }
@@ -639,14 +639,14 @@ struct Runtime {
                 const auto& m=item.second;
                 const bool start=m.duration&&(m.value.low||m.value.high||m.value.left||m.value.right);
                 if(start!=startPass)continue;
-                if(start&&micros()-m.issued>100000u){if(diagnostic)++metrics.outputExpired;continue;}
+                if(start&&micros()-m.issued>100000u){if(diagnosticsEnabled)++metrics.outputExpired;continue;}
                 const auto result=session->output(m.lease,m.value,m.duration);
-                if(diagnostic){++metrics.outputDrained;if(result.access!=Access::ok)++metrics.outputRejected;
+                if(diagnosticsEnabled){++metrics.outputDrained;if(result.access!=Access::ok)++metrics.outputRejected;
                     if(result.result.main==Output::error||result.result.trigger==Output::error)++metrics.outputErrors;}
                 if(result.access!=Access::ok)trace("rumble rejected access=%u",static_cast<unsigned>(result.access));
             }
             }
-            if(diagnostic&&micros()-lastReport>=reportIntervalUs){
+            if(diagnosticsEnabled&&micros()-lastReport>=reportIntervalUs){
                 lastReport=micros();
                 reportHeartbeat();
             }
@@ -758,8 +758,8 @@ struct Runtime {
     }
     HRESULT queueMotor(Lease lease,Motors value,uint32_t duration) {
         return state.locked([&](Data& d)->HRESULT{
-            if(state.closed()||!d.devices.count(lease.connection.epoch)){if(diagnostic)++metrics.outputDenied;return GAMEINPUT_E_DEVICE_DISCONNECTED;}
-            if(diagnostic){++metrics.outputQueued;if(d.extra.motors.count(lease.connection.epoch)||d.extra.heldStops.count(lease.connection.epoch))++metrics.outputCoalesced;}
+            if(state.closed()||!d.devices.count(lease.connection.epoch)){if(diagnosticsEnabled)++metrics.outputDenied;return GAMEINPUT_E_DEVICE_DISCONNECTED;}
+            if(diagnosticsEnabled){++metrics.outputQueued;if(d.extra.motors.count(lease.connection.epoch)||d.extra.heldStops.count(lease.connection.epoch))++metrics.outputCoalesced;}
             // Last value per generation, maximum number of active pads. No
             // stale queued starts: worker checks age and session lease again.
             const PendingMotor request{lease,value,duration,micros()};
