@@ -1,6 +1,6 @@
 # Couverture de la façade unifiée v0/v1 (générée)
 
-Générée par `api_coverage.py` sur `unified/gameinput_unified.cpp` de `main` @ f82b088 (runtime identique à la 0.1.0 stable be22f52). Ne pas éditer à la main. La colonne Preuves liste les fichiers de `tests/unified/` qui appellent une méthode de ce nom ; c'est un indice de couverture, pas une preuve de comportement, et elle ne distingue pas v0 de v1.
+Générée par `api_coverage.py` sur `unified/gameinput_unified.cpp` de `main` @ 0757fab (0.1.1-rc.1 intégrée par de6e3e5 ; même classement qu'en 0.1.0 be22f52). Ne pas éditer à la main. La colonne Preuves liste les fichiers de `tests/unified/` qui appellent une méthode de ce nom ; c'est un indice de couverture, pas une preuve de comportement, et elle ne distingue pas v0 de v1.
 
 | Interface | Version | Méthode | État | Restriction | Preuves (tests du dépôt) |
 |---|---|---|---|---|---|

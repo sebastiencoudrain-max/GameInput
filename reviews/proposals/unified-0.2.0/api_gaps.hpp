@@ -18,6 +18,7 @@ enum class ApiGap : unsigned {
     // IGameInput v0
     v0_non_gamepad_reading,      // Get*Reading avec un kind sans Gamepad
     v0_reading_callback_threshold, // RegisterReadingCallback seuil != 0 ou kind sans Gamepad
+    v0_device_callback_non_gamepad, // RegisterDeviceCallback avec un kind sans Gamepad
     v0_guide_button_callback,
     v0_keyboard_layout_callback,
     v0_create_dispatcher,
@@ -49,7 +50,7 @@ enum class ApiGap : unsigned {
 
 inline const char* apiGapName(ApiGap g) noexcept {
     static constexpr const char* names[]={
-        "v0_non_gamepad_reading","v0_reading_callback_threshold","v0_guide_button_callback",
+        "v0_non_gamepad_reading","v0_reading_callback_threshold","v0_device_callback_non_gamepad","v0_guide_button_callback",
         "v0_keyboard_layout_callback","v0_create_dispatcher","v0_create_aggregate_device",
         "v0_find_device_from_object","v0_find_device_from_platform_handle","v0_find_device_from_platform_string",
         "v0_enable_oem_device_support","v0_set_focus_policy",

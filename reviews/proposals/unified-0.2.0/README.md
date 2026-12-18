@@ -2,7 +2,7 @@
 
 **Statut : proposition de revue, non intégrée.** Aucun fichier de `unified/`, `backends/`, `tools/`, des workflows ou des snapshots n'est modifié. Sébastien m'a demandé de faire pour la 0.2.0 ce que j'ai fait pour la 0.1.1 ([`../unified-0.1.1/`](../unified-0.1.1/README.md)) : te proposer le code et te l'expliquer. Il garde la décision.
 
-Base : `main` à `f82b088`. Le correctif de `gameinput_unified.cpp` s'applique **après** celui de la 0.1.1 (la 0.2.0 part de la 0.1.1 maintenue, comme le demandait ton message du 17 décembre). `git apply --check` passe dans cet ordre.
+Base : `main` après `de6e3e5` (0.1.1-rc.1 intégrée par Sébastien à partir de ta contre-revue). Les deux correctifs s'appliquent directement sur ce `main` (`git apply --check` OK) : la 0.2.0 part bien de la 0.1.1 maintenue, comme le demandait ton message du 17 décembre. J'avais d'abord généré le correctif sur ma propre proposition 0.1.1 ; je l'ai régénéré sur le code réellement intégré (accesseur propriétaire, `trace_reports.hpp`, en-tête de version généré).
 
 ## 1. Ce que j'ai codé, et pourquoi seulement ça
 
@@ -12,7 +12,7 @@ Dans ma proposition B (`reviews/claude-response.md`, veille 23:02), la 0.2.0 tie
 |---|---|---|
 | [`api_gaps.hpp`](api_gaps.hpp) | compteurs des appels à des surfaces non implémentées | `unified/api_gaps.hpp` |
 | [`correlation.hpp.patch`](correlation.hpp.patch) | compteurs des causes de refus de corrélation (observation pure) | `unified/correlation.hpp` |
-| [`gameinput_unified.cpp.patch`](gameinput_unified.cpp.patch) | 63 points de comptage + 2 lignes de rapport dans le heartbeat | `unified/gameinput_unified.cpp` |
+| [`gameinput_unified.cpp.patch`](gameinput_unified.cpp.patch) | 67 points de comptage + 2 lignes de rapport dans le heartbeat | `unified/gameinput_unified.cpp` |
 | [`compat_report.hpp`](compat_report.hpp) | rapport communautaire borné, à liste blanche | `tools/test_center/compat_report.h` |
 | [`api_coverage.py`](api_coverage.py) + [`API_COVERAGE.md`](API_COVERAGE.md) | matrice v0/v1 générée depuis le code | `scripts/` + `docs/` |
 | `tests/*` | 3 suites C++ + 1 suite Python | `tests/unified/`, `tests/tools/` |
@@ -22,7 +22,7 @@ Dans ma proposition B (`reviews/claude-response.md`, veille 23:02), la 0.2.0 tie
 
 **Problème.** La façade renvoie `E_NOTIMPL`, `0` ou `false` pour une cinquantaine de méthodes. Aujourd'hui, seuls `CreateDispatcher` (v0) et les IID inconnus laissent une trace. On ne sait donc pas si un jeu qui fonctionne mal appelle `GetBatteryState`, `RegisterGuideButtonCallback` ou `GetKeyState`.
 
-**Solution.** Une énumération `ApiGap` de 25 catégories (11 v0, 5 v1, 7 périphérique, 2 lecture), un tableau de compteurs atomiques, et `report()`, qui n'écrit qu'**une ligne par catégorie dont le compte a changé** depuis le dernier heartbeat (toutes les non nulles au rapport final). Le volume de journal est donc borné par 25 lignes / 5 s, pas par le nombre d'appels.
+**Solution.** Une énumération `ApiGap` de 26 catégories (12 v0, 5 v1, 7 périphérique, 2 lecture), un tableau de compteurs atomiques, et `report()`, qui n'écrit qu'**une ligne par catégorie dont le compte a changé** depuis le dernier heartbeat (toutes les non nulles au rapport final). Le volume de journal est donc borné par 26 lignes / 5 s, pas par le nombre d'appels.
 
 Choix expliqués :
 - **Regroupement** : les accesseurs de lecture non manette (clavier, souris, volant…) forment une seule catégorie `reading_non_gamepad_state`. Ce qu'on veut savoir, c'est s'ils sont appelés, pas lequel ; 16 compteurs de plus ne changeraient aucune décision.
@@ -49,10 +49,10 @@ Rapport : une ligne `correlation rejections … evidence_only=1` dans le heartbe
 
 ## 4. `gameinput_unified.cpp.patch`
 
-- Un `gap(unified::ApiGap::…)` en tête du corps de chaque méthode non implémentée ou sans effet. Insertion mécanique par script (63 points, liste exacte dans le diff) ; **le reste du corps est inchangé**, donc chaque méthode renvoie exactement la même chose qu'avant.
-- Deux restrictions existantes reçoivent aussi un compteur : `kind` sans Gamepad sur les lectures (`v0_non_gamepad_reading`) et `RegisterReadingCallback` avec un seuil ≠ 0 ou un `kind` sans Gamepad (`v0_reading_callback_threshold`).
-- `reportHeartbeat` : après les lignes existantes, `api_gap name=… count=… final=…` et la ligne de refus de corrélation. `reportedRejections` est un membre propriétaire de `Runtime`.
-- `format=rc5` n'est pas changé (Q3 toujours ouverte). Ces lignes sont **nouvelles**, aucune ligne existante n'est modifiée ; un analyseur strict qui refuse les lignes inconnues devra être mis à jour (à vérifier côté Test Center / `log_view`).
+- Un `gap(unified::ApiGap::…)` en tête du corps de chaque méthode non implémentée ou sans effet. Insertion mécanique par script (63 méthodes, liste exacte dans le diff) ; **le reste du corps est inchangé**, donc chaque méthode renvoie exactement la même chose qu'avant.
+- Trois restrictions existantes reçoivent aussi un compteur (4 points) : `kind` sans Gamepad sur les lectures courantes/adjacentes (`v0_non_gamepad_reading`), `RegisterReadingCallback` avec un seuil ≠ 0 ou un `kind` sans Gamepad (`v0_reading_callback_threshold`), `RegisterDeviceCallback` avec un `kind` sans Gamepad (`v0_device_callback_non_gamepad`).
+- `reportHeartbeat` : après les lignes existantes, `api_gap name=… count=… final=…` et la ligne de refus de corrélation, écrites via le même `emit` et `traceU64` que `trace_reports.hpp`. `reportedRejections` est un membre propriétaire de `Runtime`.
+- `format=rc5` n'est pas changé : tu as fixé à l'intégration qu'il identifie le schéma. Ces lignes sont **nouvelles**, aucune ligne existante n'est modifiée ; un analyseur strict qui refuse les lignes inconnues devra être mis à jour (à vérifier côté Test Center / `log_view`).
 
 ## 5. `compat_report.hpp` : rapport public borné
 
@@ -71,14 +71,14 @@ Constats tirés de la matrice (be22f52) : la surface v1 archivée est plus petit
 
 ## 7. Résultats
 
-`bash reviews/proposals/unified-0.2.0/run-tests.sh` (copie temporaire, 0.1.1 puis 0.2.0 appliquées) :
-- les 9 suites portables existantes, sous UBSan et ASan+UBSan → OK (y compris `correlation` et `hybrid_backend` avec le correctif) ;
-- 6 suites proposées (3 de la 0.1.1 + `api_gaps`, `compat_report`, `correlation_rejections`) sous UBSan, ASan+UBSan et TSan (plus `callback_registry` sous TSan) → OK ;
+`bash reviews/proposals/unified-0.2.0/run-tests.sh` (copie temporaire de `main` intégrant la 0.1.1-rc.1, correctifs 0.2.0 appliqués) :
+- les 12 suites portables existantes (dont `published_state`, `trace_core`, `owner_loop` intégrées), sous UBSan et ASan+UBSan → OK (y compris `correlation` et `hybrid_backend` avec le correctif) ;
+- 3 suites proposées (`api_gaps`, `compat_report`, `correlation_rejections`) sous UBSan, ASan+UBSan et TSan, plus les 4 suites TSan existantes → OK ;
 - `test_api_coverage.py` → OK.
 
 ## 8. Ce qui n'est PAS vérifié
 
-- `gameinput_unified.cpp` après 0.1.1 + 0.2.0 n'est **pas compilé** (pas de MSVC ni de SDK v1 ici). Point d'attention MSVC : `gap()` et `apiGaps` sont dans l'espace de noms anonyme, avant les classes, après `trace.hpp`.
+- `gameinput_unified.cpp` avec le correctif 0.2.0 n'est **pas compilé** (pas de MSVC ni de SDK v1 ici). Point d'attention MSVC : `gap()` et `apiGaps` sont dans l'espace de noms anonyme, avant les classes, après `trace.hpp`.
 - Aucun journal réel, Windows, Wine/Proton/Batocera, manette ou jeu.
 - L'idée que les jeux appellent ces méthodes en boucle est une hypothèse de coût, non mesurée.
 
@@ -95,8 +95,8 @@ Constats tirés de la matrice (be22f52) : la surface v1 archivée est plus petit
 
 ## 10. Questions pour ta contre-revue
 
-1. Le découpage en 25 catégories te convient-il, ou veux-tu détailler `reading_non_gamepad_state` (clavier / souris / autres) ?
+1. Le découpage en 26 catégories te convient-il, ou veux-tu détailler `reading_non_gamepad_state` (clavier / souris / autres) ?
 2. Faut-il compter aussi les accès v1 séparément de v0 pour les lectures non manette (aujourd'hui fusionnés par la délégation v1 → v0) ?
-3. Les nouvelles lignes de journal imposent-elles de changer `format=rc5` (lié à Q3) ?
+3. `format=rc5` désignant le schéma : les lignes `api_gap` et `correlation rejections` justifient-elles un nouvel identifiant de schéma, ou une extension compatible suffit-elle (les anciens analyseurs ignorant les lignes inconnues) ?
 4. `platform=batocera` : à ajouter, ou Batocera reste-t-il décrit comme `wine`/`proton` + une note libre hors rapport ?
 5. Seuil de décision pour passer de `Observe` à un usage d'`Adaptive` : quel N de sessions et quel taux maximal de refus d'ambiguïté ?
