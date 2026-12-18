@@ -59,6 +59,9 @@ namespace {
 // logging is enabled. No API result changes. Reported by the owner heartbeat.
 unified::ApiGapCounters apiGaps;
 inline void gap(unified::ApiGap g) noexcept {if(gameTrace.load())apiGaps.hit(g);}
+// 1.6: GUIDs of the platform:Windows lines of [SDL3] MappingsFile. Written by
+// the init thread before the owner worker starts, read-only afterwards.
+std::vector<std::string> sdlFileMappings;
 static_assert(GAMEINPUT_API_VERSION==1);
 static_assert(sizeof(gi1::GameInputGamepadState)==sizeof(State));
 static_assert(sizeof(GameInputGamepadState)==sizeof(State));
@@ -921,6 +924,42 @@ struct Runtime {
     uint64_t lastBatteryPoll=0;
     std::vector<uint32_t> sensorsEnabled; // SDL instance IDs with sensors switched on
     std::unique_ptr<JoystickProvider> joysticks; // 1.5, SDL3/Hybrid only
+    // 1.6: one "sdl device" line per SDL joystick instance (owner only,
+    // logging on). Says how SDL sees each device: bus, driver, mapping source.
+    std::set<SDL_JoystickID> sdlDescribed;
+    unsigned sdlDescribedLines=0;
+    static constexpr unsigned sdlDescribeLimit=256;
+    void describeSdlDevices() {
+        int count=0;
+        std::unique_ptr<SDL_JoystickID,gi_sdl::SDLFree> ids(SDL_GetJoysticks(&count));
+        if(!ids||count<0)return;
+        const std::set<SDL_JoystickID> present(ids.get(),ids.get()+count);
+        for(auto it=sdlDescribed.begin();it!=sdlDescribed.end();){
+            if(present.count(*it)){++it;continue;}
+            trace("sdl device gone id=%u",static_cast<unsigned>(*it));it=sdlDescribed.erase(it);
+        }
+        for(const auto id:present){
+            if(!id||sdlDescribed.count(id))continue;
+            sdlDescribed.insert(id);
+            if(sdlDescribedLines>=sdlDescribeLimit){
+                if(sdlDescribedLines++==sdlDescribeLimit)trace("sdl device trace limit reached limit=%u",sdlDescribeLimit);
+                continue;
+            }
+            ++sdlDescribedLines;
+            char guid[33]{};
+            SDL_GUIDToString(SDL_GetJoystickGUIDForID(id),guid,static_cast<int>(sizeof(guid)));
+            const bool pad=SDL_IsGamepad(id);
+            const char* type=pad?SDL_GetGamepadStringForType(SDL_GetGamepadTypeForID(id)):"none";
+            if(!type)type="standard";
+            const char* mapping=!pad?"none":unified::sdl_mappings::fromFile(sdlFileMappings,guid)?"file":"sdl";
+            const auto name=unified::sdl_mappings::logSafe(safeText(SDL_GetJoystickNameForID(id)),64);
+            const auto path=unified::sdl_mappings::logSafe(safeText(SDL_GetJoystickPathForID(id)),120);
+            trace("sdl device id=%u role=%s bus=%s driver=%s VID=%04x PID=%04x type=%s mapping=%s guid=%s name=\"%s\" path=\"%s\"",
+                static_cast<unsigned>(id),pad?"gamepad":"joystick",unified::sdl_mappings::busName(guid),unified::sdl_mappings::driverName(guid),
+                static_cast<unsigned>(SDL_GetJoystickVendorForID(id)),static_cast<unsigned>(SDL_GetJoystickProductForID(id)),
+                type,mapping,guid,name.c_str(),path.c_str());
+        }
+    }
     explicit Runtime(Worker* w,unified::Mode selected,unified::XInputBinding binding,const unified::HybridConfig& hybrid,uint32_t pulseMs,unified::HeldConfig held,uint32_t reportMs,bool focusHonor,
         bool joysticksEnabled=false,bool invertPedals=false)
         :worker(w),gameMode(true),focus(focusHonor?unified::FocusMode::honor:unified::FocusMode::ignore),mode(selected),rumblePulseMs(pulseMs),heldEnabled(held.enabled&&selected==unified::Mode::xinput),hybridPrimary(hybrid.primary),diagnosticsEnabled(gameTrace.load()!=nullptr),reportIntervalUs(static_cast<uint64_t>(reportMs)*1000u) {
@@ -1243,6 +1282,7 @@ struct Runtime {
         if(diagnosticsEnabled)metrics.recordPoll(pollStart,micros(),frame.access==Access::ok?unified::PollOutcome::complete:
             frame.access==Access::incomplete?unified::PollOutcome::partial:unified::PollOutcome::failed);
         reportXInput();
+        if(backend&&diagnosticsEnabled)describeSdlDevices();
         if(hybridPort){
             const auto now=micros();
             if(hybridPort->status().stopPending){
@@ -2108,6 +2148,60 @@ std::thread::id initThread;
 bool starting=false,stopping=false;
 HRESULT workerClose=E_FAIL;
 int moduleAnchor=0;
+// 1.6: [SDL3] MappingsFile. Called on the init thread after SDL_INIT_GAMEPAD
+// (SDL re-evaluates connected joysticks when mappings change). The file is
+// read here, summarised, and its BOM-less text handed to SDL.
+void loadMappings(const unified::Config& cfg,bool shared) {
+    namespace sm=unified::sdl_mappings;
+    sdlFileMappings.clear();
+    if(cfg.mappingsPathTooLong){trace("sdl mappings status=path_too_long");return;}
+    if(cfg.mappingsFile.empty())return;
+    std::string file;
+    {
+        const auto base=sm::basename(cfg.mappingsFile);
+        const int n=WideCharToMultiByte(CP_UTF8,0,base.data(),static_cast<int>(base.size()),nullptr,0,nullptr,nullptr);
+        if(n>0){file.resize(static_cast<std::size_t>(n));WideCharToMultiByte(CP_UTF8,0,base.data(),static_cast<int>(base.size()),file.data(),n,nullptr,nullptr);}
+        file=sm::logSafe(file,64);
+    }
+    if(shared){trace("sdl mappings file=\"%s\" status=skipped_shared",file.c_str());return;}
+    HANDLE h=CreateFileW(cfg.mappingsFile.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr);
+    if(h==INVALID_HANDLE_VALUE){
+        const auto error=GetLastError();
+        trace("sdl mappings file=\"%s\" status=%s win32=%lu",file.c_str(),
+            error==ERROR_FILE_NOT_FOUND||error==ERROR_PATH_NOT_FOUND?"missing":"open_failed",static_cast<unsigned long>(error));
+        return;
+    }
+    LARGE_INTEGER size{};
+    std::string text;
+    bool ok=GetFileSizeEx(h,&size)!=0;
+    if(ok&&(size.QuadPart<0||static_cast<unsigned long long>(size.QuadPart)>sm::maxFileBytes)){
+        CloseHandle(h);
+        trace("sdl mappings file=\"%s\" status=too_large bytes=%llu max=%llu",file.c_str(),
+            static_cast<unsigned long long>(size.QuadPart),static_cast<unsigned long long>(sm::maxFileBytes));
+        return;
+    }
+    if(ok){
+        text.resize(static_cast<std::size_t>(size.QuadPart));
+        DWORD read=0;
+        ok=text.empty()||(ReadFile(h,text.data(),static_cast<DWORD>(text.size()),&read,nullptr)&&read==text.size());
+    }
+    CloseHandle(h);
+    if(!ok){trace("sdl mappings file=\"%s\" status=read_failed",file.c_str());return;}
+    auto summary=sm::summarize(text);
+    const auto body=sm::payload(text);
+    int added=0;
+    const char* status="ok";
+    if(!body.empty()){
+        SDL_IOStream* io=SDL_IOFromConstMem(body.data(),body.size());
+        added=io?SDL_AddGamepadMappingsFromIO(io,true):-1;
+        if(added<0)status="sdl_failed";
+    }
+    trace("sdl mappings file=\"%s\" status=%s bytes=%llu lines=%u comments=%u windows=%u other_platform=%u no_platform=%u malformed=%u sdl_new=%d bom=%u",
+        file.c_str(),status,static_cast<unsigned long long>(text.size()),summary.lines,summary.comments,summary.windows,
+        summary.otherPlatform,summary.noPlatform,summary.malformed,added<0?0:added,static_cast<unsigned>(summary.bom));
+    if(added<0)trace("sdl mappings error: %s",sm::logSafe(safeText(SDL_GetError()),160).c_str());
+    else sdlFileMappings=std::move(summary.guids);
+}
 // Only startup failures are eligible for Auto fallback. Both candidate
 // resources are released on a failed attempt except an admitted SDL module
 // with resolved delay-import addresses, retained for pinned module lifetime.
@@ -2146,6 +2240,9 @@ HRESULT startBackend(const unified::Config& cfg,unified::Mode selected) {
             }
             if(!SDL_InitSubSystem(SDL_INIT_GAMEPAD)){trace("SDL init failed: %s",SDL_GetError());return E_FAIL;}
             guard.sdl=true;
+            // 1.6: game-local mapping database, never fatal. Not applied to a
+            // shared host SDL (its gamepad mappings belong to the host).
+            loadMappings(cfg,existing!=0);
             // 1.5: force feedback needs the haptic subsystem; optional, never fatal.
             if(cfg.joysticks){
                 guard.haptic=SDL_InitSubSystem(SDL_INIT_HAPTIC);
