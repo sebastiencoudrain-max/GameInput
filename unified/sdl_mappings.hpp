@@ -66,10 +66,14 @@ inline Summary summarize(std::string_view text) {
         auto end=text.find('\n',pos);if(end==std::string_view::npos)end=text.size();
         auto line=text.substr(pos,end-pos);pos=end+1;
         while(!line.empty()&&(line.back()=='\r'||line.back()==' '||line.back()=='\t'))line.remove_suffix(1);
-        while(!line.empty()&&(line.front()==' '||line.front()=='\t'))line.remove_prefix(1);
-        if(line.empty()){if(end==text.size())break;continue;}
+        auto content=line;
+        while(!content.empty()&&(content.front()==' '||content.front()=='\t'))content.remove_prefix(1);
+        if(content.empty()){if(end==text.size())break;continue;}
         ++s.lines;
-        if(line.front()=='#'){++s.comments;continue;}
+        if(content.front()=='#'){++s.comments;continue;}
+        // SDL takes everything before the first comma as the GUID: a leading
+        // blank shifts it and the line never matches a device.
+        if(content.size()!=line.size()){++s.malformed;continue;}
         const auto first=line.find(',');
         if(first==std::string_view::npos||line.find(',',first+1)==std::string_view::npos){++s.malformed;continue;}
         constexpr std::string_view field="platform:";
@@ -78,7 +82,10 @@ inline Summary summarize(std::string_view text) {
         const auto value=at+field.size();
         const auto comma=line.find(',',value);
         if(comma==std::string_view::npos){++s.malformed;continue;}   // SDL skips it too
-        if(!equalsIgnoreCase(line.substr(value,comma-value),"Windows")){++s.otherPlatform;continue;}
+        // SDL_strncasecmp(platform,"Windows",platform_len): a prefix of "Windows" matches.
+        constexpr std::string_view windows="Windows";
+        const auto platform=line.substr(value,comma-value);
+        if(platform.size()>windows.size()||!equalsIgnoreCase(platform,windows.substr(0,platform.size()))){++s.otherPlatform;continue;}
         ++s.windows;
         const auto guid=line.substr(0,first);
         if(validGuid(guid)&&s.guids.size()<maxStoredGuids)s.guids.push_back(lowerCopy(guid));
@@ -86,8 +93,10 @@ inline Summary summarize(std::string_view text) {
     return s;
 }
 
-// SDL matching rule: CRC (bytes 2-3, hex 4..7) always cleared; then a second
-// pass with the version (bytes 12-13, hex 24..27) cleared as well.
+// SDL matching rule: device CRC (bytes 2-3, hex 4..7) cleared; a mapping
+// written with a CRC only matches that CRC (SDL moves it to a crc: field);
+// second pass without version (bytes 12-13) only for vendor+product GUIDs.
+inline bool usesVersion(std::string_view g) noexcept;
 inline std::string normalized(std::string_view guid,bool clearVersion) {
     auto g=lowerCopy(guid);
     if(g.size()!=guidHexLength)return g;
@@ -97,9 +106,15 @@ inline std::string normalized(std::string_view guid,bool clearVersion) {
 }
 inline bool fromFile(const std::vector<std::string>& guids,std::string_view deviceGuid) {
     if(!validGuid(deviceGuid))return false;
+    const auto crc=lowerCopy(deviceGuid.substr(4,4));
     for(const bool clearVersion:{false,true}){
+        if(clearVersion&&!usesVersion(deviceGuid))break;
         const auto device=normalized(deviceGuid,clearVersion);
-        for(const auto& g:guids)if(normalized(g,clearVersion)==device)return true;
+        for(const auto& g:guids){
+            const auto fileCrc=std::string_view(g).substr(4,4);
+            if(fileCrc!="0000"&&fileCrc!=crc)continue;
+            if(normalized(g,clearVersion)==device)return true;
+        }
     }
     return false;
 }
@@ -107,6 +122,14 @@ inline bool fromFile(const std::vector<std::string>& guids,std::string_view devi
 inline unsigned hexByte(std::string_view g,std::size_t byte) noexcept {
     const auto digit=[](char c)->unsigned{c=lower(c);return c<='9'?static_cast<unsigned>(c-'0'):static_cast<unsigned>(c-'a'+10);};
     return digit(g[byte*2])*16u+digit(g[byte*2+1]);
+}
+inline bool usesVersion(std::string_view g) noexcept {
+    return validGuid(g)&&(hexByte(g,4)|hexByte(g,5))&&(hexByte(g,8)|hexByte(g,9));
+}
+// UTF-16 text (Notepad "Unicode") cannot be read by SDL's parser.
+inline bool utf16(std::string_view text) noexcept {
+    return text.size()>=2&&((static_cast<unsigned char>(text[0])==0xFF&&static_cast<unsigned char>(text[1])==0xFE)||
+        (static_cast<unsigned char>(text[0])==0xFE&&static_cast<unsigned char>(text[1])==0xFF));
 }
 // Bus as declared by the SDL driver (XInput and RawInput always say USB).
 inline const char* busName(std::string_view guid) noexcept {

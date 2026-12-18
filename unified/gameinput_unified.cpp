@@ -926,13 +926,17 @@ struct Runtime {
     std::unique_ptr<JoystickProvider> joysticks; // 1.5, SDL3/Hybrid only
     // 1.6: one "sdl device" line per SDL joystick instance (owner only,
     // logging on). Says how SDL sees each device: bus, driver, mapping source.
-    std::set<SDL_JoystickID> sdlDescribed;
+    std::set<SDL_JoystickID> sdlDescribed;  // instances that got a line
+    std::vector<SDL_JoystickID> sdlLastIds; // last SDL_GetJoysticks result
     unsigned sdlDescribedLines=0;
+    bool sdlLimitTraced=false;
     static constexpr unsigned sdlDescribeLimit=256;
     void describeSdlDevices() {
         int count=0;
         std::unique_ptr<SDL_JoystickID,gi_sdl::SDLFree> ids(SDL_GetJoysticks(&count));
         if(!ids||count<0)return;
+        if(static_cast<std::size_t>(count)==sdlLastIds.size()&&std::equal(sdlLastIds.begin(),sdlLastIds.end(),ids.get(),ids.get()+count))return;
+        sdlLastIds.assign(ids.get(),ids.get()+count);
         const std::set<SDL_JoystickID> present(ids.get(),ids.get()+count);
         for(auto it=sdlDescribed.begin();it!=sdlDescribed.end();){
             if(present.count(*it)){++it;continue;}
@@ -940,17 +944,17 @@ struct Runtime {
         }
         for(const auto id:present){
             if(!id||sdlDescribed.count(id))continue;
-            sdlDescribed.insert(id);
             if(sdlDescribedLines>=sdlDescribeLimit){
-                if(sdlDescribedLines++==sdlDescribeLimit)trace("sdl device trace limit reached limit=%u",sdlDescribeLimit);
+                if(!sdlLimitTraced){sdlLimitTraced=true;trace("sdl device trace limit reached limit=%u",sdlDescribeLimit);}
                 continue;
             }
+            sdlDescribed.insert(id);
             ++sdlDescribedLines;
             char guid[33]{};
             SDL_GUIDToString(SDL_GetJoystickGUIDForID(id),guid,static_cast<int>(sizeof(guid)));
             const bool pad=SDL_IsGamepad(id);
             const char* type=pad?SDL_GetGamepadStringForType(SDL_GetGamepadTypeForID(id)):"none";
-            if(!type)type="standard";
+            if(!type)type="unknown";
             const char* mapping=!pad?"none":unified::sdl_mappings::fromFile(sdlFileMappings,guid)?"file":"sdl";
             const auto name=unified::sdl_mappings::logSafe(safeText(SDL_GetJoystickNameForID(id)),64);
             const auto path=unified::sdl_mappings::logSafe(safeText(SDL_GetJoystickPathForID(id)),120);
@@ -2187,6 +2191,7 @@ void loadMappings(const unified::Config& cfg,bool shared) {
     }
     CloseHandle(h);
     if(!ok){trace("sdl mappings file=\"%s\" status=read_failed",file.c_str());return;}
+    if(sm::utf16(text)){trace("sdl mappings file=\"%s\" status=utf16_unsupported (save as UTF-8)",file.c_str());return;}
     auto summary=sm::summarize(text);
     const auto body=sm::payload(text);
     int added=0;

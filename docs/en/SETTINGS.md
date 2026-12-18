@@ -116,6 +116,7 @@ MappingsFile=gamecontrollerdb.txt
 
 - Empty (**provided**): only the mappings built into SDL are used.
 - Only lines marked `platform:Windows` count, even on Linux: our file uses the Windows build of SDL inside Wine.
+- File somewhere other than next to the DLL: give a Windows path with a drive letter, for example `Z:\userdata\gamecontrollerdb.txt` for a Linux folder. Save the file as UTF-8 (not "Unicode").
 - Your controller is not in the file? The log gives its identifier (`guid=…` on the `sdl device` line), which lets you write a line for it. See [Troubleshooting → mixed-up buttons](TROUBLESHOOTING.md#mappings).
 
 ## The other settings: leave them alone
