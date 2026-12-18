@@ -131,13 +131,23 @@ void stress(){
     std::atomic<std::uint64_t> clock{1000};
     owner.connect(1);owner.connect(2);owner.frame(1,1);owner.frame(2,1);
     clock=owner.clock;
-    std::atomic<bool> done{false};
+    // Fixed rounds ensure readers contend with publication/reporting without
+    // an unbounded reader loop starving the owner under slower sanitizers.
+    constexpr unsigned rounds=128, readsPerRound=16, writersPerRound=32;
+    std::atomic<unsigned> phase{0},completed{0};
+    std::atomic<bool> closedReady{false};
     std::atomic<std::uint64_t> served{0},refused{0};
     auto now=[&]{return clock.load();};
+    const auto await=[&](auto predicate){
+        const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(10);
+        while(!predicate()&&std::chrono::steady_clock::now()<deadline)
+            std::this_thread::sleep_for(std::chrono::microseconds(50));
+        CHECK(predicate());
+    };
     std::vector<std::thread> readers;
     for(unsigned t=0;t<4;++t)readers.emplace_back([&,t]{
         ReadingPtr reference;
-        while(!done){
+        auto readOnce=[&]{
             const auto hr=state.read(status,now,[&](Data& d)->std::int32_t{
                 const auto* current=selectCurrent(d,0);
                 if(!current)return readingNotFoundHr;
@@ -146,42 +156,50 @@ void stress(){
                     if(epoch!=unknownEpoch)selectAdjacent(d,reference.get(),t%2?epoch:0,t<2,true,identity);
                     selectTemporal(d,reference->value.timestamp,reference->value.epoch);
                 }
-                reference=*current; // équivalent d'AddRef sous verrou
-                if(t==3)d.extra.pending[reference->value.epoch]=reference->value.order; // queueMotor/crédit
+                reference=*current;
+                if(t==3)d.extra.pending[reference->value.epoch]=reference->value.order;
                 return okHr;
             });
-            // Hors verrou : la lecture conservée doit rester lisible.
             if(reference&&reference->value.order==0)std::abort();
-            (hr>=0?served:refused)++;
+            if(hr>=0)++served;
+        };
+        for(unsigned round=1;round<=rounds+1;++round){
+            await([&]{return phase.load()>=round;});
+            for(unsigned i=0;i<readsPerRound;++i)readOnce();
+            ++completed;
         }
+        await([&]{return closedReady.load();});
+        // Each reader explicitly proves rejection after close, not merely a
+        // stale/no-reading result earlier in the contention test.
+        CHECK(state.read(status,now,[](Data&){return okHr;})==disconnectedHr);
+        ++refused;
     });
-    const auto deadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);
-    while(!served&&std::chrono::steady_clock::now()<deadline)std::this_thread::yield();
-    CHECK(served>0);
-    for(unsigned i=0;i<4000;++i){
-        if(i%97==0){owner.disconnect(2);owner.connect(2);}
-        clock=owner.clock+1; // monotonic clock advances before publication
-        owner.frame(i%3?1:2,static_cast<std::uint16_t>(i&0xff));
-        // Rapport propriétaire sans verrou : lecture seule des collections publiées.
-        if(i%16==0){
-        const auto view=state.ownerView();
-        std::size_t retained=0;
-        for(const auto& item:view.latest)
-            retained+=std::count_if(view.history.entries().begin(),view.history.entries().end(),
-                [&](const auto& e){return e.snapshot.epoch==item.first;});
-        if(retained>512)std::abort();
+    for(unsigned round=1;round<=rounds;++round){
+        phase=round;
+        for(unsigned j=0;j<writersPerRound;++j){
+            const unsigned i=(round-1)*writersPerRound+j;
+            if(i%97==0){owner.disconnect(2);owner.connect(2);}
+            clock=owner.clock+1;
+            owner.frame(i%3?1:2,static_cast<std::uint16_t>(i&0xff));
+            if(i%16==0){
+                const auto view=state.ownerView();
+                std::size_t retained=0;
+                for(const auto& item:view.latest)
+                    retained+=std::count_if(view.history.entries().begin(),view.history.entries().end(),
+                        [&](const auto& e){return e.snapshot.epoch==item.first;});
+                CHECK(retained<=512);
+            }
+            if(i%50==0){Extra drained;state.locked([&](Data& d){drained.pending.swap(d.extra.pending);return 0;});}
         }
-        // drainHeld/moteurs : échange sous verrou, traitement hors verrou.
-        if(i%50==0){Extra drained;state.locked([&](Data& d){drained.pending.swap(d.extra.pending);return 0;});}
+        await([&]{return completed.load()==round*4;});
     }
-    // Arrêt pendant les lectures (Runtime::shutdown 0.1.0 l. 766-772).
+    CHECK(served>0);
+    phase=rounds+1;
     state.close();
     state.locked([](Data& d){d.latest.clear();d.readable.clear();d.history.clear();d.devices.clear();d.extra.pending.clear();return 0;});
-    const auto closedDeadline=std::chrono::steady_clock::now()+std::chrono::seconds(5);
-    while(!refused&&std::chrono::steady_clock::now()<closedDeadline)std::this_thread::yield();
-    done=true;
+    closedReady=true;
     for(auto& r:readers)r.join();
-    CHECK(served>0&&refused>0);
+    CHECK(completed==(rounds+1)*4&&refused==4);
     CHECK(state.read(status,now,[](Data&){return okHr;})==disconnectedHr);
 }
 
