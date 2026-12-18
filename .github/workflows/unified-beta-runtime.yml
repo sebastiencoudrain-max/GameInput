@@ -106,6 +106,8 @@ jobs:
           if errorlevel 1 exit /b 1
           cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%SDL_INCLUDE%" /I"%GAMEINPUT_SDK_INCLUDE%" tests\unified\hybrid_facade_probe.cpp /Fe:hybrid_facade_probe.exe /link "%SDL_LIB%"
           if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%SDL_INCLUDE%" /I"%GAMEINPUT_SDK_INCLUDE%" tests\unified\joystick_facade_probe.cpp /Fe:joystick_facade_probe.exe /link "%SDL_LIB%"
+          if errorlevel 1 exit /b 1
           cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT tests\unified\correlation_tests.cpp /Fe:correlation_tests.exe
           if errorlevel 1 exit /b 1
           correlation_tests.exe
@@ -459,6 +461,26 @@ jobs:
               Remove-Item Env:GAMEINPUT_UNIFIED_TEST_XINPUT -ErrorAction SilentlyContinue
             }
           }
+      - name: Verify SDL3 virtual racing wheel through the v1 SDK (1.5 joysticks)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $log = Join-Path $PWD 'package/JOYSTICK_TESTS.txt'
+          $dir = Join-Path $PWD 'joystick-wheel'
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          Copy-Item package/gameinput.dll,joystick_facade_probe.exe $dir
+          Copy-Item -LiteralPath $env:SDL_DLL -Destination "$dir/SDL3.dll"
+          Push-Location $dir
+          try {
+            & .\joystick_facade_probe.exe 2>&1 | Tee-Object -FilePath $log -Append
+            if ($LASTEXITCODE -ne 0) { throw "Joystick probe failed: $LASTEXITCODE" }
+            $trace = Get-ChildItem 'gameinput-unified-*.log' -File
+            if (@($trace).Count -ne 1) { throw 'Joystick trace absent' }
+            $content = Get-Content $trace.FullName
+            if (!($content | Select-String -Quiet -Pattern 'joystick connect id=\d+ epoch=\d+ family=wheel VID=1234 PID=7a11 axes=4 buttons=10 hats=1 kinds=0x8000e ffb=0x0')) { throw 'Wheel connect trace missing' }
+            if (!($content | Select-String -Quiet -SimpleMatch 'joystick disconnect epoch=')) { throw 'Wheel disconnect trace missing' }
+            $content | Select-String 'joystick (connect|disconnect)' | ForEach-Object { $_.Line } | Add-Content $log
+          } finally { Pop-Location }
       - name: Verify per-device partial inventory isolation in exclusive and conservative hybrid modes
         shell: pwsh
         run: |

@@ -13,9 +13,9 @@
 | IGameInput | v0 | `FindDeviceFromPlatformString` | not_implemented |  | — |
 | IGameInput | v1 | `FindDeviceFromPlatformString` | not_implemented |  | — |
 | IGameInput | v2 | `FindDeviceFromPlatformString` | not_implemented |  | — |
-| IGameInput | v0 | `GetCurrentReading` | partial | Gamepad seulement ; autres kinds -> READING_NOT_FOUND | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `held_facade_probe.cpp` (+5) |
-| IGameInput | v1 | `GetCurrentReading` | partial | Gamepad seulement ; autres kinds -> READING_NOT_FOUND | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `held_facade_probe.cpp` (+5) |
-| IGameInput | v2 | `GetCurrentReading` | partial | Gamepad seulement ; autres kinds -> READING_NOT_FOUND | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `held_facade_probe.cpp` (+5) |
+| IGameInput | v0 | `GetCurrentReading` | partial | Gamepad seulement ; autres kinds -> READING_NOT_FOUND | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `held_facade_probe.cpp` (+6) |
+| IGameInput | v1 | `GetCurrentReading` | partial | Gamepad seulement ; autres kinds -> READING_NOT_FOUND | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `held_facade_probe.cpp` (+6) |
+| IGameInput | v2 | `GetCurrentReading` | partial | Gamepad seulement ; autres kinds -> READING_NOT_FOUND | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `held_facade_probe.cpp` (+6) |
 | IGameInput | v0 | `GetCurrentTimestamp` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `partial_facade_probe.cpp` |
 | IGameInput | v1 | `GetCurrentTimestamp` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `partial_facade_probe.cpp` |
 | IGameInput | v2 | `GetCurrentTimestamp` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `partial_facade_probe.cpp` |
@@ -26,16 +26,16 @@
 | IGameInput | v1 | `GetPreviousReading` | partial | Gamepad seulement ; historique global 512 | `facade_probe_v2.cpp`, `history_facade_probe.cpp`, `history_facade_probe_v1.cpp`, `stress_facade_common.hpp` |
 | IGameInput | v2 | `GetPreviousReading` | partial | Gamepad seulement ; historique global 512 | `facade_probe_v2.cpp`, `history_facade_probe.cpp`, `history_facade_probe_v1.cpp`, `stress_facade_common.hpp` |
 | IGameInput | v0 | `GetTemporalReading` | partial | borné par la dernière observation confirmée | `partial_facade_probe.cpp` |
-| IGameInput | v0 | `RegisterDeviceCallback` | partial | Gamepad ; autres kinds acceptés sans périphérique signalé (1.2) | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `held_facade_probe.cpp` (+3) |
-| IGameInput | v1 | `RegisterDeviceCallback` | partial | Gamepad ; autres kinds acceptés sans périphérique signalé (1.2) | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `held_facade_probe.cpp` (+3) |
-| IGameInput | v2 | `RegisterDeviceCallback` | partial | Gamepad ; autres kinds acceptés sans périphérique signalé (1.2) | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `held_facade_probe.cpp` (+3) |
+| IGameInput | v0 | `RegisterDeviceCallback` | partial | Gamepad ; autres kinds acceptés sans périphérique signalé (1.2) | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `held_facade_probe.cpp` (+4) |
+| IGameInput | v1 | `RegisterDeviceCallback` | partial | Gamepad ; autres kinds acceptés sans périphérique signalé (1.2) | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `held_facade_probe.cpp` (+4) |
+| IGameInput | v2 | `RegisterDeviceCallback` | partial | Gamepad ; autres kinds acceptés sans périphérique signalé (1.2) | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `held_facade_probe.cpp` (+4) |
 | IGameInput | v0 | `RegisterGuideButtonCallback` | partial | 1.5 : Guide lu par XInputGetStateEx ou SDL3 ; sans source, jeton réel jamais déclenché | `facade_probe_v0.cpp` |
 | IGameInput | v0 | `RegisterKeyboardLayoutCallback` | not_implemented |  | `stress_facade_probe_v1.cpp` |
 | IGameInput | v1 | `RegisterKeyboardLayoutCallback` | not_implemented |  | `stress_facade_probe_v1.cpp` |
 | IGameInput | v2 | `RegisterKeyboardLayoutCallback` | not_implemented |  | `stress_facade_probe_v1.cpp` |
-| IGameInput | v0 | `RegisterReadingCallback` | partial | Gamepad ; seuil analogique filtré, autres kinds acceptés sans rappel (1.2) | `facade_probe_v0.cpp`, `facade_probe_v2.cpp` |
-| IGameInput | v1 | `RegisterReadingCallback` | partial | Gamepad ; seuil analogique filtré, autres kinds acceptés sans rappel (1.2) | `facade_probe_v0.cpp`, `facade_probe_v2.cpp` |
-| IGameInput | v2 | `RegisterReadingCallback` | partial | Gamepad ; seuil analogique filtré, autres kinds acceptés sans rappel (1.2) | `facade_probe_v0.cpp`, `facade_probe_v2.cpp` |
+| IGameInput | v0 | `RegisterReadingCallback` | partial | Gamepad ; seuil analogique filtré, autres kinds acceptés sans rappel (1.2) | `facade_probe_v0.cpp`, `facade_probe_v2.cpp`, `joystick_facade_probe.cpp` |
+| IGameInput | v1 | `RegisterReadingCallback` | partial | Gamepad ; seuil analogique filtré, autres kinds acceptés sans rappel (1.2) | `facade_probe_v0.cpp`, `facade_probe_v2.cpp`, `joystick_facade_probe.cpp` |
+| IGameInput | v2 | `RegisterReadingCallback` | partial | Gamepad ; seuil analogique filtré, autres kinds acceptés sans rappel (1.2) | `facade_probe_v0.cpp`, `facade_probe_v2.cpp`, `joystick_facade_probe.cpp` |
 | IGameInput | v1 | `RegisterSystemButtonCallback` | partial | 1.5 : Guide (XInputGetStateEx/SDL3) et Share (SDL3) filtrés ; sans source, jamais déclenché | `facade_probe_v1.cpp` |
 | IGameInput | v2 | `RegisterSystemButtonCallback` | partial | 1.5 : Guide (XInputGetStateEx/SDL3) et Share (SDL3) filtrés ; sans source, jamais déclenché | `facade_probe_v1.cpp` |
 | IGameInput | v0 | `SetFocusPolicy` | partial | 1.3 : arrière-plan -> état neutre, vibrations coupées ; prudent (fail-open) ; optionnel depuis 1.4 (INI Honor, Ignore par défaut) ; drapeaux Exclusive/Guide/Share sans effet | `facade_probe_v0.cpp`, `facade_probe_v2.cpp` |
@@ -44,28 +44,28 @@
 | IGameInput | v0 | `StopCallback` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp` |
 | IGameInput | v1 | `StopCallback` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp` |
 | IGameInput | v2 | `StopCallback` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp` |
-| IGameInput | v0 | `UnregisterCallback` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `held_facade_probe.cpp` (+3) |
-| IGameInput | v1 | `UnregisterCallback` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `held_facade_probe.cpp` (+3) |
-| IGameInput | v2 | `UnregisterCallback` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `held_facade_probe.cpp` (+3) |
+| IGameInput | v0 | `UnregisterCallback` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `held_facade_probe.cpp` (+4) |
+| IGameInput | v1 | `UnregisterCallback` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `held_facade_probe.cpp` (+4) |
+| IGameInput | v2 | `UnregisterCallback` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `held_facade_probe.cpp` (+4) |
 | IGameInputDevice | v0 | `AcquireExclusiveRawDeviceAccess` | stub |  | — |
-| IGameInputDevice | v0 | `CreateForceFeedbackEffect` | partial | 1.5 : joysticks SDL3 avec retour haptique (11 effets selon le matériel) ; manettes : E_NOTIMPL | `facade_probe_v2.cpp` |
-| IGameInputDevice | v1 | `CreateForceFeedbackEffect` | partial | 1.5 : joysticks SDL3 avec retour haptique (11 effets selon le matériel) ; manettes : E_NOTIMPL | `facade_probe_v2.cpp` |
-| IGameInputDevice | v2 | `CreateForceFeedbackEffect` | partial | 1.5 : joysticks SDL3 avec retour haptique (11 effets selon le matériel) ; manettes : E_NOTIMPL | `facade_probe_v2.cpp` |
+| IGameInputDevice | v0 | `CreateForceFeedbackEffect` | partial | 1.5 : joysticks SDL3 avec retour haptique (11 effets selon le matériel) ; manettes : E_NOTIMPL | `facade_probe_v2.cpp`, `joystick_facade_probe.cpp` |
+| IGameInputDevice | v1 | `CreateForceFeedbackEffect` | partial | 1.5 : joysticks SDL3 avec retour haptique (11 effets selon le matériel) ; manettes : E_NOTIMPL | `facade_probe_v2.cpp`, `joystick_facade_probe.cpp` |
+| IGameInputDevice | v2 | `CreateForceFeedbackEffect` | partial | 1.5 : joysticks SDL3 avec retour haptique (11 effets selon le matériel) ; manettes : E_NOTIMPL | `facade_probe_v2.cpp`, `joystick_facade_probe.cpp` |
 | IGameInputDevice | v0 | `CreateRawDeviceReport` | not_implemented |  | — |
 | IGameInputDevice | v2 | `DirectInputEscape` | not_implemented |  | `facade_probe_v2.cpp` |
 | IGameInputDevice | v0 | `ExecuteRawDeviceIoControl` | not_implemented |  | — |
 | IGameInputDevice | v0 | `GetBatteryState` | partial | 1.5 : XInput (4 niveaux estimés) ou SDL3 (pourcentage) ; capacités en fraction, Unknown sans source | `facade_probe_v0.cpp`, `stress_facade_probe.cpp` |
-| IGameInputDevice | v0 | `GetDeviceInfo` | partial | famille HID, usage 1/5, identité de session, labels Xbox | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `hybrid_facade_probe.cpp` |
-| IGameInputDevice | v1 | `GetDeviceInfo` | partial | famille HID, usage 1/5, identité de session, labels Xbox | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `hybrid_facade_probe.cpp` |
-| IGameInputDevice | v2 | `GetDeviceInfo` | partial | famille HID, usage 1/5, identité de session, labels Xbox | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `hybrid_facade_probe.cpp` |
+| IGameInputDevice | v0 | `GetDeviceInfo` | partial | famille HID, usage 1/5, identité de session, labels Xbox | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `hybrid_facade_probe.cpp` (+1) |
+| IGameInputDevice | v1 | `GetDeviceInfo` | partial | famille HID, usage 1/5, identité de session, labels Xbox | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `hybrid_facade_probe.cpp` (+1) |
+| IGameInputDevice | v2 | `GetDeviceInfo` | partial | famille HID, usage 1/5, identité de session, labels Xbox | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `hybrid_facade_probe.cpp` (+1) |
 | IGameInputDevice | v0 | `GetDeviceStatus` | partial | Connected/InputEnabled seulement | `facade_probe_v2.cpp`, `hybrid_facade_probe.cpp` |
 | IGameInputDevice | v1 | `GetDeviceStatus` | partial | Connected/InputEnabled seulement | `facade_probe_v2.cpp`, `hybrid_facade_probe.cpp` |
 | IGameInputDevice | v2 | `GetDeviceStatus` | partial | Connected/InputEnabled seulement | `facade_probe_v2.cpp`, `hybrid_facade_probe.cpp` |
 | IGameInputDevice | v2 | `GetHapticInfo` | partial | 1.4 : aucun haptique avancé -> GAMEINPUT_E_HAPTIC_INFO_NOT_FOUND | `facade_probe_v2.cpp` |
 | IGameInputDevice | v0 | `GetRawDeviceFeature` | not_implemented |  | — |
-| IGameInputDevice | v0 | `IsForceFeedbackMotorPoweredOn` | partial | 1.5 : vrai pour le moteur 0 d'un joystick haptique connecté | — |
-| IGameInputDevice | v1 | `IsForceFeedbackMotorPoweredOn` | partial | 1.5 : vrai pour le moteur 0 d'un joystick haptique connecté | — |
-| IGameInputDevice | v2 | `IsForceFeedbackMotorPoweredOn` | partial | 1.5 : vrai pour le moteur 0 d'un joystick haptique connecté | — |
+| IGameInputDevice | v0 | `IsForceFeedbackMotorPoweredOn` | partial | 1.5 : vrai pour le moteur 0 d'un joystick haptique connecté | `joystick_facade_probe.cpp` |
+| IGameInputDevice | v1 | `IsForceFeedbackMotorPoweredOn` | partial | 1.5 : vrai pour le moteur 0 d'un joystick haptique connecté | `joystick_facade_probe.cpp` |
+| IGameInputDevice | v2 | `IsForceFeedbackMotorPoweredOn` | partial | 1.5 : vrai pour le moteur 0 d'un joystick haptique connecté | `joystick_facade_probe.cpp` |
 | IGameInputDevice | v0 | `PowerOff` | stub |  | — |
 | IGameInputDevice | v0 | `ReleaseExclusiveRawDeviceAccess` | stub |  | — |
 | IGameInputDevice | v0 | `SendInputSynchronizationHint` | stub |  | — |
@@ -83,36 +83,36 @@
 | IGameInputReading | v0 | `GetArcadeStickState` | partial | 1.5 : sticks arcade SDL3, correspondance heuristique | — |
 | IGameInputReading | v1 | `GetArcadeStickState` | partial | 1.5 : sticks arcade SDL3, correspondance heuristique | — |
 | IGameInputReading | v2 | `GetArcadeStickState` | partial | 1.5 : sticks arcade SDL3, correspondance heuristique | — |
-| IGameInputReading | v0 | `GetControllerAxisCount` | partial | 1.5 : joysticks SDL3 (volants, sticks, autres) ; 0 pour les manettes | — |
-| IGameInputReading | v1 | `GetControllerAxisCount` | partial | 1.5 : joysticks SDL3 (volants, sticks, autres) ; 0 pour les manettes | — |
-| IGameInputReading | v2 | `GetControllerAxisCount` | partial | 1.5 : joysticks SDL3 (volants, sticks, autres) ; 0 pour les manettes | — |
-| IGameInputReading | v0 | `GetControllerAxisState` | partial | 1.5 : joysticks SDL3, normalisé 0..1 | — |
-| IGameInputReading | v1 | `GetControllerAxisState` | partial | 1.5 : joysticks SDL3, normalisé 0..1 | — |
-| IGameInputReading | v2 | `GetControllerAxisState` | partial | 1.5 : joysticks SDL3, normalisé 0..1 | — |
-| IGameInputReading | v0 | `GetControllerButtonCount` | partial | 1.5 : joysticks SDL3 ; 0 pour les manettes | — |
-| IGameInputReading | v1 | `GetControllerButtonCount` | partial | 1.5 : joysticks SDL3 ; 0 pour les manettes | — |
-| IGameInputReading | v2 | `GetControllerButtonCount` | partial | 1.5 : joysticks SDL3 ; 0 pour les manettes | — |
-| IGameInputReading | v0 | `GetControllerButtonState` | partial | 1.5 : joysticks SDL3 | — |
-| IGameInputReading | v1 | `GetControllerButtonState` | partial | 1.5 : joysticks SDL3 | — |
-| IGameInputReading | v2 | `GetControllerButtonState` | partial | 1.5 : joysticks SDL3 | — |
-| IGameInputReading | v0 | `GetControllerSwitchCount` | partial | 1.5 : joysticks SDL3 (chapeaux) ; 0 pour les manettes | — |
-| IGameInputReading | v1 | `GetControllerSwitchCount` | partial | 1.5 : joysticks SDL3 (chapeaux) ; 0 pour les manettes | — |
-| IGameInputReading | v2 | `GetControllerSwitchCount` | partial | 1.5 : joysticks SDL3 (chapeaux) ; 0 pour les manettes | — |
-| IGameInputReading | v0 | `GetControllerSwitchState` | partial | 1.5 : joysticks SDL3, 8 directions | — |
-| IGameInputReading | v1 | `GetControllerSwitchState` | partial | 1.5 : joysticks SDL3, 8 directions | — |
-| IGameInputReading | v2 | `GetControllerSwitchState` | partial | 1.5 : joysticks SDL3, 8 directions | — |
+| IGameInputReading | v0 | `GetControllerAxisCount` | partial | 1.5 : joysticks SDL3 (volants, sticks, autres) ; 0 pour les manettes | `joystick_facade_probe.cpp` |
+| IGameInputReading | v1 | `GetControllerAxisCount` | partial | 1.5 : joysticks SDL3 (volants, sticks, autres) ; 0 pour les manettes | `joystick_facade_probe.cpp` |
+| IGameInputReading | v2 | `GetControllerAxisCount` | partial | 1.5 : joysticks SDL3 (volants, sticks, autres) ; 0 pour les manettes | `joystick_facade_probe.cpp` |
+| IGameInputReading | v0 | `GetControllerAxisState` | partial | 1.5 : joysticks SDL3, normalisé 0..1 | `joystick_facade_probe.cpp` |
+| IGameInputReading | v1 | `GetControllerAxisState` | partial | 1.5 : joysticks SDL3, normalisé 0..1 | `joystick_facade_probe.cpp` |
+| IGameInputReading | v2 | `GetControllerAxisState` | partial | 1.5 : joysticks SDL3, normalisé 0..1 | `joystick_facade_probe.cpp` |
+| IGameInputReading | v0 | `GetControllerButtonCount` | partial | 1.5 : joysticks SDL3 ; 0 pour les manettes | `joystick_facade_probe.cpp` |
+| IGameInputReading | v1 | `GetControllerButtonCount` | partial | 1.5 : joysticks SDL3 ; 0 pour les manettes | `joystick_facade_probe.cpp` |
+| IGameInputReading | v2 | `GetControllerButtonCount` | partial | 1.5 : joysticks SDL3 ; 0 pour les manettes | `joystick_facade_probe.cpp` |
+| IGameInputReading | v0 | `GetControllerButtonState` | partial | 1.5 : joysticks SDL3 | `joystick_facade_probe.cpp` |
+| IGameInputReading | v1 | `GetControllerButtonState` | partial | 1.5 : joysticks SDL3 | `joystick_facade_probe.cpp` |
+| IGameInputReading | v2 | `GetControllerButtonState` | partial | 1.5 : joysticks SDL3 | `joystick_facade_probe.cpp` |
+| IGameInputReading | v0 | `GetControllerSwitchCount` | partial | 1.5 : joysticks SDL3 (chapeaux) ; 0 pour les manettes | `joystick_facade_probe.cpp` |
+| IGameInputReading | v1 | `GetControllerSwitchCount` | partial | 1.5 : joysticks SDL3 (chapeaux) ; 0 pour les manettes | `joystick_facade_probe.cpp` |
+| IGameInputReading | v2 | `GetControllerSwitchCount` | partial | 1.5 : joysticks SDL3 (chapeaux) ; 0 pour les manettes | `joystick_facade_probe.cpp` |
+| IGameInputReading | v0 | `GetControllerSwitchState` | partial | 1.5 : joysticks SDL3, 8 directions | `joystick_facade_probe.cpp` |
+| IGameInputReading | v1 | `GetControllerSwitchState` | partial | 1.5 : joysticks SDL3, 8 directions | `joystick_facade_probe.cpp` |
+| IGameInputReading | v2 | `GetControllerSwitchState` | partial | 1.5 : joysticks SDL3, 8 directions | `joystick_facade_probe.cpp` |
 | IGameInputReading | v0 | `GetDevice` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v2.cpp`, `stress_facade_probe.cpp` |
 | IGameInputReading | v1 | `GetDevice` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v2.cpp`, `stress_facade_probe.cpp` |
 | IGameInputReading | v2 | `GetDevice` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v2.cpp`, `stress_facade_probe.cpp` |
 | IGameInputReading | v0 | `GetFlightStickState` | partial | 1.5 : joysticks de vol SDL3, correspondance heuristique | — |
 | IGameInputReading | v1 | `GetFlightStickState` | partial | 1.5 : joysticks de vol SDL3, correspondance heuristique | — |
 | IGameInputReading | v2 | `GetFlightStickState` | partial | 1.5 : joysticks de vol SDL3, correspondance heuristique | — |
-| IGameInputReading | v0 | `GetGamepadState` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `history_facade_probe.cpp` (+3) |
-| IGameInputReading | v1 | `GetGamepadState` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `history_facade_probe.cpp` (+3) |
-| IGameInputReading | v2 | `GetGamepadState` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `history_facade_probe.cpp` (+3) |
-| IGameInputReading | v0 | `GetInputKind` | implemented |  | `facade_probe_v2.cpp` |
-| IGameInputReading | v1 | `GetInputKind` | implemented |  | `facade_probe_v2.cpp` |
-| IGameInputReading | v2 | `GetInputKind` | implemented |  | `facade_probe_v2.cpp` |
+| IGameInputReading | v0 | `GetGamepadState` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `history_facade_probe.cpp` (+4) |
+| IGameInputReading | v1 | `GetGamepadState` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `history_facade_probe.cpp` (+4) |
+| IGameInputReading | v2 | `GetGamepadState` | implemented |  | `facade_probe_v0.cpp`, `facade_probe_v1.cpp`, `facade_probe_v2.cpp`, `history_facade_probe.cpp` (+4) |
+| IGameInputReading | v0 | `GetInputKind` | implemented |  | `facade_probe_v2.cpp`, `joystick_facade_probe.cpp` |
+| IGameInputReading | v1 | `GetInputKind` | implemented |  | `facade_probe_v2.cpp`, `joystick_facade_probe.cpp` |
+| IGameInputReading | v2 | `GetInputKind` | implemented |  | `facade_probe_v2.cpp`, `joystick_facade_probe.cpp` |
 | IGameInputReading | v0 | `GetKeyCount` | stub |  | `stress_facade_probe.cpp`, `stress_facade_probe_v1.cpp` |
 | IGameInputReading | v1 | `GetKeyCount` | stub |  | `stress_facade_probe.cpp`, `stress_facade_probe_v1.cpp` |
 | IGameInputReading | v2 | `GetKeyCount` | stub |  | `stress_facade_probe.cpp`, `stress_facade_probe_v1.cpp` |
@@ -123,9 +123,9 @@
 | IGameInputReading | v0 | `GetMouseState` | stub |  | — |
 | IGameInputReading | v1 | `GetMouseState` | stub |  | — |
 | IGameInputReading | v2 | `GetMouseState` | stub |  | — |
-| IGameInputReading | v0 | `GetRacingWheelState` | partial | 1.5 : volants SDL3, correspondance heuristique (axe 0 volant, 1-3 pédales) | — |
-| IGameInputReading | v1 | `GetRacingWheelState` | partial | 1.5 : volants SDL3, correspondance heuristique (axe 0 volant, 1-3 pédales) | — |
-| IGameInputReading | v2 | `GetRacingWheelState` | partial | 1.5 : volants SDL3, correspondance heuristique (axe 0 volant, 1-3 pédales) | — |
+| IGameInputReading | v0 | `GetRacingWheelState` | partial | 1.5 : volants SDL3, correspondance heuristique (axe 0 volant, 1-3 pédales) | `joystick_facade_probe.cpp` |
+| IGameInputReading | v1 | `GetRacingWheelState` | partial | 1.5 : volants SDL3, correspondance heuristique (axe 0 volant, 1-3 pédales) | `joystick_facade_probe.cpp` |
+| IGameInputReading | v2 | `GetRacingWheelState` | partial | 1.5 : volants SDL3, correspondance heuristique (axe 0 volant, 1-3 pédales) | `joystick_facade_probe.cpp` |
 | IGameInputReading | v0 | `GetRawReport` | stub |  | — |
 | IGameInputReading | v2 | `GetSensorsState` | partial | 1.5 : accéléromètre et gyroscope via SDL3, échantillonnés à la première demande v2 ; pas de boussole ni d'orientation | `facade_probe_v2.cpp` |
 | IGameInputReading | v0 | `GetSequenceNumber` | implemented |  | `facade_probe_v0.cpp` |
