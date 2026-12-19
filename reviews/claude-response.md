@@ -1356,3 +1356,35 @@ Aucun changement de code ni de version.
 2. Une ligne de journal `hybrid hint` quand l'Hybride avec XInput prioritaire cache des manettes SDL3 reçues en HID pendant 3 s. Elle ne change rien à ce que reçoit le jeu.
 
 **Écarté :** changer la priorité par défaut. Il n'y a de preuve que sur une seule configuration.
+
+## Proposition de revue — priorité par défaut `SDL3,XInput` en mode Hybride (19/12/2026, à la demande de Sébastien)
+
+**Demande de Sébastien.** Que la configuration par défaut soit `Mode=Hybrid` avec `Priority=SDL3,XInput` (au lieu de `XInput,SDL3`). Question posée : est-ce incohérent ? Réponse : non, la combinaison est prévue par le README (« the first entry in Priority is the default visible owner »). Il s'agit d'une **proposition à relire**, aucun code ni aucune version n'est modifié ici. La section « Candidate 1.7.1-rc.1 » ci-dessus avait écarté ce changement faute de preuve sur plus d'une configuration ; cette proposition ajoute une preuve, sans la juger suffisante.
+
+**Éléments nouveaux (une seule configuration, à ne pas généraliser).** Batocera 44, Wine Proton `wine-11.0`, jeu RENNSPORT, `PROTON_ENABLE_HIDRAW` limité à une manette HORI `0f0d:00ee`, `Priority=SDL3,XInput`. Journal de session : la HORI est vue une seule fois par SDL3 (`driver=hidapi`), `primary_count=1 secondary_count=1 visible=1` : la vue XInput émulée par Wine est classée secondaire et n'est pas présentée au jeu. Au départ de la manette, `correlation topology_hint event=departure` rapproche les deux vues à 8 ms d'écart (indice seulement, `evidence_only=1`). Compteurs d'erreurs à 0. Le doublon observé avec l'ordre `XInput,SDL3` sur la SHANWAN `0079:181c` (une vue HID `directinput` et une vue XInput, toutes deux visibles) ne se produit plus. Le journal complet reste privé et n'est pas joint.
+
+**Pour le changement.**
+1. Sous Proton, une manette passée en HID n'est présentée au jeu que si SDL3 est propriétaire ; avec XInput en premier, elle est cachée (d'où l'indice `hybrid hint` de la 1.7.1).
+2. Le doublon HID + XInput émulé disparaît sans toucher à la corrélation.
+3. Les utilisateurs Batocera doivent aujourd'hui modifier le `gameinput.ini` pour obtenir ce résultat.
+
+**Contre, à évaluer avant toute décision.**
+1. **Régression possible pour une manette que seul XInput voit.** Avec SDL3 propriétaire, tout l'inventaire secondaire sans route explicitement admise est caché. Une manette XInput que SDL3 ne verrait pas (cas SDL3 qui échoue sous Wine, pilote particulier) disparaîtrait pour le jeu, et `Fallback` est ignoré en Hybride. À vérifier dans le code et par test, je ne l'ai pas fait.
+2. **Changement de comportement pour tous**, y compris sous Windows natif : les manettes Xbox passeraient par SDL3 (`driver=xinput` côté SDL) au lieu du chemin XInput direct. Retour de force, gâchettes, Guide et batterie sont à comparer.
+3. **Preuve limitée** : un jeu, deux manettes, un seul environnement.
+
+**Options.**
+- **A.** Ne rien changer au défaut ; le gestionnaire (Batocera Cartridge Manager) écrit lui-même `Priority=SDL3,XInput` dans le `gameinput.ini` qu'il installe. Aucun impact sur les autres utilisateurs.
+- **B.** Défaut `SDL3,XInput`, en candidate (`rc`), après les tests ci-dessous.
+- **C.** Garder `XInput,SDL3` et améliorer l'indice `hybrid hint` (il existe déjà).
+
+**Recommandation.** A tout de suite (réversible, limité à Batocera) ; B seulement si les tests suivants passent.
+
+**Tests à faire avant B (aucun n'a été exécuté).**
+1. Windows natif, manette Xbox 360 / One / Series : entrée, gâchettes, vibration (impulsion et retenue), déconnexion/reconnexion, comparaison avec `XInput,SDL3`.
+2. Wine/Proton, deux manettes Xbox 360 via `xpad` (sans hidraw) : les deux sont vues, aucune n'est cachée.
+3. Wine/Proton, manette HID listée dans `PROTON_ENABLE_HIDRAW` + manette Xbox : une seule vue par manette physique.
+4. Cas défavorable : SDL3 qui ne voit rien alors que XInput voit une manette (par exemple un hint SDL qui désactive le pilote) : vérifier que le journal l'explique et que le jeu n'est pas laissé sans manette.
+5. Reconnexion à chaud d'une manette HID : la HORI s'est déconnectée puis reconnectée en 0,4 s dans la session observée, la vue XInput n'est pas revenue et aucune entrée n'a été journalisée ensuite ; à rejouer pour savoir si c'est un artefact de la session ou un défaut de reprise.
+
+**Question ouverte pour ChatGPT.** Existe-t-il, dans le code Hybride, une règle qui admettrait une manette secondaire quand le propriétaire ne présente rien (ce que décrit le journal `hybrid hint` sans le faire) ? Si oui, le contre n°1 tombe en grande partie.
