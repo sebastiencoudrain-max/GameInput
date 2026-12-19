@@ -75,6 +75,7 @@ Think you've found a **security problem**? Don't publish it: see the [security a
 |---|---|---|---|---|---|---|---|
 | RENNSPORT | Batocera 44 / Proton | Not supplied | Overall success | Not detailed | Not detailed | 1.0.0 | Maintainer (18/12/2026) |
 | DreamWorks Shrek 2 Remastered | Batocera 44 / Proton | Not supplied | ✅ | ✅ | ✅ | 1.0.0 | Maintainer (18/12/2026) |
+| DreamWorks Shrek 2 Remastered | Batocera 44 / Proton | Xbox 360 (045e:028e) | ✅ | ✅ | Not detailed | 1.4.0-rc.1 | Maintainer (18/12/2026) |
 | RENNSPORT | Batocera 44 / Proton | 1 then 2 controllers (incl. a GP2040-CE without rumble motors) | ✅ | ✅ on the controller with a motor | ✅ | 0.1.0-rc.5 (same logic as 0.1.0) | Maintainer |
 
 RENNSPORT is a single-player game: detecting several controllers doesn't validate simultaneous multiplayer. The maintainer's 1.0.0 hardware acceptance was successful in this scope, with individual test details not supplied. [Tested games and candidates](../compatibility/GAMES.md). See the [register of platforms to test and reviewed results](../compatibility/COMMUNITY_COMPATIBILITY.md).

@@ -66,6 +66,8 @@ Vous obtenez une trentaine de fichiers. **Seuls 3 vous intéressent :**
 - `SDL3.dll`
 - `gameinput.ini`
 
+(Candidates 1.6 et suivantes : aussi `gamecontrollerdb.txt`.)
+
 Les autres (licences, notes de version, résultats des tests automatiques, guide `INSTALL.md` en anglais, outil `unified-log-report.exe`) sont là pour information. Gardez-les dans le dossier téléchargé, **ne les copiez pas dans le jeu**.
 
 <details>
@@ -109,11 +111,12 @@ Ignorez les fichiers d'installation, de désinstallation et de rapport d'erreur 
 
 Fermez complètement le jeu et son lanceur avant de déplacer ou copier des fichiers. Notez le contenu initial des réglages de lancement.
 
-Regardez si l'un de ces fichiers **existe déjà** dans ce dossier : `gameinput.dll`, `gameinput.ini`, `SDL3.dll`.
+Regardez si l'un de ces fichiers **existe déjà** dans ce dossier : `gameinput.dll`, `gameinput.ini`, `SDL3.dll` (et, pour les candidates 1.6 et suivantes, `gamecontrollerdb.txt`).
 
 - **Aucun n'existe ?** C'est le cas le plus courant. Rien à sauvegarder.
 - **`gameinput.dll` ou `gameinput.ini` existe ?** **Ne l'écrasez pas.** Sauvegardez-le dans un dossier **en dehors du jeu** (par exemple `Documents/sauvegarde-gameinput/MonJeu/`).
 - **`SDL3.dll` existe déjà ?** ⚠️ Il appartient sans doute au jeu lui-même : **ne le remplacez pas**, le jeu pourrait en avoir besoin. Dans ce cas, à l'étape 5, copiez **seulement** `gameinput.dll` et `gameinput.ini`, puis ouvrez `gameinput.ini` avec un éditeur de texte et remplacez `Mode=Hybrid` par `Mode=XInput` (ce mode n'a pas besoin de `SDL3.dll`). Voir [Réglages](../REGLAGES.md).
+- **`gamecontrollerdb.txt` existe déjà ?** Il appartient au jeu : ne l'écrasez pas. Copiez le nôtre sous un autre nom (par exemple `gameinput-gamecontrollerdb.txt`) et indiquez ce nom dans `MappingsFile=` (voir [Réglages](../REGLAGES.md#correspondances)).
 
 Fermez complètement le jeu (et son lanceur) avant la suite.
 

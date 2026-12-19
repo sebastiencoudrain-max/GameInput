@@ -1322,3 +1322,23 @@ Branche `candidate/unified-1.7.0-rc.1`.
 **Non vérifié :**
 - conservation des commentaires par les fonctions de profil de Wine (Windows les garde, la CI le vérifie) ;
 - correction réelle des boutons de la HORI en DirectInput sous Proton.
+
+## Revue intégrale de la documentation (19/12/2026, à la demande de Sébastien)
+
+Branche `docs/revue-integrale-1.7`, état `main` f74f15d. Deux relectures indépendantes : documentation joueur FR/EN d'une part, documentation technique d'autre part. Liens et ancres vérifiés par script.
+
+**Point principal.** La doc disait « `Mode=SDL3` ou `Mode=Hybrid` » pour `MappingsFile` et `[SDL3Devices]`. Or en Hybride (XInput prioritaire), une manette que seul SDL3 voit (mode HID brut de Proton) n'est pas présentée au jeu. C'est maintenant précisé partout : il faut `Mode=SDL3` pour une manette reçue en HID. La section P de la recette le faisait déjà.
+
+**Autres corrections :**
+- pages joueur restées à la 1.0.0 (« manettes uniquement », « SDL3 observe seulement », trois fichiers à copier) : précision sur les candidates 1.5–1.7 et le fichier `gamecontrollerdb.txt` ;
+- sauvegarde et désinstallation de `gamecontrollerdb.txt` ;
+- exception des commentaires après `;` dans `[SDL3Devices]` ;
+- glossaire : HID, HIDAPI/DirectInput, correspondance ;
+- résultats Shrek 2 ajoutés (1.0.0 et candidates) là où ils manquaient ;
+- référence technique : rappels Guide/système et capteurs décrits comme jamais actifs alors qu'ils le sont depuis la 1.5 ; liens vers l'ancienne branche `Gameinput` ;
+- `INSTALL.md` et la recette figés sur 1.0.0/0.1.0 ; champ `inert=1` qui n'existe plus ;
+- pages historiques du moteur XInput indépendant présentées comme actuelles : bandeaux et statut stable 1.5.0 ;
+- feuille de route sans les candidates 1.1–1.7 ; chemins périmés vers `docs/AUDIT_*` ;
+- coquilles FR/EN.
+
+Aucun changement de code ni de version.

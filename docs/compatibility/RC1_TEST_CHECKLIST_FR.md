@@ -1,5 +1,7 @@
 # Recette physique GameInput2XInput 1.5.0-RC1 — Batocera 44
 
+> **Archive — moteur GameInput2XInput indépendant / historical standalone XInput guide.** Pour la version unifiée actuelle, voir [installation FR](../installer/README.md) / [current unified installation (EN)](../../unified/INSTALL.md).
+
 **Candidat, pas stable.** Utiliser les archives officielles de la [RC1](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.5.0-rc1). Choisir l'architecture de l'EXE du jeu (x64 pour PE32+ x86-64, x86 pour PE32 Intel 80386). Avant installation, jeu arrêté, vérifier le SHA256 de l'archive avec le manifeste et celui de gameinput.dll avec SHA256.txt interne. Conserver SOURCE.txt.
 
 ## Installation réversible

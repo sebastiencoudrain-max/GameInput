@@ -42,13 +42,13 @@ Le journal contient des informations techniques : version, réglages, manettes d
 ## Compatibilité
 
 ### Mon jeu est-il compatible ?
-Nous ne le savons pas encore pour la plupart des jeux. La lecture des manettes a été validée par le mainteneur sur **RENNSPORT** (Batocera 44, Proton) avec la RC5 (logique de 0.1.0). Le 18/12/2026, la recette 1.0.0 a également été confirmée par le mainteneur dans ce même périmètre. DreamWorks Shrek 2 Remastered a également été validé avec la 1.0.0 sur Batocera 44 / Proton, vibrations et reconnexion comprises. Voir les [jeux validés et candidats](compatibility/GAMES.md). Tout le reste est à tester, et votre essai compte. Voir le [tableau des résultats](SIGNALER_UN_RESULTAT.md#resultats).
+Nous ne le savons pas encore pour la plupart des jeux. La lecture des manettes a été validée par le mainteneur sur **RENNSPORT** (Batocera 44, Proton) avec la RC5 (logique de 0.1.0). Le 18/12/2026, la recette 1.0.0 a également été confirmée par le mainteneur dans ce même périmètre. DreamWorks Shrek 2 Remastered a aussi été validé avec la 1.0.0 sur Batocera 44 / Proton, vibrations et reconnexion comprises. Voir les [jeux validés et candidats](compatibility/GAMES.md). Tout le reste est à tester, et votre essai compte. Voir le [tableau des résultats](SIGNALER_UN_RESULTAT.md#resultats).
 
 ### Steam Deck ?
 La méthode d'installation est la même que pour tout Linux avec Steam : [guide Steam](installer/STEAM_LINUX.md#steam-deck-et-steamos). Elle n'a pas encore été testée sur Steam Deck par l'équipe.
 
 ### Quelles manettes ?
-Avec le réglage fourni, toute manette que Proton/Wine présente en **XInput** : c'est le cas des manettes Xbox, et souvent des autres (PlayStation, Switch Pro, 8BitDo…), selon votre système et le réglage Steam Input. Une manette que XInput ne voit pas peut être reconnue avec le réglage `Mode=SDL3` (voir [Réglages](REGLAGES.md)). La compatibilité réelle dépend de votre système et du jeu. Les **volants, pédaliers, joysticks de vol, claviers et souris** ne sont pas pris en charge par notre fichier.
+Avec le réglage fourni, toute manette que Proton/Wine présente en **XInput** : c'est le cas des manettes Xbox, et souvent des autres (PlayStation, Switch Pro, 8BitDo…), selon votre système et le réglage Steam Input. Une manette que XInput ne voit pas peut être reconnue avec le réglage `Mode=SDL3` (voir [Réglages](REGLAGES.md)). La compatibilité réelle dépend de votre système et du jeu. Avec la 1.0.0, les **volants, pédaliers, joysticks de vol, claviers et souris** ne sont pas pris en charge. Les candidates 1.5 à 1.7 ajoutent les volants et joysticks (avec retour de force), encore à tester ; claviers et souris restent non pris en charge.
 
 ### Plusieurs manettes / multijoueur local ?
 Plusieurs manettes peuvent être détectées (le mainteneur a testé avec deux). Le jeu à plusieurs **en même temps** n'a pas encore été vérifié.
@@ -63,13 +63,13 @@ Non testé. Notre fichier est conçu pour les jeux Windows sous Wine/Proton (Lin
 ## Utilisation
 
 ### Dois-je refaire l'installation après une mise à jour du jeu ?
-Parfois. Une mise à jour du jeu peut réorganiser son dossier ou remplacer des fichiers. Si la manette ne marche plus après une mise à jour, vérifiez que nos 3 fichiers sont toujours à côté du programme du jeu, et que la ligne de lancement est toujours présente.
+Parfois. Une mise à jour du jeu peut réorganiser son dossier ou remplacer des fichiers. Si la manette ne marche plus après une mise à jour, vérifiez que nos fichiers sont toujours à côté du programme du jeu, et que la ligne de lancement est toujours présente.
 
 ### Dois-je installer quelque chose d'autre (Visual C++, .NET…) ?
 Le runtime ne nécessite pas d'installation système supplémentaire dans le parcours prévu. Le jeu et son runner conservent leurs propres prérequis.
 
 ### Pourquoi y a-t-il une trentaine de fichiers dans l'archive, alors qu'il n'en faut que 3 ?
-Les autres sont les licences, les notes de version, le guide `INSTALL.md` (en anglais), un outil de rapport (`unified-log-report.exe`) et les résultats des tests automatiques, publiés par souci de transparence. Seuls `gameinput.dll`, `SDL3.dll` et `gameinput.ini` vont dans le dossier du jeu.
+Les autres sont les licences, les notes de version, le guide `INSTALL.md` (en anglais), un outil de rapport (`unified-log-report.exe`) et les résultats des tests automatiques, publiés par souci de transparence. Seuls `gameinput.dll`, `SDL3.dll` et `gameinput.ini` vont dans le dossier du jeu. À partir de la candidate 1.6, `gamecontrollerdb.txt` y va aussi.
 
 ### Puis-je utiliser la même installation pour plusieurs jeux ?
 Il faut copier les 3 fichiers **dans le dossier de chaque jeu**, et ajouter la ligne de lancement **pour chaque jeu**. C'est volontaire : chaque jeu reste indépendant.

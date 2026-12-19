@@ -1,16 +1,16 @@
 # Recette physique courante — GameInput unifié 1.7.0-rc.1 (FR)
 
-> Candidate : nouveautés par rapport à la 1.0.0 (stable, recommandée) : `CreateDispatcher` (1.1, section J), enregistrements de rappels acceptés (1.2, section K), politique de focus (1.3, section L, optionnelle depuis la 1.4) `GameInputInitialize` / API v2 (1.4, section M), bouton Guide, batterie, gyroscope, volants, sticks et retour de force (1.5, section N), fichier de correspondances SDL3 avec journal des appareils SDL (1.6, section O), et inscription des manettes HID avec choix du pilote (1.7, section P). Rejouer la non-régression 1.0 puis les sections J à P.
+> Candidate : nouveautés par rapport à la 1.0.0 (stable, recommandée) : `CreateDispatcher` (1.1, section J), enregistrements de rappels acceptés (1.2, section K), politique de focus (1.3, section L, optionnelle depuis la 1.4), `GameInputInitialize` / API v2 (1.4, section M), bouton Guide, batterie, gyroscope, volants, sticks et retour de force (1.5, section N), fichier de correspondances SDL3 avec journal des appareils SDL (1.6, section O), et inscription des manettes HID avec choix du pilote (1.7, section P). Rejouer la non-régression 1.0 puis les sections J à P.
 
 Document de recette vivant. Les recettes RC1–RC3 d’origine restent dans le dépôt pour traçabilité ; suivre ce fichier pour les essais de compatibilité de la version courante.
 
-La stable 0.1.0 reste la référence historique acceptée dans RENNSPORT sous Batocera 44/Proton. Le 18/12/2026, le mainteneur a confirmé le succès global de la recette 1.0.0 dans la même combinaison jeu/système/runner ; les détails par sous-test et la version exacte du runner ne sont pas fournis. Pour les nouvelles configurations, tester indépendamment ; vérifier en particulier les reconnexions, l’historique, la présence du bon numéro de version et la conservation des journaux des sessions précédentes. Les essais suivants forment une recette progressive, non une certification des systèmes non testés. Conserver RC5, RC4 et la DLL XInput indépendante séparément, sauvegarder les réglages du jeu, fermer RENNSPORT entre essais. Copier gameinput.dll, SDL3.dll et gameinput.ini (architecture de l'EXE). Sous Steam/Proton, utiliser exactement `WINEDLLOVERRIDES="gameinput=n,b" %command%` ; sous Batocera/UMU configurer l’environnement du runner. Voir [le guide d’installation](INSTALL.md). Garder Bluetooth Priority dans son état habituel ; noter son état dans le compte-rendu. Pas de modification du service.
+La stable 0.1.0 reste la référence historique acceptée dans RENNSPORT sous Batocera 44/Proton. Le 18/12/2026, le mainteneur a confirmé le succès global de la recette 1.0.0 dans la même combinaison jeu/système/runner ; les détails par sous-test et la version exacte du runner ne sont pas fournis. Pour les nouvelles configurations, tester indépendamment ; vérifier en particulier les reconnexions, l’historique, la présence du bon numéro de version et la conservation des journaux des sessions précédentes. Les essais suivants forment une recette progressive, non une certification des systèmes non testés. Conserver RC5, RC4 et la DLL XInput indépendante séparément, sauvegarder les réglages du jeu, fermer RENNSPORT entre essais. Copier gameinput.dll, SDL3.dll, gameinput.ini et gamecontrollerdb.txt (architecture de l'EXE). Sous Steam/Proton, utiliser exactement `WINEDLLOVERRIDES="gameinput=n,b" %command%` ; sous Batocera/UMU configurer l’environnement du runner. Voir [le guide d’installation](INSTALL.md). Garder Bluetooth Priority dans son état habituel ; noter son état dans le compte-rendu. Pas de modification du service.
 
 Renseigner : commit/artefact, architecture du véritable EXE, version de Batocera/Proton, modèles des manettes, USB/BT, état de Bluetooth Priority, jeu, priorité et INI exact. Conserver les logs par essai et distinguer un test non effectué d’un échec.
 
 ## A — non-régression (obligatoire)
 
-Mode=Hybrid, Correlation=Off, PairedOwner=Primary, ManualOwnership=false. D'abord Priority=XInput,SDL3 puis SDL3,XInput. Vérifier 3 visibles pour les 3 physiques, commandes, axes, vibrations, pas de sortie vers une autre manette, cycles démarrage/arrêt. Éteindre/reconnecter une manette à la fois et vérifier les événements. Refaire en Mode=XInput et Mode=SDL3 si nécessaire. Si échec, reprendre l’archive stable 0.1.0.
+Mode=Hybrid, Correlation=Off, PairedOwner=Primary, ManualOwnership=false. D'abord Priority=XInput,SDL3 puis SDL3,XInput. Vérifier 3 visibles pour les 3 physiques, commandes, axes, vibrations, pas de sortie vers une autre manette, cycles démarrage/arrêt. Éteindre/reconnecter une manette à la fois et vérifier les événements. Refaire en Mode=XInput et Mode=SDL3 si nécessaire. Si échec, reprendre l’archive stable 1.0.0 (recommandée).
 
 **Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :
 
@@ -91,8 +91,10 @@ Piste prioritaire distincte de RENNSPORT : [Proton #10366, DreamWorks Shrek 2 Re
 | RC2 | Lectures partielles, polling, impulsions | A–D |
 | RC3 | Annulation callbacks, fraîcheur temporelle, arrêt moteur prioritaire et diagnostics | A–G |
 | RC4 | Hints SDL, environnement, Held XInput opt-in | A–H ; I pour un jeu exigeant v1 |
+| 1.0.0 | Diagnostics avancés | A–I, RC5, 1.0 |
+| 1.1.0-rc.1 à 1.7.0-rc.1 | Voir l'en-tête | 1.0 puis J–P |
 
-Pour la RC4, suivre toutes les sections applicables. Un succès des simulations CI n’est pas une recette physique. Ne pas promouvoir sans décision explicite.
+Pour la candidate courante, suivre la non-régression 1.0 puis les sections J à P. Un succès des simulations CI n’est pas une recette physique. Ne pas promouvoir sans décision explicite.
 
 ## RC5 — session longue et historique multi-manettes
 
@@ -104,7 +106,7 @@ Pour la RC4, suivre toutes les sections applicables. Un succès des simulations 
 
 ## 1.0 — session prolongée et validation des diagnostics
 
-- Démarrer avec le mode conservateur fourni. Vérifier `runtime_info`, la version 1.0.0, l'architecture et `backend selected`.
+- Démarrer avec le mode conservateur fourni. Vérifier `runtime_info`, le numéro de version de la DLL testée (1.7.0-rc.1 pour cette candidate), l'architecture et `backend selected`.
 - Si besoin utiliser `[Logging] MaxFileMiB=256`, `HeartbeatMs=1000` ; conserver tous les fichiers, confirmer que deux lancements produisent deux journaux sans écrasement.
 - Sur une session longue : activité simultanée, inactivité/réveil GP2040-CE, manette motorisée et tests de reconnexion. Relever les erreurs et anomalies observées, sans assimiler absence de moteur à une panne.
 - Vérifier le rapport local `unified-log-report.exe` et transmettre les journaux bruts uniquement dans le canal privé. Un jeu peut quitter sans `final=1`. Les métriques polling/rumble ne prouvent pas la perception physique.
@@ -122,9 +124,9 @@ Pour la RC4, suivre toutes les sections applicables. Un succès des simulations 
 ## K — 1.2.0-rc.1 : enregistrements de rappels acceptés
 
 - **Non-régression** : RENNSPORT / Batocera 44 / Proton, configuration habituelle ; commandes, vibrations, reconnexion, fermeture. Vérifier qu'aucune réactivité ne change (seuil 0 = comportement 1.1 inchangé).
-- **Journal** : chercher `reading callback registered … analog_threshold=` (un jeu demande-t-il un seuil ?), `device callback registered … gamepad=0` (enregistrement pour clavier, souris ou contrôleur générique), `guide button callback registered … inert=1` / `system button callback registered … inert=1`, et les lignes `api_gap` correspondantes. Leur présence prouve qu'un jeu utilise ces voies ; les rapporter (journal privé).
+- **Journal** : chercher `reading callback registered … analog_threshold=` (un jeu demande-t-il un seuil ?), `device callback registered … gamepad=0` (enregistrement pour clavier, souris ou contrôleur générique), `guide button callback registered token=… filter=…` / `system button callback registered token=… filter=…`, et les lignes `api_gap` correspondantes. Leur présence prouve qu'un jeu utilise ces voies ; les rapporter (journal privé).
 - **Jeu qui échouait** : si un jeu ne détectait pas la manette en 1.0/1.1 et que le journal montrait `api_gap name=v0_reading_callback_threshold`, `v0_device_callback_non_gamepad` ou `v0_guide_button_callback`, le retester en 1.2 à configuration identique.
-- **Limites** : le bouton Guide/Xbox et les boutons système ne sont toujours pas transmis au jeu ; clavier, souris et volants non plus.
+- **Limites (1.2)** : le bouton Guide/Xbox, les boutons système et les volants n'étaient pas transmis ; ils le sont depuis la 1.5 (section N). Clavier et souris restent absents.
 
 **Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :
 
@@ -145,7 +147,7 @@ Pour la RC4, suivre toutes les sections applicables. Un succès des simulations 
 - **Non-régression** : RENNSPORT / Batocera 44 / Proton, configuration habituelle ; commandes, vibrations, reconnexion, fermeture.
 - **Journal, nouvelles preuves** : chercher `GameInputInitialize iid=` (le jeu passe par l'entrée des SDK récents : noter `api=` et `hr=`) et `api v2 interface acquired` (le jeu utilise l'API v2). Une ligne `api=unsupported` signale un jeu qui demande la v3/v4 : la rapporter (journal privé), c'est la preuve qui décidera d'une éventuelle prise en charge.
 - **Jeu qui échouait** : un jeu dont le journal 1.0–1.3 montrait `QueryInterface unsupported IID=bbaa66d2-…` (v2) est à retester.
-- **Limites** : capteurs, haptique avancée et `DirectInputEscape` signalés absents ; API v3/v4 non fournies ; un jeu qui embarque son propre runtime GameInput peut ne pas charger notre DLL.
+- **Limites (1.4)** : capteurs (fournis depuis la 1.5, section N), haptique avancée et `DirectInputEscape` signalés absents ; API v3/v4 non fournies ; un jeu qui embarque son propre runtime GameInput peut ne pas charger notre DLL.
 
 **Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :
 
@@ -176,7 +178,7 @@ But : faire fonctionner le mode HID brut de Proton (hidraw, SDL de Proton désac
 - **Fichier de correspondances** (fourni : base [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) du 17/12/2026, déjà activée par le `gameinput.ini` fourni) : la manette HORI Horipad Mini 4 (`0f0d:00ee`) y figure pour Windows avec un GUID DirectInput. Elle doit afficher `mapping=file` si elle arrive par `driver=directinput` ; par `hidapi`, SDL utilise son propre décodage et la ligne du fichier ne s'applique pas. Vérifier en jeu que les boutons sont aux bons endroits.
 - **Correspondance faite à la main** (si la HORI reste mal mappée) : copier son `guid` du journal et créer une ligne `guid,Nom,a:b1,b:b2,…,platform:Windows,` (outil conseillé : SDL2 Gamepad Tool, ou noter les numéros de boutons) ; l'ajouter en fin de fichier, relancer, vérifier `mapping=file`.
 - **Erreurs à rapporter** : `status=missing` (mauvais nom ou dossier), `status=too_large`, `status=sdl_failed` et la ligne `sdl mappings error:` qui suit.
-- **Désactivation** : `MappingsFile=` vide → plus de ligne `sdl mappings`, comportement 1.5.
+- **Désactivation** : `MappingsFile=` vide → plus de ligne `sdl mappings` ; les lignes `sdl device` et l'inscription `[SDL3Devices]` restent actives.
 - **Limites** : seules les lignes `platform:Windows` comptent (la DLL utilise le SDL Windows, même sous Wine) ; pas de Bluetooth en mode brut sous Proton ; le fichier n'est pas appliqué si `ShareSDL=true` avec un SDL déjà initialisé par le jeu.
 
 **Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :

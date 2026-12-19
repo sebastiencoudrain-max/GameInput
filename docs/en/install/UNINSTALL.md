@@ -13,11 +13,12 @@ In the folder where you copied them, delete **only the files you added**:
 - `gameinput.dll`
 - `SDL3.dll` (only if you added it)
 - `gameinput.ini`
+- `gamecontrollerdb.txt` (1.6 and later candidates, only if you added it)
 - the `gameinput-unified-….log` log files (optional, but they can take up space: up to 64 MiB each with the default setting)
 
 **Never delete the game's own original SDL3.dll if you left it in place**, especially in XInput mode.
 
-If you had **backed up an older file** (a `gameinput.dll`, `SDL3.dll` or `gameinput.ini` that already existed), put it back in place now.
+If you had **backed up an older file** (a `gameinput.dll`, `SDL3.dll`, `gameinput.ini` or `gamecontrollerdb.txt` that already existed), put it back in place now.
 
 ## 2. Remove the line added at launch
 

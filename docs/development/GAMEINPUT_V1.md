@@ -1,6 +1,6 @@
 # GameInput 1.5 — v0/v1 coverage and limitations
 
-Both interfaces use the archived Microsoft.GameInput 4.1.324 header contract; production v0 keeps the pinned historical header. Separate v1 views share identity and references with v0. The official SDK is a build-only dependency, not a linked runtime. Since unified 1.4.0-rc.1 a partial v2 view and `GameInputInitialize` are also provided (see `unified/README.md`); v3+ are not advertised.
+Both interfaces use the archived Microsoft.GameInput 4.1.324 header contract; production v0 keeps the pinned historical header. Separate v1 views share identity and references with v0. The official SDK is a build-only dependency, not a linked runtime. Since unified 1.4.0-rc.1 a partial v2 view and `GameInputInitialize` are also provided (see `unified/README.md`); v3+ are not advertised. The table below describes the standalone XInput 1.5 DLL; the unified candidates 1.1–1.5 add dispatcher, focus policy, Guide/system-button callbacks, sensors and wheels (see `unified/README.md`).
 
 | API/behavior | v0 default (one virtual device) | v0 multi | v1 default | v1 multi |
 |---|---|---|---|---|
