@@ -21,7 +21,7 @@ Une ligne qui commence par `;` est un commentaire : elle est ignorée.
 
 | Valeur | En clair | Quand l'utiliser |
 |---|---|---|
-| `Hybrid` | **Réglage fourni.** La manette est fournie au jeu par **XInput**. SDL3 démarre en parallèle, mais **seulement pour observer** et enrichir le journal (à partir des candidates 1.5, SDL3 présente aussi les volants et autres contrôleurs, voir section 5). Une manette que XInput ne voit pas (mode HID brut de Proton) n'est pas présentée au jeu : utilisez alors `Mode=SDL3`. Nécessite `SDL3.dll`. | Par défaut. |
+| `Hybrid` | **Réglage fourni.** La manette est fournie au jeu par **XInput**. SDL3 démarre en parallèle, mais **seulement pour observer** et enrichir le journal (à partir des candidates 1.5, SDL3 présente aussi les volants et autres contrôleurs, voir section 5). Une manette que XInput ne voit pas (mode HID brut de Proton) n'est pas présentée au jeu : utilisez alors `Mode=SDL3`, ou gardez `Mode=Hybrid` avec `Priority=SDL3,XInput` (SDL3 présente alors les manettes, XInput observe). Nécessite `SDL3.dll`. | Par défaut. |
 | `XInput` | XInput seul, la méthode la plus éprouvée sous Proton/Wine. Le jeu voit les mêmes manettes qu'en Hybride, mais **sans besoin de `SDL3.dll`**. | Si le jeu fournit déjà son propre `SDL3.dll`, ou si le journal signale un problème avec SDL3. |
 | `SDL3` | SDL3 seul : c'est **SDL3 qui fournit la manette** au jeu. Il reconnaît beaucoup de modèles. Nécessite `SDL3.dll`. | Si votre manette **n'est pas détectée** avec le réglage fourni (voir [Dépannage](DEPANNAGE.md#chargee-sans-manette)). |
 | `Auto` | Essaie la première méthode de la ligne `Priority=`, puis la seconde si la première **ne démarre pas** (pas si elle démarre sans trouver de manette). | Rarement utile pour un joueur. |
@@ -102,7 +102,7 @@ Voir [Dépannage → volant](DEPANNAGE.md#volant).
 <a id="correspondances"></a>
 ### 6. Manette mal reconnue (boutons mélangés) — `[SDL3]` `MappingsFile=` (candidates 1.6.0-rc.1 et suivantes)
 
-À partir de la candidate **1.6.0-rc.1**, notre fichier utilise une liste de correspondances de manettes au format [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB). C'est utile quand une manette est vue mais que ses boutons sont mélangés, ou quand elle n'est pas vue comme une manette, en particulier avec le mode HID brut de Proton (manette branchée en filaire). Cela ne fonctionne qu'avec `Mode=SDL3` ou `Mode=Hybrid`. Pour une manette que XInput ne voit pas (mode HID brut de Proton), utilisez `Mode=SDL3` : en Hybride, seules les manettes vues par XInput sont présentées au jeu, même si le fichier corrige leur correspondance.
+À partir de la candidate **1.6.0-rc.1**, notre fichier utilise une liste de correspondances de manettes au format [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB). C'est utile quand une manette est vue mais que ses boutons sont mélangés, ou quand elle n'est pas vue comme une manette, en particulier avec le mode HID brut de Proton (manette branchée en filaire). Cela ne fonctionne qu'avec `Mode=SDL3` ou `Mode=Hybrid`. Pour une manette que XInput ne voit pas (mode HID brut de Proton), utilisez `Mode=SDL3`, ou l'Hybride avec `Priority=SDL3,XInput` : avec le réglage fourni (`Priority=XInput,SDL3`), seules les manettes vues par XInput sont présentées au jeu, même si le fichier corrige leur correspondance.
 
 1. Copiez `gamecontrollerdb.txt` (fourni dans l'archive) **à côté de `gameinput.dll`**, comme les autres fichiers.
 2. Le `gameinput.ini` fourni contient déjà :
@@ -130,7 +130,7 @@ MappingsFile=gamecontrollerdb.txt
 0f0d:00ee=hidapi ; HORIPAD mini4
 ```
 
-- Pour que le jeu reçoive cette manette, utilisez `Mode=SDL3` (voir section 1) : en Hybride, elle est inscrite mais pas présentée au jeu.
+- Pour que le jeu reçoive cette manette, utilisez `Mode=SDL3`, ou l'Hybride avec `Priority=SDL3,XInput` (voir section 1) : avec le réglage fourni (`Priority=XInput,SDL3`), elle est inscrite mais pas présentée au jeu. Le journal le signale par une ligne `hybrid hint` (candidate 1.7.1).
 
 - Boutons mal placés avec `hidapi` ? Remplacez `hidapi` par `directinput`, enregistrez, relancez le jeu. SDL lit alors cette manette par DirectInput et peut utiliser sa ligne DirectInput de `gamecontrollerdb.txt`, si elle existe. Remettez `hidapi` pour revenir en arrière.
 - Pas pour les manettes Xbox : le pilote DirectInput de SDL les refuse, et la manette disparaîtrait.

@@ -572,6 +572,26 @@ jobs:
               $ini | Add-Content $log
             } finally { Pop-Location }
           }
+      - name: Verify the Hybrid hint for SDL3-only HID gamepads (1.7.1, fixture DLL)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $log = Join-Path $PWD 'package/HYBRID_HINT_TESTS.txt'
+          $dir = Join-Path $PWD 'hybrid-hint'
+          New-Item -ItemType Directory -Path $dir | Out-Null
+          Copy-Item fixtures/gameinput.dll,mapping_facade_probe.exe $dir
+          Copy-Item -LiteralPath $env:SDL_DLL -Destination "$dir/SDL3.dll"
+          Push-Location $dir
+          try {
+            $env:GAMEINPUT_UNIFIED_TEST_XINPUT = 'empty'
+            & .\mapping_facade_probe.exe hybridhint 2>&1 | Tee-Object -FilePath $log -Append
+            if ($LASTEXITCODE -ne 0) { throw "Hybrid hint probe failed: $LASTEXITCODE" }
+            $trace = Get-Content (Get-ChildItem 'gameinput-unified-*.log' -File).FullName
+            if (!($trace | Select-String -Quiet -Pattern 'backend selected=hybrid')) { throw 'Hybrid backend not selected' }
+            if (!($trace | Select-String -Quiet -SimpleMatch 'hybrid hint sdl3_only_hid_gamepads=1 xinput_devices=0: hidden from the game; use Mode=SDL3 or Priority=SDL3,XInput')) { throw 'Hybrid hint missing' }
+            if (@($trace | Select-String -SimpleMatch 'hybrid hint').Count -ne 1) { throw 'Hybrid hint repeated within one episode' }
+            $trace | Select-String 'hybrid (hint|primary)' | ForEach-Object { $_.Line } | Add-Content $log
+          } finally { Remove-Item Env:GAMEINPUT_UNIFIED_TEST_XINPUT -ErrorAction SilentlyContinue; Pop-Location }
       - name: Verify per-device partial inventory isolation in exclusive and conservative hybrid modes
         shell: pwsh
         run: |

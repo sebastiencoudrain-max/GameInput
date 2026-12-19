@@ -37,13 +37,19 @@ bool collect(gi::IGameInput* input,gi::GameInputKind kind,Collected& out){
 // written as SDL mapping GUIDs are: without CRC.
 constexpr char fixtureGuid[]="ff00000034120000127a000000007600";
 int main(int argc,char** argv){
-    CHECK(argc==2&&(std::strcmp(argv[1],"mapped")==0||std::strcmp(argv[1],"unmapped")==0||std::strcmp(argv[1],"community")==0));
+    CHECK(argc==2&&(std::strcmp(argv[1],"mapped")==0||std::strcmp(argv[1],"unmapped")==0||std::strcmp(argv[1],"community")==0||
+        std::strcmp(argv[1],"hybridhint")==0));
     const bool mapped=std::strcmp(argv[1],"mapped")==0;
+    // 1.7.1 (fixture DLL, empty XInput): Hybrid with XInput first hides the
+    // SDL3-only gamepad and must log the hint after its 3 s debounce.
+    const bool hint=std::strcmp(argv[1],"hybridhint")==0;
+    const bool mapsFile=mapped||hint;
     const bool community=std::strcmp(argv[1],"community")==0;   // shipped DB copied by CI; fixture not in it
     wchar_t ini[MAX_PATH]{};
     const auto length=GetFullPathNameW(L"gameinput.ini",MAX_PATH,ini,nullptr);
     CHECK(length&&length<MAX_PATH);
-    CHECK(WritePrivateProfileStringW(L"Backend",L"Mode",L"SDL3",ini));
+    CHECK(WritePrivateProfileStringW(L"Backend",L"Mode",hint?L"Hybrid":L"SDL3",ini));
+    if(hint)CHECK(WritePrivateProfileStringW(L"Backend",L"Priority",L"XInput,SDL3",ini));
     CHECK(WritePrivateProfileStringW(L"SDL3",L"ShareSDL",L"false",ini));
     CHECK(WritePrivateProfileStringW(L"Input",L"Joysticks",L"false",ini));
     CHECK(WritePrivateProfileStringW(L"Logging",L"Enabled",L"true",ini));
@@ -51,7 +57,7 @@ int main(int argc,char** argv){
         CHECK(GetFileAttributesW(L"gamecontrollerdb.txt")!=INVALID_FILE_ATTRIBUTES);
         CHECK(WritePrivateProfileStringW(L"SDL3",L"MappingsFile",L"gamecontrollerdb.txt",ini));
     }
-    if(mapped){
+    if(mapsFile){
         CHECK(WritePrivateProfileStringW(L"SDL3",L"MappingsFile",L"gamecontrollerdb.txt",ini));
         char db[1024]{};
         const int n=std::snprintf(db,sizeof(db),
@@ -81,7 +87,7 @@ int main(int argc,char** argv){
         char guid[33]{};SDL_GUIDToString(SDL_GetJoystickGUIDForID(id),guid,static_cast<int>(sizeof(guid)));
         std::printf("fixture guid=%s gamepad=%d\n",guid,static_cast<int>(SDL_IsGamepad(id)));
     }
-    CHECK(SDL_IsGamepad(id)==mapped);
+    CHECK(SDL_IsGamepad(id)==mapsFile);
     SDL_Joystick* joy=SDL_OpenJoystick(id);CHECK(joy);
     SDL_UpdateJoysticks();
     CHECK(pump()==S_OK);CHECK(pump()==S_OK);
@@ -97,7 +103,11 @@ int main(int argc,char** argv){
             CHECK(info->vendorId==0x1234&&info->productId==0x7a12&&(info->supportedInput&gi::GameInputKindGamepad));
         }
     }
-    if(mapped){   // a:b0 and leftx:a0 come from the file.
+    if(hint){     // hidden from the game; keep polling past the hint debounce
+        for(int i=0;i<40;++i){CHECK(pump()==S_OK);Sleep(100);}
+        Collected pads;CHECK(collect(input,gi::GameInputKindGamepad,pads)&&pads.devices.empty());
+        std::puts("Unified SDK v1 1.7.1 Hybrid hint PASS (SDL3-only gamepad hidden with XInput first)");
+    }else if(mapped){   // a:b0 and leftx:a0 come from the file.
         CHECK(SDL_SetJoystickVirtualButton(joy,0,true)&&SDL_SetJoystickVirtualAxis(joy,0,SDL_JOYSTICK_AXIS_MAX));
         SDL_UpdateJoysticks();
         CHECK(pump()==S_OK);CHECK(pump()==S_OK);

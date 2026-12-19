@@ -1,6 +1,6 @@
 # GameInput unifié
 
-> 🧪 **Candidate en test : GameInput unifié 1.7.0-rc.1** : les manettes reçues en HID sont inscrites dans `gameinput.ini`, avec le choix du pilote (HIDAPI ou DirectInput) manette par manette, en plus de la base de correspondances communautaire de la 1.6 et des volants, du retour de force, du bouton Xbox/Guide, de la batterie et du gyroscope de la 1.5 ([notes](unified/RELEASE_NOTES_1.7.0-rc.1.md)). La version recommandée reste la **1.0.0** ci-dessous.
+> 🧪 **Candidate en test : GameInput unifié 1.7.1-rc.1** : les manettes reçues en HID sont inscrites dans `gameinput.ini`, avec le choix du pilote (HIDAPI ou DirectInput) manette par manette, en plus de la base de correspondances communautaire de la 1.6 et des volants, du retour de force, du bouton Xbox/Guide, de la batterie et du gyroscope de la 1.5 ([notes](unified/RELEASE_NOTES_1.7.1-rc.1.md)). La version recommandée reste la **1.0.0** ci-dessous.
 
 ### Votre manette ne fonctionne pas dans un jeu Windows sous Linux ? Ce petit fichier peut régler ça.
 
@@ -57,7 +57,7 @@ Vous avez essayé ? **Partagez votre résultat**, même si ça n'a pas marché :
 <details>
 <summary><strong>🇬🇧 In English</strong></summary>
 
-> 🧪 **Candidate under test: GameInput unified 1.7.0-rc.1**: controllers received as HID are written to `gameinput.ini`, with a per-controller choice of driver (HIDAPI or DirectInput), on top of the 1.6 community mapping database and the 1.5 racing wheels, force feedback, Xbox/Guide button, battery and gyroscope ([notes](unified/RELEASE_NOTES_1.7.0-rc.1.md)). The recommended release is still **1.0.0** below.
+> 🧪 **Candidate under test: GameInput unified 1.7.1-rc.1**: controllers received as HID are written to `gameinput.ini`, with a per-controller choice of driver (HIDAPI or DirectInput), on top of the 1.6 community mapping database and the 1.5 racing wheels, force feedback, Xbox/Guide button, battery and gyroscope ([notes](unified/RELEASE_NOTES_1.7.1-rc.1.md)). The recommended release is still **1.0.0** below.
 
 ### Your controller doesn't work in a Windows game on Linux? This small file may fix it.
 
@@ -118,7 +118,7 @@ Developers: [technical reference](unified/README.md) · [short technical install
 
 | Version | Statut |
 |---|---|
-| GameInput unifié **1.7.0-rc.1** | Candidate en test (préversion, inclut 1.1 à 1.6). Nouveautés 1.5 à 1.7 sans recette physique. [Notes](unified/RELEASE_NOTES_1.7.0-rc.1.md) |
+| GameInput unifié **1.7.1-rc.1** | Candidate en test (préversion, inclut 1.1 à 1.7). Nouveautés 1.5 à 1.7 sans recette physique. [Notes](unified/RELEASE_NOTES_1.7.1-rc.1.md) |
 | GameInput unifié **0.1.0** | Version stable précédente, validée sur RENNSPORT / Batocera 44 (logique RC5). Solution de repli. |
 | GameInput2XInput **1.5.0** | Ancienne génération (XInput seul, un seul fichier), stable. [Guide séparé](https://github.com/sebastiencoudrain-max/GameInput/tree/master). Ne jamais la mélanger avec la version unifiée. |
 | GameInput2XInput 1.6.0 RC1 | [Préversion indépendante](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/v1.6.0-rc1). |
