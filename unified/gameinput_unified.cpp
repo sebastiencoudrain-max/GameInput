@@ -938,13 +938,15 @@ struct Runtime {
     std::vector<SDL_JoystickID> sdlLastIds; // last SDL_GetJoysticks result
     unsigned sdlDescribedLines=0;
     bool sdlLimitTraced=false;
+    unsigned sdlHidGamepads=0;                  // 1.7.1: SDL gamepads received as HID
+    unified::hid_preferences::HiddenHint hiddenHint;
     static constexpr unsigned sdlDescribeLimit=256;
-    void registerHidDevice(SDL_JoystickID id,const char* driver) {
 #ifdef GAMEINPUT_UNIFIED_TEST_TRANSPORT
-        constexpr bool testVirtual=true;    // fixture DLL only: SDL virtual joysticks stand in for HID
+    static constexpr bool testVirtual=true;    // fixture DLL only: SDL virtual joysticks stand in for HID
 #else
-        constexpr bool testVirtual=false;
+    static constexpr bool testVirtual=false;
 #endif
+    void registerHidDevice(SDL_JoystickID id,const char* driver) {
         namespace hp=unified::hid_preferences;
         if(!sdlRegisterDevices||sdlIniPath.empty()||!hp::registrable(driver,testVirtual))return;
         const hp::Id device{SDL_GetJoystickVendorForID(id),SDL_GetJoystickProductForID(id)};
@@ -980,6 +982,13 @@ struct Runtime {
         if(static_cast<std::size_t>(count)==sdlLastIds.size()&&std::equal(sdlLastIds.begin(),sdlLastIds.end(),ids.get(),ids.get()+count))return;
         sdlLastIds.assign(ids.get(),ids.get()+count);
         const std::set<SDL_JoystickID> present(ids.get(),ids.get()+count);
+        sdlHidGamepads=0;
+        for(const auto id:present){
+            if(!id||!SDL_IsGamepad(id))continue;
+            char g[33]{};
+            SDL_GUIDToString(SDL_GetJoystickGUIDForID(id),g,static_cast<int>(sizeof(g)));
+            if(unified::hid_preferences::registrable(unified::sdl_mappings::driverName(g),testVirtual))++sdlHidGamepads;
+        }
         for(auto it=sdlSeen.begin();it!=sdlSeen.end();){
             if(present.count(*it)){++it;continue;}
             if(sdlDescribed.erase(*it))trace("sdl device gone id=%u",static_cast<unsigned>(*it));
@@ -1334,6 +1343,9 @@ struct Runtime {
             frame.access==Access::incomplete?unified::PollOutcome::partial:unified::PollOutcome::failed);
         reportXInput();
         if(backend&&(diagnosticsEnabled||sdlRegisterDevices))scanSdlDevices();
+        if(hybridPort&&diagnosticsEnabled&&hybridPrimary==unified::Mode::xinput&&
+            hiddenHint.update(hybridPort->status().primaryCount==0&&sdlHidGamepads>0,micros()))
+            trace("hybrid hint sdl3_only_hid_gamepads=%u xinput_devices=0: hidden from the game; use Mode=SDL3 or Priority=SDL3,XInput",sdlHidGamepads);
         if(hybridPort){
             const auto now=micros();
             if(hybridPort->status().stopPending){

@@ -1342,3 +1342,17 @@ Branche `docs/revue-integrale-1.7`, état `main` f74f15d. Deux relectures indép
 - coquilles FR/EN.
 
 Aucun changement de code ni de version.
+
+## Candidate 1.7.1-rc.1 — indice Hybride pour les manettes reçues en HID (19/12/2026, à la demande de Sébastien)
+
+**Question de Sébastien.** Le mode Hybride pourrait-il regarder d'abord SDL3, puis XInput si SDL3 ne voit rien ? Changer l'ordre de priorité changerait-il le comportement ?
+
+**Réponse.**
+- `Priority=SDL3,XInput` fait déjà « SDL3 d'abord » : SDL3 présente les manettes au jeu, XInput observe. Ses journaux du 18/12 avec cet ordre (Shrek 2 et RENNSPORT) ne montrent aucune erreur.
+- Une bascule manette par manette, ou la publication automatique des manettes que seul SDL3 voit, créerait des doublons dans le mode Proton habituel. Exemple : la HORI `0f0d:00ee` est vue à la fois par XInput et par SDL3 (journal 232-1451380).
+
+**Retenu, à sa demande :**
+1. La documentation donne les deux solutions : `Mode=SDL3`, ou l'Hybride avec `Priority=SDL3,XInput`.
+2. Une ligne de journal `hybrid hint` quand l'Hybride avec XInput prioritaire cache des manettes SDL3 reçues en HID pendant 3 s. Elle ne change rien à ce que reçoit le jeu.
+
+**Écarté :** changer la priorité par défaut. Il n'y a de preuve que sur une seule configuration.

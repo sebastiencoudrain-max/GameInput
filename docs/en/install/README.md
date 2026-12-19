@@ -41,6 +41,6 @@ Every guide ends with the same simple check: **a new `gameinput-unified-….log`
 | GameInput unified 0.1.0 (previous stable) | Fallback if 1.0.0 causes problems: it keeps the RC5 logic tested on RENNSPORT / Batocera 44 / Proton. Same installation. [Release page](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/gameinput-unified-0.1.0). |
 | GameInput2XInput 1.5.0 (older generation, a single file) | Plan B if the unified version doesn't work with your game. [Its guide is separate](https://github.com/sebastiencoudrain-max/GameInput/tree/master). Never mix the two. |
 
-The other downloads on the releases page (SDL3 POC, HID, Steam Input, guided probe…) are **experiments for developers**: ignore them. The "GameInput unified 1.x.0-rc.N" pre-releases (currently 1.7.0-rc.1) are candidates under test for volunteers, with no hardware acceptance of their new features yet.
+The other downloads on the releases page (SDL3 POC, HID, Steam Input, guided probe…) are **experiments for developers**: ignore them. The "GameInput unified 1.x.0-rc.N" pre-releases (currently 1.7.1-rc.1) are candidates under test for volunteers, with no hardware acceptance of their new features yet.
 
 The archive also contains a short technical guide in English: [INSTALL.md](../../../unified/INSTALL.md).

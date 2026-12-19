@@ -58,6 +58,25 @@ int main(){
         const auto empty=parseSection("");
         CHECK(empty.entries==0&&empty.known.empty()&&empty.directinput.empty());
     }
+    {   // 1.7.1 Hybrid hint: debounce, one line per episode, session cap.
+        HiddenHint h;
+        CHECK(!h.update(false,0));
+        CHECK(!h.update(true,1000000));                       // starts the episode
+        CHECK(!h.update(true,1000000+HiddenHint::delayUs-1));
+        CHECK(h.update(true,1000000+HiddenHint::delayUs));    // logged once
+        CHECK(!h.update(true,1000000+2*HiddenHint::delayUs));
+        CHECK(!h.update(false,9000000));                      // cleared
+        CHECK(!h.update(true,10000000));                      // new episode, new debounce
+        CHECK(h.update(true,10000000+HiddenHint::delayUs));
+        CHECK(h.hints==2);
+        CHECK(!h.update(true,20000000)&&!h.update(false,20000001));
+        HiddenHint quick;                                     // a short race never logs
+        CHECK(!quick.update(true,0)&&!quick.update(true,HiddenHint::delayUs/2)&&!quick.update(false,HiddenHint::delayUs/2+1));
+        CHECK(!quick.update(true,HiddenHint::delayUs));
+        HiddenHint capped;std::uint64_t t=0;unsigned logged=0;
+        for(unsigned i=0;i<20;++i){capped.update(true,t);t+=HiddenHint::delayUs;if(capped.update(true,t))++logged;capped.update(false,++t);}
+        CHECK(logged==HiddenHint::maxHints);
+    }
     std::puts("Unified 1.7 HID preferences PASS (keys, driver word, registration value, section, SDL ignore list)");
     return 0;
 }

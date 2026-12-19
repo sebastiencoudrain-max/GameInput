@@ -21,7 +21,7 @@ A line starting with `;` is a comment: it is ignored.
 
 | Value | In plain words | When to use it |
 |---|---|---|
-| `Hybrid` | **Provided setting.** The controller is provided to the game by **XInput**. SDL3 starts alongside it, but **only to observe** and enrich the log (from the 1.5 candidates on, SDL3 also presents wheels and other controllers, see section 5). A controller XInput doesn't see (Proton's raw HID mode) is not presented to the game: use `Mode=SDL3` then. Requires `SDL3.dll`. | Default. |
+| `Hybrid` | **Provided setting.** The controller is provided to the game by **XInput**. SDL3 starts alongside it, but **only to observe** and enrich the log (from the 1.5 candidates on, SDL3 also presents wheels and other controllers, see section 5). A controller XInput doesn't see (Proton's raw HID mode) is not presented to the game: use `Mode=SDL3` then, or keep `Mode=Hybrid` with `Priority=SDL3,XInput` (SDL3 then presents the controllers, XInput observes). Requires `SDL3.dll`. | Default. |
 | `XInput` | XInput only, the most proven method under Proton/Wine. The game sees the same controllers as in Hybrid, but **without needing `SDL3.dll`**. | If the game already ships its own `SDL3.dll`, or if the log reports a problem with SDL3. |
 | `SDL3` | SDL3 only: **SDL3 provides the controller** to the game. It recognizes many models. Requires `SDL3.dll`. | If your controller **isn't detected** with the provided setting (see [Troubleshooting](TROUBLESHOOTING.md#loaded-no-controller)). |
 | `Auto` | Tries the first method on the `Priority=` line, then the second one if the first **fails to start** (not if it starts but finds no controller). | Rarely useful for a player. |
@@ -102,7 +102,7 @@ See [Troubleshooting → wheel](TROUBLESHOOTING.md#wheel).
 <a id="mappings"></a>
 ### 6. Badly recognized controller (mixed-up buttons) — `[SDL3]` `MappingsFile=` (1.6.0-rc.1 candidate and later)
 
-From the **1.6.0-rc.1** candidate on, our file uses a list of controller mappings in the [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) format. This helps when a controller is seen but its buttons are mixed up, or when it is not seen as a controller at all, especially with Proton's raw HID mode (wired controller). It only works with `Mode=SDL3` or `Mode=Hybrid`. For a controller XInput doesn't see (Proton's raw HID mode), use `Mode=SDL3`: in Hybrid, only controllers seen by XInput are presented to the game, even if the file fixes their mapping.
+From the **1.6.0-rc.1** candidate on, our file uses a list of controller mappings in the [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) format. This helps when a controller is seen but its buttons are mixed up, or when it is not seen as a controller at all, especially with Proton's raw HID mode (wired controller). It only works with `Mode=SDL3` or `Mode=Hybrid`. For a controller XInput doesn't see (Proton's raw HID mode), use `Mode=SDL3`, or Hybrid with `Priority=SDL3,XInput`: with the provided setting (`Priority=XInput,SDL3`), only controllers seen by XInput are presented to the game, even if the file fixes their mapping.
 
 1. Copy `gamecontrollerdb.txt` (provided in the archive) **next to `gameinput.dll`**, like the other files.
 2. The provided `gameinput.ini` already contains:
@@ -130,7 +130,7 @@ From the **1.7.0-rc.1** candidate on, when a controller arrives as raw data (Pro
 0f0d:00ee=hidapi ; HORIPAD mini4
 ```
 
-- For the game to receive that controller, use `Mode=SDL3` (see section 1): in Hybrid it is written but not presented to the game.
+- For the game to receive that controller, use `Mode=SDL3`, or Hybrid with `Priority=SDL3,XInput` (see section 1): with the provided setting (`Priority=XInput,SDL3`), it is written but not presented to the game. The log says so with a `hybrid hint` line (1.7.1 candidate).
 
 - Buttons in the wrong places with `hidapi`? Replace `hidapi` with `directinput`, save, restart the game. SDL then reads that controller through DirectInput and can use its DirectInput line of `gamecontrollerdb.txt`, if there is one. Put `hidapi` back to undo.
 - Not for Xbox controllers: SDL's DirectInput driver refuses them, and the controller would disappear.

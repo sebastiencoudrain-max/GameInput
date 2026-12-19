@@ -123,6 +123,26 @@ inline Preferences parseSection(std::string_view text) {
     return p;
 }
 
+// 1.7.1: Hybrid with XInput first only presents XInput controllers. When
+// XInput sees none while SDL3 sees gamepads received as HID (Proton raw HID
+// mode), those are hidden from the game: log a hint once the situation has
+// lasted delayUs (startup and hot-plug races), again only after it cleared,
+// at most maxHints times per session. Evidence only, no routing change.
+struct HiddenHint {
+    static constexpr std::uint64_t delayUs=3000000;
+    static constexpr unsigned maxHints=8;
+    std::uint64_t since=0;
+    bool active=false,traced=false;
+    unsigned hints=0;
+    // true when the caller should log now.
+    bool update(bool hidden,std::uint64_t nowUs) noexcept {
+        if(!hidden){active=false;traced=false;return false;}
+        if(!active){active=true;since=nowUs;}
+        if(traced||hints>=maxHints||nowUs-since<delayUs)return false;
+        traced=true;++hints;return true;
+    }
+};
+
 // SDL_HINT_HIDAPI_IGNORE_DEVICES format: "0xVVVV/0xPPPP,0xVVVV/0xPPPP".
 inline std::string ignoreList(const std::vector<Id>& ids) {
     std::string out;
