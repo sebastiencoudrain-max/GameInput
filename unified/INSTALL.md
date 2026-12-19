@@ -4,9 +4,9 @@
 
 ## Choose the correct archive / Choisir l'archive
 
-- `gameinput-unified-1.0.0-x64.zip` for a 64-bit **game executable**, `gameinput-unified-1.0.0-x86.zip` for a 32-bit executable. The OS or launcher architecture does not determine the correct DLL.
+- `gameinput-unified-<version>-x64.zip` for a 64-bit **game executable**, `gameinput-unified-<version>-x86.zip` for a 32-bit executable (stable 1.0.0 recommended; latest candidate 1.7.0-rc.1). The OS or launcher architecture does not determine the correct DLL.
 - Back up any existing game-local `gameinput.dll`, `gameinput.ini` and launch settings before replacing them. Do not overwrite or remove a game's own `SDL3.dll`; leave it in place and use `Mode=XInput` instead. Do not install to Windows System32/SysWOW64 or modify Wine's system DLLs. Close the game before changing files.
-- Extract `gameinput.dll`, `SDL3.dll` (pinned matching architecture, needed for SDL3/Hybrid) and `gameinput.ini` next to the executable that actually loads GameInput. For an Unreal Engine game this may be the shipping executable under `Binaries/Win64`, not the root launcher. Keep the filenames. The unified archive already contains **`gameinput.dll`**; no renaming is needed. If using the separate legacy GameInput2XInput package containing `gameinput2xinput.dll`, rename that legacy DLL to `gameinput.dll` instead. Do not combine the two replacement DLLs.
+- Extract `gameinput.dll`, `SDL3.dll` (pinned matching architecture, needed for SDL3/Hybrid), `gameinput.ini` and, from 1.6, `gamecontrollerdb.txt` next to the executable that actually loads GameInput. For an Unreal Engine game this may be the shipping executable under `Binaries/Win64`, not the root launcher. Keep the filenames. The unified archive already contains **`gameinput.dll`**; no renaming is needed. If using the separate legacy GameInput2XInput package containing `gameinput2xinput.dll`, rename that legacy DLL to `gameinput.dll` instead. Do not combine the two replacement DLLs.
 
 Example:
 
@@ -16,6 +16,7 @@ Game/Binaries/Win64/
   gameinput.dll
   SDL3.dll
   gameinput.ini
+  gamecontrollerdb.txt   (1.6 and later)
 ```
 
 ## Installation with Wine / Proton (essential)
@@ -58,9 +59,9 @@ Copy the appropriate files beside the correct EXE (see the SDL3 exception above)
 
 ## Configuration and verification
 
-Use the supplied `gameinput.ini`: Hybrid, XInput first, correlation observation only, Pulse rumble. To compare a particular provider, set `Mode=XInput`, `Mode=SDL3`, `Mode=Auto` or `Mode=Hybrid` and restart the game. Follow [README.md](README.md) for all settings; avoid enabling adaptive ownership or Held by default.
+Use the supplied `gameinput.ini`: Hybrid, XInput first, correlation observation only, Pulse rumble, the community `gamecontrollerdb.txt` (1.6+) and, from 1.7, `RegisterDevices=true`: in SDL3/Hybrid the DLL appends controllers SDL receives as HID to `[SDL3Devices]` of this INI (the game folder must be writable; existing lines are never rewritten). A controller only SDL3 sees (Proton raw HID mode) reaches the game with `Mode=SDL3`, not Hybrid. To compare a particular provider, set `Mode=XInput`, `Mode=SDL3`, `Mode=Auto` or `Mode=Hybrid` and restart the game. Follow [README.md](README.md) for all settings; avoid enabling adaptive ownership or Held by default.
 
-Launch and close the game. With `[Logging] Enabled=true` (default), a new file `gameinput-unified-<PID>-<start tick>.log` appears in the DLL directory **if the DLL's factory ran and the directory is writable**. Check `GameInput unified 1.0.0 requested=...`, `runtime_info` (architecture, Wine indication and exact build), and `backend selected=...`. Missing or old logs do not prove a specific cause: verify the actual executable directory and x86/x64, that the game uses GameInput, the override and write access. `n,b` can fall back to builtin if the local DLL cannot load. If needed, use the existing runner's DLL-load diagnostics (`WINEDEBUG=+loaddll` temporarily, locally) and stop verbose tracing afterwards. Never copy a log from an earlier session as proof of the new one.
+Launch and close the game. With `[Logging] Enabled=true` (default), a new file `gameinput-unified-<PID>-<start tick>.log` appears in the DLL directory **if the DLL's factory ran and the directory is writable**. Check `GameInput unified <version> requested=...` (for example `1.7.0-rc.1`), `runtime_info` (architecture, Wine indication and exact build), and `backend selected=...`. Missing or old logs do not prove a specific cause: verify the actual executable directory and x86/x64, that the game uses GameInput, the override and write access. `n,b` can fall back to builtin if the local DLL cannot load. If needed, use the existing runner's DLL-load diagnostics (`WINEDEBUG=+loaddll` temporarily, locally) and stop verbose tracing afterwards. Never copy a log from an earlier session as proof of the new one.
 
 ## Collect diagnostics / Collecter les journaux
 
@@ -85,4 +86,4 @@ For Wine, use the existing runner to execute the utility or run its portable sou
 
 ## Rollback
 
-Close the game, remove only the files you installed and restore every saved game-local file (never remove a game's own SDL3.dll), remove only our `gameinput=n,b` override if no longer needed, and keep the logs. The previously accepted stable 0.1.0 remains available as a rollback from the [release history](https://github.com/sebastiencoudrain-max/GameInput/releases). See the [French physical acceptance checklist](TEST_FR.md).
+Close the game, remove only the files you installed and restore every saved game-local file (never remove a game's own SDL3.dll), remove only our `gameinput=n,b` override if no longer needed, and keep the logs. The recommended stable 1.0.0 (and the earlier stable 0.1.0) remain available as rollbacks from the [release history](https://github.com/sebastiencoudrain-max/GameInput/releases). See the [French physical acceptance checklist](TEST_FR.md).

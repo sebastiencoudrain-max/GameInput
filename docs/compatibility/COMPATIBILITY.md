@@ -20,7 +20,7 @@ CI evidence belongs to the exact listed commits; documentation commits do not ch
 
 ## 1.5.0-RC1 — physical acceptance pending / Recette physique à effectuer
 
-[RC1](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.5.0-rc1) is a prerelease, not a stable recommendation. Automated tests passed on x86/x64; no physical results for RC1 are recorded yet. Use [the frozen checklist](https://github.com/sebastiencoudrain-max/gameinput2xinput/blob/v1.5.0-rc1/docs/RC1_TEST_CHECKLIST_FR.md) and the report template below. Do not extrapolate 1.3.0's acceptance to 1.5.0.
+[RC1](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.5.0-rc1) is a prerelease, not a stable recommendation. Automated tests passed on x86/x64; no physical results for RC1 are recorded yet. Use [the frozen checklist](https://github.com/sebastiencoudrain-max/gameinput2xinput/blob/v1.5.0-rc1/docs/RC1_TEST_CHECKLIST_FR.md) and the report template below. Do not extrapolate 1.3.0's acceptance to 1.5.0. Standalone 1.5.0 was later promoted stable from `master` (see [BRANCHING](../BRANCHING.md)).
 
 ## Controlled compatibility register / Registre des essais contrôlés
 
@@ -81,7 +81,7 @@ The following titles are prospective test targets, not a list of supported games
 
 | Game / Jeu | Reported issue or reason to test | Reference / Source | Status in this fork / Statut |
 |---|---|---|---|
-| DreamWorks Shrek 2 Remastered | GameInput v1 initialization/interface compatibility; an independent v1 shim is reported. Check required ABI before trying our DLL; 1.5 has partial v1 support; actual compatibility with this game is not established. | [Proton #10366](https://github.com/ValveSoftware/Proton/issues/10366), [independent shim](https://gist.github.com/Spalaxer/34ad80f535fceb99e963311b646b9242) | Not tested / À tester — ABI research |
+| DreamWorks Shrek 2 Remastered | GameInput v1 initialization/interface compatibility; an independent v1 shim is reported. Check required ABI before trying our DLL; 1.5 has partial v1 support; actual compatibility with this game is not established. | [Proton #10366](https://github.com/ValveSoftware/Proton/issues/10366), [independent shim](https://gist.github.com/Spalaxer/34ad80f535fceb99e963311b646b9242) | Standalone not tested; confirmed with unified 1.0.0 (see [GAMES.md](GAMES.md)) |
 | Kingdom Come: Deliverance II | Xbox/gamepad detection and GameInput compatibility. Upstream adapter support is reported, not validation of this fork. | [Proton #8727](https://github.com/ValveSoftware/Proton/issues/8727), [upstream](https://github.com/andrew-ld/gameinput2xinput) | Not tested / À tester — high priority |
 | Gears of War: E-Day | GameInput/GDK controller support; GE-Proton release notes describe relevant Wine fixes. Reproduce against the exact runner before assessing our adapter. | [GE-Proton releases](https://github.com/GloriousEggroll/proton-ge-custom/releases) | Not tested / À tester — ABI/runner comparison |
 | Baldur's Gate 3 | Exploratory candidate from the community-testing shortlist; a GameInput dependency or relevant unresolved issue has not been independently confirmed. Verify the input API first. | No verified GameInput-specific report / Source à confirmer | Not tested / À investiguer |

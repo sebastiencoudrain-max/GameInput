@@ -58,7 +58,7 @@ flowchart LR
 | `gameinput.ini` | Un petit fichier texte de réglages. Celui fourni est déjà réglé correctement : **vous n'avez pas besoin de le modifier**. |
 | `SDL3.dll` | Une boîte à outils libre et très répandue (projet SDL), qui reconnaît un grand nombre de modèles de manettes. Avec le réglage fourni, l'interprète s'en sert comme **témoin**, et ce fichier est alors **obligatoire** : sans lui, l'interprète refuse de démarrer. |
 
-Les trois fichiers vont **ensemble**, dans le **même dossier**.
+Les trois fichiers vont **ensemble**, dans le **même dossier**. À partir de la candidate 1.6, l'archive contient aussi `gamecontrollerdb.txt` (liste communautaire de correspondances de manettes), à copier au même endroit.
 
 ## 3. « XInput », « SDL3 », « Hybride » : de quoi parle-t-on ?
 
@@ -70,7 +70,7 @@ Notre interprète sait obtenir l'état de la manette de **deux façons** :
 Le réglage fourni s'appelle **Hybride** (`Mode=Hybrid`). Dans ce mode :
 
 - **c'est XInput qui fournit la manette au jeu** ;
-- **SDL3 démarre en parallèle, mais seulement pour observer** : il note dans le journal ce qu'il voit, ce qui aide au diagnostic. Il n'ajoute aucune manette, ce qui évite de montrer deux fois la même au jeu.
+- **SDL3 démarre en parallèle, mais seulement pour observer** : il note dans le journal ce qu'il voit, ce qui aide au diagnostic. Il n'ajoute aucune manette, ce qui évite de montrer deux fois la même au jeu. (Avec les candidates 1.5 et suivantes, SDL3 présente en plus les volants, sticks arcade et joysticks de vol.)
 
 Vous n'avez rien à choisir pour commencer.
 
@@ -104,7 +104,7 @@ veut simplement dire, en français : **« Pour gameinput, préfère une DLL Wind
 
 - ❌ Ce n'est **pas un pilote** : il ne s'installe pas dans Linux, ne demande pas de mot de passe administrateur et ne modifie pas votre système.
 - ❌ Il ne corrige **pas les autres problèmes** d'un jeu (graphismes, son, plantage au lancement, anti-triche, connexion en ligne).
-- ❌ Il ne gère **que les manettes**. Les claviers, souris, volants, pédaliers et joysticks de vol ne sont pas pris en charge en tant que tels.
+- ❌ Avec la 1.0.0, il ne gère **que les manettes** : claviers, souris, volants, pédaliers et joysticks de vol ne sont pas pris en charge en tant que tels. Les candidates 1.5 à 1.7 ajoutent les volants, joysticks et le retour de force, encore à tester ; claviers et souris restent absents.
 - ❌ Il **n'imite pas tout** GameInput : seules les fonctions utiles aux manettes sont présentes. Un jeu qui exige une fonction absente peut quand même refuser de fonctionner.
 - ❌ Ce n'est **pas un produit Microsoft**. C'est un projet communautaire, libre (licence GPL-3.0), sans lien avec Microsoft ni Valve.
 

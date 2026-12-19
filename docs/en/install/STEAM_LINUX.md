@@ -127,6 +127,6 @@ If your options contain nothing else, temporarily replace the line with the exam
 PROTON_LOG=1 WINEDEBUG=+loaddll WINEDLLOVERRIDES="gameinput=n,b" %command%
 ```
 
-Launch and quit the game. A `steam-<game ID>.log` (the game's Steam App ID) file is created in your home folder (with Flatpak Steam: in `~/.var/app/com.valvesoftware.Steam/`). Search it for `gameinput.dll`: a line mentioning the **game folder's path** and `native` confirms our file was loaded. **Then put the normal line back**: this log grows very quickly.
+Launch and quit the game. A `steam-<game ID>.log` file (where <game ID> is the game's Steam App ID) is created in your home folder (with Flatpak Steam: in `~/.var/app/com.valvesoftware.Steam/`). Search it for `gameinput.dll`: a line mentioning the **game folder's path** and `native` confirms our file was loaded. **Then put the normal line back**: this log grows very quickly.
 
 </details>

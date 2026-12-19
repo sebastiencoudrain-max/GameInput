@@ -1,6 +1,8 @@
 # Release validation / Validation des versions
 
-## 1.5.0-RC1 — candidate status (16 December 2026)
+> Standalone GameInput2XInput 1.5.0 was later promoted stable from `master`; this page records the standalone XInput line only. Unified runtime validation: the `unified-portable.yml` and `unified-beta-runtime.yml` CI gates and [unified/TEST_FR.md](unified/TEST_FR.md); hardware results in [docs/compatibility/GAMES.md](docs/compatibility/GAMES.md).
+
+## Historical standalone GameInput2XInput 1.5.0-RC1 — candidate status (16 December 2026)
 
 - [x] [CI 49789024298](https://github.com/sebastiencoudrain-max/gameinput2xinput/actions/runs/49789024298) passed x86/x64 build, independent v0/v1 SDK and COM checks, 40 journal/callback cycles per architecture, historical regression tests and PE/import audits.
 - [x] [v1.5.0-rc1](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.5.0-rc1) published from exact revision 6d94bf96389f2abaf70e95a548af5b7c8b416ac1 with six assets and ten verified binary checksums.
@@ -24,13 +26,13 @@
 - [x] Implement graphical topology dashboard, live subscription, reconnect counters and bounded journal.
 - [x] GUI/journal tests, preview rendering, smoke and publication passed x86/x64 at a495a22 (49314029089); real visual interaction remains pending.
 - [x] Compare existing RC1/dev synthetic reports; implement same-process three-mode CPU/polling/latency benchmark and inactive-subscriber fast path.
-- [x] Benchmark reviewed; see docs/development/HOTPLUG_PERFORMANCE.md and docs/AUDIT_1.3.0.md. CPU granularity and physical latency remain unresolved.
+- [x] Benchmark reviewed; see docs/development/HOTPLUG_PERFORMANCE.md and docs/research/AUDIT_1.3.0.md. CPU granularity and physical latency remain unresolved.
 - [x] Runtime baseline 2c760d2 passed both architecture jobs and publication (49327650685), including logger concurrency, 41 real DLL load/unload cycles, GDI ownership, GUI smoke and ABI/import audits.
 - [x] Corrected Test Center flicker and click crash: reusable GDI frame, guarded viewport, heap-backed paths and isolated command dispatch. Dev 03a036af1de8 passed x86/x64 CI and publication (49330618127); maintenance 99cc74d3fe97 passed both builds and GUI interaction smoke (49330628473).
 - [x] Maintainer's limited Windows 11 x64 retest reported the issue apparently resolved on corrected dev build (2026-12-14). Extended GUI, hardware and Wine testing remains deferred.
 - [x] Prepare named 1.3.0-RC1 metadata and separate maintenance branch, preserving stable.
 - [x] Exact RC1 revision bc860945d3a3 passed x86/x64 CI and publication (49333019646).
-- [x] 2026-12-14: maintainer accepts 1.3.0 in RENNSPORT with Xbox One controllers, both arcade controllers and Oniverse Walli XHD-9017. Reconnect and replacement by another controller successful; one controller used in-game at a time. See docs/COMPATIBILITY.md.
+- [x] 2026-12-14: maintainer accepts 1.3.0 in RENNSPORT with Xbox One controllers, both arcade controllers and Oniverse Walli XHD-9017. Reconnect and replacement by another controller successful; one controller used in-game at a time. See docs/compatibility/COMPATIBILITY.md.
 - [x] Explicit maintainer approval for stable Latest 1.3.0; runtime unchanged from RC1, only stable metadata, UI labels, documentation and publishing workflow updated.
 - [ ] Exact stable revision CI and publication (see Actions).
 - [ ] Additional physical simultaneous multiplayer, rumble, latency, other games and extended runner acceptance.
@@ -58,7 +60,7 @@ This version starts from the 1.1.0 stable baseline. The historical 1.1.0 validat
 - [x] Implement immutable reference-counted readings in opt-in mode; current/next can omit device filter.
 - [x] Ordered observed history, retained snapshots, expiration and concurrent consumers passed CI at 17cbfb9.
 - [x] Implement unfiltered diagnostic stream, rate metrics and CSV export.
-- [x] Static runtime/diagnostic audit documented in docs/AUDIT_1.2.0.md.
+- [x] Static runtime/diagnostic audit documented in docs/research/AUDIT_1.2.0.md.
 - [x] Implement optimized synthetic service-time benchmark and real API timing modes.
 - [x] Benchmark/CLI CI passed at 0a77c7f and bae9f0e; baseline reviewed in audit.
 - [x] Implement empty-slot polling budget, no-new-sample fast path, history eviction and backend error fixes.
@@ -67,7 +69,7 @@ This version starts from the 1.1.0 stable baseline. The historical 1.1.0 validat
 - [x] GUI build/demo smoke, memory stress, regression tests and pre-release publication passed x86/x64 at 3712825 (run 49298480606).
 - [x] Reduce shared I/O lock work; add mixed read/output/status contention tests.
 - [x] Latest lock-scope changes and mixed contention passed x86/x64 CI at 20aba04 (run 49300823885).
-- [x] Scoped pre-RC review and benchmark comparison documented in docs/PRE_RC_REVIEW.md.
+- [x] Scoped pre-RC review and benchmark comparison documented in docs/research/PRE_RC_REVIEW.md.
 - [x] Add PE architecture/exports and pinned stable ABI header checks; redesign native controller panel.
 - [x] ABI gate, PNG render, GUI smoke and publication passed x86/x64 at b29b6db (run 49303988963).
 - [x] Prepare named RC1 metadata, immutable publication workflow and release notes; no runtime changes from reviewed dev engine.

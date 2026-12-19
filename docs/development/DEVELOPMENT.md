@@ -1,5 +1,7 @@
 # Development reference / Référence technique
 
+> **Historical standalone GameInput2XInput reference.** For the unified runtime (main), see [unified/README.md](../../unified/README.md), [CONTRIBUTING.md](../../CONTRIBUTING.md) and the `unified-*` workflows; standalone 1.5.0 was later promoted stable.
+
 This page is for maintainers and contributors; users should start with the [README](../../README.md) and [installation guides](../installation/INSTALLATION_LINUX_FR.md). Status as of 16 December 2026: stable 1.3.0; 1.5.0-RC1 published, physical acceptance pending; active development on `dev-1.5.0`.
 
 ## Build from source
@@ -38,6 +40,6 @@ Each separately installed game DLL may have an adjacent INI and log. Environment
 
 ## Experimental branches
 
-The branches are independent: [Steam Input](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/gameinput2steaminput), [HID diagnostics](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/gameinput2hid), [SDL3 research](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/gameinput2sdl3). No SDL3 backend is implemented. HID is a standalone diagnostic, not a game DLL or rumble driver. The experimental Steam Input adapter requires an existing initialized compatible interface; it does not demonstrate physical trigger effects. Refer to the branch-specific docs and never mix DLLs. Historical upstream 1.0.4 remains on [original](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/original); 1.1.0 and 1.2.0-RC1 are older releases, not the current recommendation.
+The branches are independent: [Steam Input](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/gameinput2steaminput), [HID diagnostics](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/gameinput2hid), [SDL3 research](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/gameinput2sdl3). No SDL3 backend is implemented in the standalone XInput DLL (the unified runtime on main has one). HID is a standalone diagnostic, not a game DLL or rumble driver. The experimental Steam Input adapter requires an existing initialized compatible interface; it does not demonstrate physical trigger effects. Refer to the branch-specific docs and never mix DLLs. Historical upstream 1.0.4 remains on [original](https://github.com/sebastiencoudrain-max/gameinput2xinput/tree/original); 1.1.0 and 1.2.0-RC1 are older releases, not the current recommendation.
 
 The project is GPL-3.0; see [third-party notices](../../THIRD_PARTY_NOTICES.md).

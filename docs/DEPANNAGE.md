@@ -8,6 +8,7 @@ Les problèmes sont classés **par ce que vous constatez**. Commencez toujours p
 1. [Notre fichier est-il bien utilisé ?](#dll-chargee)
 2. [Aucun fichier journal n'apparaît](#pas-de-journal)
 3. [Le journal existe, mais la manette ne répond pas](#chargee-sans-manette)
+   - *Candidates :* [arrière-plan / Alt+Tab](#arriere-plan) · [volant](#volant) · [boutons mélangés](#correspondances)
 4. [Le jeu ne démarre plus](#ne-demarre-plus)
 5. [Manette en double, ou mauvaise manette](#doublons)
 6. [Vibrations absentes, trop courtes ou qui ne s'arrêtent pas](#vibrations)
@@ -65,7 +66,7 @@ Ouvrez le fichier `gameinput-unified-….log` et cherchez les mots suivants (Ctr
 > Les codes HRESULT sont des indices, pas des diagnostics exclusifs (par exemple une dépendance SDL3 manquante peut aussi empêcher son chargement). Les autres lignes du journal (`heartbeat`, `history_device`, `adjacent`, `correlation`…) sont destinées aux développeurs. Vous n'avez pas besoin de les comprendre.
 
 <a id="arriere-plan"></a>
-### La manette ne répond plus après un Alt+Tab, ou alors que le jeu est visible (candidates 1.3 et 1.4)
+### La manette ne répond plus après un Alt+Tab, ou alors que le jeu est visible (candidates 1.3.0-rc.1 et suivantes)
 
 Avec la **1.3.0-rc.1**, ou avec `FocusPolicy=Honor` à partir de la 1.4.0-rc.1, la manette est mise au repos, si le jeu le demande, quand une **autre** fenêtre passe au premier plan : c'est voulu, elle revient quand vous revenez au jeu (cliquez dans sa fenêtre si besoin). Le journal contient alors `focus background` puis `focus foreground`. Si la manette reste muette alors que le jeu est au premier plan, ou si `focus background` apparaît sans que vous ayez changé de fenêtre, mettez `FocusPolicy=Ignore` dans la section `[Input]` de `gameinput.ini` (valeur par défaut depuis la 1.4.0-rc.1, voir [Réglages](REGLAGES.md#arriere-plan)) et [signalez-le](SIGNALER_UN_RESULTAT.md).
 
@@ -82,7 +83,7 @@ Avec la **1.3.0-rc.1**, ou avec `FocusPolicy=Honor` à partir de la 1.4.0-rc.1, 
 
 1. Avec `Mode=SDL3` ou `Mode=Hybrid`, cherchez `sdl device` dans le journal : une ligne par appareil vu par SDL. `driver=xinput` et `PID=028e` : Wine présente la manette comme une manette Xbox 360 (réglage Proton habituel). `driver=hidapi` ou `directinput` avec le vrai `VID`/`PID` : la manette arrive en données brutes (mode HID brut de Proton).
 2. `role=joystick` et `mapping=none` : SDL ne sait pas que c'est une manette. `role=gamepad` mais boutons mélangés : la correspondance utilisée est fausse.
-3. Dans les deux cas, vérifiez que `gamecontrollerdb.txt` (fourni) est bien à côté de `gameinput.dll` et que `gameinput.ini` contient `MappingsFile=gamecontrollerdb.txt` (voir [Réglages → manette mal reconnue](REGLAGES.md#correspondances)), relancez et vérifiez `mapping=file`.
+3. Dans les deux cas, vérifiez que `gamecontrollerdb.txt` (fourni) est bien à côté de `gameinput.dll` et que `gameinput.ini` contient `MappingsFile=gamecontrollerdb.txt` (voir [Réglages → manette mal reconnue](REGLAGES.md#correspondances)), relancez et vérifiez `mapping=file`. Manette en `driver=hidapi` ou `directinput` (mode HID brut) : passez en `Mode=SDL3`. En Hybride, une manette que XInput ne voit pas n'est jamais présentée au jeu, même avec `mapping=file`.
 4. Toujours rien : copiez la valeur `guid=` de la ligne `sdl device` et créez une ligne `guid,Nom de la manette,a:b0,b:b1,…,platform:Windows,` en fin de fichier (l'outil SDL2 Gamepad Tool aide à trouver les numéros des boutons). Une ligne du fichier communautaire ne s'applique que si son GUID correspond exactement, y compris le pilote : une ligne écrite pour `directinput` ne sert pas si la manette arrive par `hidapi`. Ou [signalez-le](SIGNALER_UN_RESULTAT.md) avec cette ligne du journal.
 5. `sdl mappings … status=missing` : le fichier n'est pas à côté de `gameinput.dll`, ou son nom ne correspond pas à `MappingsFile`.
 6. Candidate 1.7.0-rc.1 : manette en `driver=hidapi` avec des boutons mal placés → dans `gameinput.ini`, section `[SDL3Devices]`, remplacez `hidapi` par `directinput` sur la ligne de cette manette et relancez (voir [Réglages → HIDAPI ou DirectInput](REGLAGES.md#pilote-hid)).
@@ -100,7 +101,7 @@ Les manettes Bluetooth ne passent pas en mode HID brut sous Proton : gardez le r
 <a id="doublons"></a>
 ## 5. Manette en double, ou mauvaise manette
 
-- Le réglage fourni ne présente au jeu que les manettes vues par XInput : SDL3 ne fait qu'observer, il n'ajoute pas de doublon.
+- Le réglage fourni ne présente au jeu que les manettes vues par XInput : SDL3 ne fait qu'observer, il n'ajoute pas de doublon. (À partir des candidates 1.5, SDL3 présente aussi les volants et autres contrôleurs qui ne sont pas des manettes ; un jeu qui ne demande que des manettes ne les voit pas.)
 - Un doublon peut venir de **Steam Input**, qui peut présenter une manette virtuelle en plus de la vraie. Changez le réglage **Steam Input** du jeu (Propriétés → Manette), un seul changement à la fois.
 - Plusieurs manettes branchées : pour un premier essai, n'en branchez **qu'une seule**.
 - Si vous aviez passé le réglage à `Mode=SDL3`, revenez au réglage fourni (`Mode=Hybrid`) pour comparer.

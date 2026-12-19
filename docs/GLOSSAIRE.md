@@ -24,9 +24,12 @@ Les mots techniques que vous croiserez dans cette documentation, expliqués simp
 | **`.exe`** | Un programme Windows. Le « vrai » `.exe` d'un jeu est celui qui fait tourner le jeu, pas son lanceur. |
 | **INI** | Un fichier texte de réglages, organisé en sections `[Section]` et lignes `Clé=Valeur`. |
 | **Journal** (*log*) | Fichier texte où notre DLL note ce qu'elle fait. Il sert à vérifier et à diagnostiquer. |
-| **Mode / backend** | La méthode utilisée par notre fichier pour lire la manette : XInput, SDL3, ou Hybride (XInput fournit la manette, SDL3 observe). |
+| **Mode / backend** | La méthode utilisée par notre fichier pour lire la manette : XInput, SDL3, ou Hybride (XInput fournit les manettes, SDL3 observe ; à partir des candidates 1.5, SDL3 fournit aussi les volants et joysticks). |
 | **Steam Input** | Fonction de Steam qui peut convertir et remapper votre manette avant le jeu. |
 | **Empreinte (SHA-256)** | Une sorte de code de contrôle calculé à partir d'un fichier : s'il est identique à celui publié, le fichier est intact. (À ne pas confondre avec une signature numérique.) |
 | **Version stable / candidate (RC)** | Stable : publication recommandée par le mainteneur, dans un périmètre documenté ; ce statut ne garantit pas une validation physique universelle. Candidate : en test, réservée aux volontaires. |
+| **HID / mode HID brut** | Les données brutes d'un périphérique USB ; dans Proton (option hidraw), la manette arrive telle quelle au lieu d'être présentée comme une manette Xbox 360. |
+| **HIDAPI / DirectInput** | Deux pilotes de SDL pour lire une manette reçue en HID (candidates 1.6 et 1.7). |
+| **Correspondance** (*mapping*) | Ligne qui dit quel bouton physique est A, B, etc. (fichier `gamecontrollerdb.txt`). |
 | **Anti-triche** | Logiciel de certains jeux en ligne qui surveille le jeu pour détecter les tricheurs. |
 | **ProtonDB** | Site communautaire où les joueurs indiquent comment tourne chaque jeu sous Proton : [protondb.com](https://www.protondb.com/). |

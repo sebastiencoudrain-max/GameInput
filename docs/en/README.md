@@ -16,7 +16,7 @@ Choose based on what you want to do.
 | Get a quick answer | [Frequently asked questions](FAQ.md) |
 | Understand a word | [Glossary](GLOSSARY.md) |
 
-[Tested and candidate games](../compatibility/GAMES.md) — evidence-ranked register.
+[Tested and candidate games](../compatibility/GAMES.md) — evidence-ranked register (bilingual headings, details mostly in French).
 
 ## 🤝 I want to help
 

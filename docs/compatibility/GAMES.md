@@ -1,6 +1,6 @@
 # Compatibilité par jeu / Game compatibility
 
-**Mise à jour : 18/12/2026. Résultats matériels : GameInput unifié 1.0.0 (stable), candidates 1.3.0-rc.1 et 1.4.0-rc.1.**
+**Mise à jour : 18/12/2026. Résultats matériels : GameInput unifié 1.0.0 (stable), candidates 1.3.0-rc.1 et 1.4.0-rc.1. Candidates 1.5.0-rc.1 à 1.7.0-rc.1 : aucune recette physique de leurs nouveautés (volants, retour de force, correspondances, pilote HID). / 1.5.0-rc.1 to 1.7.0-rc.1 candidates: no hardware acceptance of their new features yet.**
 
 Cette liste n'est pas une liste de tous les jeux qui utilisent GameInput. Elle distingue notre recette physique, les candidats solides et les simples indices. / This is an evidence-ranked test queue, not a universal compatibility list. A game is only marked confirmed for our DLL after a scoped real-hardware report.
 
@@ -10,7 +10,7 @@ Cette liste n'est pas une liste de tous les jeux qui utilisent GameInput. Elle d
 |---|---|---|---|
 | RENNSPORT | 1.0.0 | Batocera 44 / Proton | ✅ Recette globale réussie selon le mainteneur, 18/12/2026. Versions exactes du jeu/Proton, manettes, INI et sous-tests non précisés pour cette session. |
 | DreamWorks Shrek 2 Remastered | 1.0.0 | Batocera 44 / Proton | ✅ Jeu et commandes fonctionnels, vibrations et reconnexion confirmées par le mainteneur le 18/12/2026. Version exacte du jeu/runner, modèle de manette, INI et durée non précisés. [Contexte technique v1 (Proton #10366)](https://github.com/ValveSoftware/Proton/issues/10366). |
-| DreamWorks Shrek 2 Remastered | 1.4.0-rc.1 | Batocera 44 / Proton | ✅ Commandes et vibrations fonctionnelles selon le mainteneur, 18/12/2026, `gameinput.ini` fourni (Hybride, `FocusPolicy=Ignore`). Journaux privés (deux sessions, environ 2 et 4 min) : API v1 par `GameInputCreate` (pas de `GameInputInitialize` ni d'API v2), une manette Xbox 360 (045e:028e via SDL3), aucune erreur ni déconnexion, toutes les demandes de vibration transmises sans erreur ; le jeu demande `DisableBackgroundInput` (0x1), ignoré par défaut. Le jeu livre `redist/GameInputRedist.msi`, sans effet sur notre DLL. |
+| DreamWorks Shrek 2 Remastered | 1.4.0-rc.1 | Batocera 44 / Proton | ✅ Commandes et vibrations fonctionnelles selon le mainteneur, 18/12/2026, `gameinput.ini` fourni (Hybride, `FocusPolicy=Ignore`). Journaux privés (deux sessions, environ 2 et 4 min) : API v1 par `GameInputCreate` (pas de `GameInputInitialize` ni d'API v2), une manette Xbox 360 (045e:028e, identifiée par SDL3 en observation), aucune erreur ni déconnexion, toutes les demandes de vibration transmises sans erreur ; le jeu demande `DisableBackgroundInput` (0x1), ignoré par défaut. Le jeu livre `redist/GameInputRedist.msi`, sans effet sur notre DLL. |
 | DreamWorks Shrek 2 Remastered, RENNSPORT | 1.3.0-rc.1 | Batocera 44 / Proton | ✅ Gestion de l'arrière-plan (`SetFocusPolicy`) confirmée fonctionnelle par le mainteneur, 18/12/2026. Depuis la 1.4.0-rc.1, ce comportement est optionnel (`FocusPolicy=Honor`). Détails de session non précisés. |
 | RENNSPORT | RC5 (logique de 0.1.0) | Batocera 44 / Proton | Historique : commandes, vibrations fonctionnelles sur manette motorisée, reconnexion. Un seul joueur en jeu, pas de certification multijoueur. |
 
@@ -50,4 +50,4 @@ Cette liste n'est pas une liste de tous les jeux qui utilisent GameInput. Elle d
 4. Essayer commandes en jeu, vibrations (si moteur), reconnexion et session prolongée ; noter la configuration et comparer à la référence sans DLL.
 5. [Signaler le résultat](../SIGNALER_UN_RESULTAT.md) via le [formulaire GitHub](https://github.com/sebastiencoudrain-max/GameInput/issues/new?template=compatibility-report.yml). Garder les journaux bruts privés ; joindre une synthèse filtrée si utile.
 
-Les autres versions de GameInput (v2 et suivantes) ne sont pas déclarées prises en charge par notre 1.0.0 (la candidate 1.4.0-rc.1 ajoute une v2 partielle et `GameInputInitialize`, sans v3/v4) ; le runtime Microsoft évolue et certains runners récents peuvent résoudre des problèmes sans notre DLL. Ne pas installer la DLL si le jeu fonctionne déjà normalement.
+Les autres versions de GameInput (v2 et suivantes) ne sont pas déclarées prises en charge par notre 1.0.0 (les candidates 1.4.0-rc.1 et suivantes ajoutent une v2 partielle et `GameInputInitialize`, sans v3/v4) ; le runtime Microsoft évolue et certains runners récents peuvent résoudre des problèmes sans notre DLL. Ne pas installer la DLL si le jeu fonctionne déjà normalement.

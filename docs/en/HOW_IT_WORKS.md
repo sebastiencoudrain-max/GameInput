@@ -58,7 +58,7 @@ flowchart LR
 | `gameinput.ini` | A small text file with settings. The one provided is already set up correctly: **you don't need to change it**. |
 | `SDL3.dll` | A free, widely used toolkit (the SDL project) that recognizes a large number of controller models. With the provided settings, the interpreter uses it as an **observer**, and the file is then **required**: without it, the interpreter refuses to start. |
 
-The three files go **together**, in the **same folder**.
+The three files go **together**, in the **same folder**. From the 1.6 candidate on, the archive also contains `gamecontrollerdb.txt` (a community list of controller mappings), to copy to the same place.
 
 ## 3. "XInput", "SDL3", "Hybrid": what are we talking about?
 
@@ -70,7 +70,7 @@ Our interpreter can read the controller state in **two ways**:
 The provided setting is called **Hybrid** (`Mode=Hybrid`). In this mode:
 
 - **XInput is what provides the controller to the game**;
-- **SDL3 starts alongside it, but only to observe**: it writes what it sees in the log, which helps troubleshooting. It doesn't add any controller, which avoids showing the same controller twice to the game.
+- **SDL3 starts alongside it, but only to observe**: it writes what it sees in the log, which helps troubleshooting. It doesn't add any controller, which avoids showing the same controller twice to the game. (With the 1.5 and later candidates, SDL3 also presents racing wheels, arcade sticks and flight sticks.)
 
 You don't need to choose anything to get started.
 
@@ -104,7 +104,7 @@ simply means: **"For gameinput, prefer a Windows DLL (n = native), and fall back
 
 - ❌ It is **not a driver**: it doesn't install into Linux, doesn't ask for an administrator password and doesn't change your system.
 - ❌ It does **not fix a game's other problems** (graphics, sound, crashes at launch, anti-cheat, online connection).
-- ❌ It handles **controllers only**. Keyboards, mice, racing wheels, pedals and flight sticks are not supported as such.
+- ❌ With 1.0.0, it handles **controllers only**: keyboards, mice, racing wheels, pedals and flight sticks are not supported as such. The 1.5 to 1.7 candidates add wheels, joysticks and force feedback, still to be tested; keyboards and mice remain unsupported.
 - ❌ It does **not imitate all** of GameInput: only the features useful for controllers are there. A game that requires a missing feature may still refuse to work.
 - ❌ It is **not a Microsoft product**. It's a free, community project (GPL-3.0 license), not affiliated with Microsoft or Valve.
 

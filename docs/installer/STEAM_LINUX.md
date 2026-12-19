@@ -20,7 +20,6 @@ Dans le parcours normal, aucun terminal ni changement système n'est nécessaire
 - **Revenir en mode jeu :** icône **« Retour au mode jeu »** sur le bureau.
 - Les options de lancement réglées en mode bureau **restent actives** en mode jeu.
 - Jeu installé sur **carte microSD** : aucune différence, « Parcourir les fichiers locaux » ouvre le bon emplacement.
-
 - **Navigateur pour télécharger** : en mode bureau, utilisez le navigateur déjà installé, ou installez-en un (par exemple Firefox) depuis la logithèque **Discover**.
 
 *(Autres systèmes : l'accès au bureau est indiqué dans les [encadrés en bas de page](#systemes).)*

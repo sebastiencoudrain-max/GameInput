@@ -118,6 +118,7 @@ Developers: [technical reference](unified/README.md) · [short technical install
 
 | Version | Statut |
 |---|---|
+| GameInput unifié **1.7.0-rc.1** | Candidate en test (préversion, inclut 1.1 à 1.6). Nouveautés 1.5 à 1.7 sans recette physique. [Notes](unified/RELEASE_NOTES_1.7.0-rc.1.md) |
 | GameInput unifié **0.1.0** | Version stable précédente, validée sur RENNSPORT / Batocera 44 (logique RC5). Solution de repli. |
 | GameInput2XInput **1.5.0** | Ancienne génération (XInput seul, un seul fichier), stable. [Guide séparé](https://github.com/sebastiencoudrain-max/GameInput/tree/master). Ne jamais la mélanger avec la version unifiée. |
 | GameInput2XInput 1.6.0 RC1 | [Préversion indépendante](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/v1.6.0-rc1). |

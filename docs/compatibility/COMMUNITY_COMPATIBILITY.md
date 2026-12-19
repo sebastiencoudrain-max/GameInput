@@ -53,6 +53,8 @@ Not tested is different from fail. Don't claim a fix when the game already works
 |---|---|---|---|---|---|
 | 2026-12-18 | Unified 1.0.0 | RENNSPORT (build not supplied) | Batocera 44 / Proton (version not supplied) | Overall success, maintainer testimony | [Games register](GAMES.md) |
 | 2026-12-18 | Unified 1.0.0 | DreamWorks Shrek 2 Remastered (build not supplied) | Batocera 44 / Proton (version not supplied) | Overall success, vibration and reconnect verified; maintainer testimony | [Games register](GAMES.md) |
+| 2026-12-18 | Unified 1.4.0-rc.1 | DreamWorks Shrek 2 Remastered | Batocera 44 / Proton | Controls and vibration work; maintainer testimony | [Games register](GAMES.md) |
+| 2026-12-18 | Unified 1.3.0-rc.1 | DreamWorks Shrek 2 Remastered, RENNSPORT | Batocera 44 / Proton | SetFocusPolicy behaviour confirmed; maintainer testimony | [Games register](GAMES.md) |
 
 Detailed per-feature results for the RENNSPORT 1.0.0 session were not supplied; do not carry the RC5 feature-specific observations over automatically. No independent reproduction is claimed.
 

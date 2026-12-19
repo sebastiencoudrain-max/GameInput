@@ -66,6 +66,8 @@ You get about thirty files. **Only 3 matter to you:**
 - `SDL3.dll`
 - `gameinput.ini`
 
+(1.6 and later candidates: also `gamecontrollerdb.txt`.)
+
 The others (licenses, release notes, automated test results, the English `INSTALL.md` guide, the `unified-log-report.exe` tool) are there for information. Keep them in the download folder, **don't copy them into the game**.
 
 <details>
@@ -109,11 +111,12 @@ Ignore installer, uninstaller and crash-report programs (`setup.exe`, `unins000.
 
 Close the game and its launcher completely before moving or copying files. Write down the current launch options.
 
-Check whether any of these files **already exists** in that folder: `gameinput.dll`, `gameinput.ini`, `SDL3.dll`.
+Check whether any of these files **already exists** in that folder: `gameinput.dll`, `gameinput.ini`, `SDL3.dll` (and, for the 1.6 and later candidates, `gamecontrollerdb.txt`).
 
 - **None of them exists?** That's the most common case. Nothing to back up.
 - **`gameinput.dll` or `gameinput.ini` exists?** **Don't overwrite it.** Back it up to a folder **outside the game** (for example `Documents/gameinput-backup/MyGame/`).
 - **`SDL3.dll` already exists?** ⚠️ It most likely belongs to the game itself: **don't replace it**, the game may need it. In that case, at step 5, copy **only** `gameinput.dll` and `gameinput.ini`, then open `gameinput.ini` with a text editor and replace `Mode=Hybrid` with `Mode=XInput` (this mode doesn't need `SDL3.dll`). See [Settings](../SETTINGS.md).
+- **`gamecontrollerdb.txt` already exists?** It belongs to the game: don't overwrite it. Copy ours under another name (for example `gameinput-gamecontrollerdb.txt`) and put that name in `MappingsFile=` (see [Settings](../SETTINGS.md#mappings)).
 
 Close the game (and its launcher) completely before continuing.
 

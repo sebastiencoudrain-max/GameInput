@@ -31,7 +31,7 @@ Préparez si possible ces informations (« je ne sais pas » est une réponse ac
 | **Sans notre fichier** | La manette marchait-elle sans ? (Normalement non, sinon le fichier n'était pas utile.) |
 | **Le fichier journal est-il apparu ?** | Oui / non (voir [Dépannage](DEPANNAGE.md#dll-chargee)) |
 
-Puis, pour chaque point, indiquez **✅ ça marche**, **🟡 en partie**, **❌ ne marche pas** ou **— pas testé** ou **N/A** (par exemple une manette sans moteur) :
+Puis, pour chaque point, indiquez **✅ ça marche**, **🟡 en partie**, **❌ ne marche pas**, **— pas testé** ou **N/A** (par exemple une manette sans moteur) :
 
 - le jeu démarre ;
 - la manette est détectée ;
@@ -75,6 +75,7 @@ Vous pensez avoir trouvé un **problème de sécurité** ? Ne le publiez pas : c
 |---|---|---|---|---|---|---|---|
 | RENNSPORT | Batocera 44 / Proton | Détail non fourni | Recette globale OK | Non détaillé | Non détaillé | 1.0.0 | Mainteneur (18/12/2026) |
 | DreamWorks Shrek 2 Remastered | Batocera 44 / Proton | Détail non fourni | ✅ | ✅ | ✅ | 1.0.0 | Mainteneur (18/12/2026) |
+| DreamWorks Shrek 2 Remastered | Batocera 44 / Proton | Xbox 360 (045e:028e) | ✅ | ✅ | Non détaillé | 1.4.0-rc.1 | Mainteneur (18/12/2026) |
 | RENNSPORT | Batocera 44 / Proton | 1 puis 2 manettes (dont GP2040-CE sans moteur) | ✅ | ✅ sur manette motorisée | ✅ | 0.1.0-rc.5 (logique identique à 0.1.0) | Mainteneur |
 
 RENNSPORT est un jeu à un joueur : la détection de plusieurs manettes ne valide pas le multijoueur simultané. La recette 1.0.0 du mainteneur est positive dans ce périmètre, sans détail par fonction pour cette session. [Liste des jeux et candidats](compatibility/GAMES.md). Consultez le [registre des plateformes à tester et des résultats relus](compatibility/COMMUNITY_COMPATIBILITY.md).

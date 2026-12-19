@@ -24,9 +24,12 @@ The technical words you'll come across in this documentation, explained simply.
 | **`.exe`** | A Windows program. A game's "real" `.exe` is the one that runs the game, not its launcher. |
 | **INI** | A text settings file, organized in `[Section]` headers and `Key=Value` lines. |
 | **Log** | A text file where our DLL notes what it does. It's used to check and troubleshoot. |
-| **Mode / backend** | The method our file uses to read the controller: XInput, SDL3, or Hybrid (XInput provides the controller, SDL3 observes). |
+| **Mode / backend** | The method our file uses to read the controller: XInput, SDL3, or Hybrid (XInput provides the gamepads, SDL3 observes; from the 1.5 candidates on, SDL3 also provides wheels and joysticks). |
 | **Steam Input** | A Steam feature that can convert and remap your controller before it reaches the game. |
 | **Fingerprint (SHA-256)** | A kind of checksum computed from a file: if it matches the published one, the file is intact. (Not to be confused with a digital signature.) |
 | **Stable / candidate (RC) version** | Stable: a release recommended by the maintainer, within a documented scope; this status doesn't guarantee universal hardware validation. Candidate: under test, for volunteers. |
+| **HID / raw HID mode** | A USB device's raw data; in Proton (hidraw option), the controller arrives as is instead of being presented as an Xbox 360 controller. |
+| **HIDAPI / DirectInput** | Two SDL drivers for reading a controller received as HID (1.6 and 1.7 candidates). |
+| **Mapping** | A line saying which physical button is A, B, etc. (`gamecontrollerdb.txt` file). |
 | **Anti-cheat** | Software in some online games that monitors the game to detect cheaters. |
 | **ProtonDB** | A community site where players report how each game runs under Proton: [protondb.com](https://www.protondb.com/). |

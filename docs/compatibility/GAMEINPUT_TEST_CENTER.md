@@ -1,5 +1,7 @@
 # GameInput Test Center / Centre de test graphique
 
+> **Archive — moteur GameInput2XInput indépendant / historical standalone XInput guide.** Pour la version unifiée actuelle, voir [installation FR](../installer/README.md) / [current unified installation (EN)](../../unified/INSTALL.md).
+
 Use the tools of the release being tested: [1.3.0 stable](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.3.0) or [1.5.0-RC1](https://github.com/sebastiencoudrain-max/gameinput2xinput/releases/tag/v1.5.0-rc1). Match the tool and selected DLL architecture; RC1 physical GUI and runner acceptance is pending. The diagnostic uses the project's legacy v0 ABI; independent SDK v1 tests are documented [separately](../development/GAMEINPUT_V1.md).
 
 Native Windows C++/Win32 application, x86/x64, no Qt, .NET or browser. Inspired by the visual controller test concept at https://controllertest.io/fr/ ; original GDI+ anti-aliased vector rendering inspired by the Xbox Series Carbon Black controller, no copied website or product assets/code.

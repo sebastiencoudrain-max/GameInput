@@ -48,7 +48,7 @@ We don't know yet for most games. Controller reading was validated by the mainta
 The installation method is the same as for any Linux system with Steam: [Steam guide](install/STEAM_LINUX.md#steam-deck-and-steamos). It hasn't been tested on Steam Deck by the team yet.
 
 ### Which controllers?
-With the provided settings, any controller that Proton/Wine presents as **XInput**: that's the case for Xbox controllers, and often for others (PlayStation, Switch Pro, 8BitDo…), depending on your system and the Steam Input setting. A controller that XInput doesn't see may be recognized with the `Mode=SDL3` setting (see [Settings](SETTINGS.md)). Actual compatibility depends on your system and the game. **Racing wheels, pedals, flight sticks, keyboards and mice** are not supported by our file.
+With the provided settings, any controller that Proton/Wine presents as **XInput**: that's the case for Xbox controllers, and often for others (PlayStation, Switch Pro, 8BitDo…), depending on your system and the Steam Input setting. A controller that XInput doesn't see may be recognized with the `Mode=SDL3` setting (see [Settings](SETTINGS.md)). Actual compatibility depends on your system and the game. With 1.0.0, **racing wheels, pedals, flight sticks, keyboards and mice** are not supported. The 1.5 to 1.7 candidates add wheels and joysticks (with force feedback), still to be tested; keyboards and mice remain unsupported.
 
 ### Several controllers / local multiplayer?
 Several controllers can be detected (the maintainer tested with two). Playing with several people **at the same time** hasn't been checked yet.
@@ -69,7 +69,7 @@ Sometimes. A game update can reorganize its folder or replace files. If the cont
 The runtime needs no extra system installation on the intended path. The game and its runner still have their own requirements.
 
 ### Why are there about thirty files in the archive when only 3 are needed?
-The others are licenses, release notes, the `INSTALL.md` guide, a report tool (`unified-log-report.exe`) and automated test results, published for transparency. Only `gameinput.dll`, `SDL3.dll` and `gameinput.ini` go into the game's folder.
+The others are licenses, release notes, the `INSTALL.md` guide, a report tool (`unified-log-report.exe`) and automated test results, published for transparency. Only `gameinput.dll`, `SDL3.dll` and `gameinput.ini` go into the game's folder. From the 1.6 candidate on, `gamecontrollerdb.txt` goes there too.
 
 ### Can I use the same installation for several games?
 You need to copy the 3 files **into each game's folder**, and add the launch line **for each game**. That's on purpose: each game stays independent.

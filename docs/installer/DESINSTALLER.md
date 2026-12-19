@@ -13,11 +13,12 @@ Dans le dossier où vous les aviez copiés, supprimez **uniquement les fichiers 
 - `gameinput.dll`
 - `SDL3.dll` (seulement si vous l'avez ajouté)
 - `gameinput.ini`
-- les journaux `gameinput-unified-….log` (facultatif, mais ils peuvent prendre de la place : jusqu’à 64 Mo chacun avec le réglage par défaut)
+- `gamecontrollerdb.txt` (candidates 1.6 et suivantes, seulement si vous l'avez ajouté)
+- les journaux `gameinput-unified-….log` (facultatif, mais ils peuvent prendre de la place : jusqu'à 64 Mio chacun avec le réglage par défaut)
 
 **Ne supprimez jamais le SDL3.dll d'origine du jeu s'il est resté en place**, notamment en mode XInput.
 
-Si vous aviez **sauvegardé un ancien fichier** (un `gameinput.dll`, `SDL3.dll` ou `gameinput.ini` qui existait déjà), remettez-le maintenant à sa place.
+Si vous aviez **sauvegardé un ancien fichier** (un `gameinput.dll`, `SDL3.dll`, `gameinput.ini` ou `gamecontrollerdb.txt` qui existait déjà), remettez-le maintenant à sa place.
 
 ## 2. Retirer la ligne ajoutée au lancement
 
@@ -30,7 +31,7 @@ Si vous aviez **sauvegardé un ancien fichier** (un `gameinput.dll`, `SDL3.dll` 
 
 ## 3. (Facultatif) Vérifier les fichiers du jeu
 
-Utile surtout si vous avez **remplacé un fichier qui appartenait au jeu** (par exemple son propre `SDL3.dll`). Sur Steam : Propriétés du jeu → **Fichiers installés** → **Vérifier l'intégrité des fichiers du jeu**. Steam re-télécharge les fichiers du jeu manquants ou modifiés. Il ne supprime pas, en principe, les fichiers ajoutés : c'est pour cela qu'il faut effacer nos 3 fichiers vous-même (étape 1).
+Utile surtout si vous avez **remplacé un fichier qui appartenait au jeu** (par exemple son propre `SDL3.dll`). Sur Steam : Propriétés du jeu → **Fichiers installés** → **Vérifier l'intégrité des fichiers du jeu**. Steam re-télécharge les fichiers du jeu manquants ou modifiés. Il ne supprime pas, en principe, les fichiers ajoutés : c'est pour cela qu'il faut effacer nos fichiers vous-même (étape 1).
 
 ---
 
