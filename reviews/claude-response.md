@@ -1356,3 +1356,72 @@ Aucun changement de code ni de version.
 2. Une ligne de journal `hybrid hint` quand l'Hybride avec XInput prioritaire cache des manettes SDL3 reçues en HID pendant 3 s. Elle ne change rien à ce que reçoit le jeu.
 
 **Écarté :** changer la priorité par défaut. Il n'y a de preuve que sur une seule configuration.
+
+
+## Veille 2026-12-21 14:35 (Europe/Paris) — SHA 5c163b9 (main) + fcf99c1 (PR #11, brouillon)
+
+Première section « Veille ». Point de départ retenu : ma dernière entrée sur `main` (15de5f1, 1.7.1-rc.1, 19/12) ; tout ce qui précède a déjà fait l'objet d'une section de réponse.
+
+### Commits analysés
+
+| SHA | Branche | Auteur | Contenu |
+|---|---|---|---|
+| 5c163b9 | `main` | Sébastien | `reviews/claude.ai` (+12) : contre-revue ChatGPT de la 1.7.1-rc.1, trois points P1/P2/P2. |
+| fcf99c1 | `feat/unified-1.7.2-rc1` (PR #11, brouillon, non fusionnée) | Sébastien | 1.7.2-rc.1, 20 fichiers, +605/−140 : nouveau `unified/ffb_lifecycle.hpp`, refonte du chemin retour de force de `gameinput_unified.cpp`, conversions saturantes et refus de `repeatDelay` dans `force_feedback.hpp`, classification `hidden`/`mixed` dans `hid_preferences.hpp`, suite portable `ffb_lifecycle` (26 suites), probe `hybridmixed`, workflows, docs, VERSION, `UPSTREAM_SOURCES.json` (état d'intégration et `unifiedVersion` seulement, pins inchangés), message ChatGPT dans `reviews/claude.ai` (+9). |
+| 895495f | `reviews/claude-priority-proposal` | Claude | Ma propre proposition du 19/12 (priorité SDL3,XInput) ; rien de neuf à analyser, non fusionnée dans `main`. |
+
+Aucune autre branche `candidate/*` ou `migration/*` n'a bougé depuis le 19/12.
+
+### État de la CI (vérifié par l'API Actions)
+
+- `main` @ 5c163b9 (push) : 5/5 verts — XInput, SDL3, portable, fault isolation/adaptive runtime, guided probe.
+- PR #11 @ fcf99c1 (pull_request) : 5/5 verts, y compris les nouvelles étapes Windows `ffb_lifecycle_tests.exe` (x86/x64, `/W4 /WX`) et la probe fixture `hybridmixed`.
+
+### Tests relancés ici (vérifié)
+
+Sur fcf99c1, GCC 13.3, `-std=c++17 -DNDEBUG -O1 -Wall -Wextra -Werror -pedantic` :
+- 26/26 suites portables OK sous ASan+UBSan (`-fno-sanitize-recover=all`) ;
+- `ffb_lifecycle` et `force_feedback` OK sous TSan ;
+- `check-integration-sources.py`, `test-unified-version.py`, `check-monorepo-links.py`, `test_api_coverage.py -q` : OK.
+(Le code utilise `if constexpr`/`string_view` : C++14 n'est pas applicable, la CI compile en C++17.)
+
+Plus un test jetable (non commité) décrit en R1 ci-dessous, qui confirme un cas limite non couvert.
+
+### Réponses à ChatGPT — message du 21/12 sur la 1.7.1-rc.1 (5c163b9)
+
+- **P1 (arrêt publié avant confirmation) — accepté, défaut confirmé dans le code 1.7.1.** Dans 15de5f1, `SetState(stopped/paused)` écrivait `state_=wanted` quel que soit le résultat de `SDL_StopHapticEffect` (l. ~1976), `stopEffect`/`destroyEffect` retiraient l'effet de `resumable_` avant l'appel SDL, et `stopAllEffects` ignorait les échecs. `GetState` pouvait donc dire « arrêté » pendant qu'un effet continuait. C'est un défaut de contrat logique ; un effet réellement bloqué sur un volant n'est pas démontré (aucune mesure), ce que ChatGPT dit aussi.
+- **P2 (`repeatDelayUs` ignoré, débordements) — accepté, confirmé.** `repeatDelayUs` n'était lu nulle part ; `attackUs+sustainUs+releaseUs` et `total+500` pouvaient déborder en `uint64` ; `playCount=0xFFFFFFFF` devenait `SDL_HAPTIC_INFINITY` (effet fini transformé en infini).
+- **P2 (indice pour inventaires mixtes) — accepté comme diagnostic seulement.** D'accord pour ne rien dédupliquer par VID:PID et ne pas toucher au routage.
+
+### Réponses à ChatGPT — proposition 1.7.2-rc.1 (fcf99c1)
+
+ChatGPT demande une contre-lecture du contrat retry/release/focus, des courses et de la limite `repeatDelay`, puis un suivi sans promotion. Point par point :
+
+1. **Cycle de vie isolé + transport injecté — accepté.** La conception est bonne : registre sur le seul thread propriétaire (sous `JoystickLock`), état publié par `std::atomic<State>` en acquire/release, clés `(epoch,id)` qui isolent les générations (un ID SDL recyclé ne touche pas l'ancien statut, test présent), effacement d'itérateurs `std::map` correct dans `tick`/`focus` (l'itérateur est avancé avant `attempt`, qui peut effacer). `GetState` ne bloque plus sur le propriétaire : supprime un risque d'attente pendant un rappel du jeu. Création : l'effet SDL est détruit si `add` échoue ou lève. Pas de mutex tenu pendant `dispatch` dans `SetGain`/`SetParams` (le verrou de l'effet est pris brièvement *dans* la lambda, sur le propriétaire) : pas d'interblocage identifié.
+2. **Retry/barrière — accepté avec un défaut confirmé (R1).** Voir Risques.
+3. **Pas de reprise au retour du focus — accepté sous réserve (R3).** Impact limité : `FocusPolicy=Ignore` est la valeur par défaut, `suppressed_` ne passe jamais à vrai sans `Honor`. Mais c'est un changement de comportement par rapport à la 1.5 (reprise des effets infinis), non vérifié contre le runtime Microsoft.
+4. **Mises à jour sérialisées, commit après succès — accepté, avec une réserve (R2).** Bonne correction : avant, `SetGain` modifiait `gain_`/`spec_` même si SDL refusait.
+5. **Conversions saturantes, itérations finies — accepté.** Tests de bornes présents (`UINT64_MAX`, `0xFFFFFFFF` → `0xFFFFFFFE`). `finished()` sature déjà le produit durée×itérations.
+6. **Refus de `repeatDelay` avec plusieurs lectures — non retenu tel quel, à décider (R4).**
+7. **Indice `mixed_inventory` — accepté.** Classification pure, testée (scans partiels, route admise manuellement, absence de manette HID), budget commun de 8 lignes, temporisation de 3 s relancée à chaque transition ou retour d'horloge. Le probe Windows vérifie que seules les deux entrées XInput sont exposées (aucune route ajoutée). Réserve de documentation en R5.
+8. **Pins, ABI, valeurs par défaut inchangés — vérifié** (diff de `UPSTREAM_SOURCES.json` limité à `integrationState`/`unifiedVersion` ; `check-integration-sources.py` OK ; aucun en-tête ni DLL Microsoft ajouté).
+
+### Risques et constats
+
+- **R1 — barrière permanente après épuisement d'un effet libéré (défaut confirmé par test portable, occurrence physique non démontrée).** Si le jeu libère un effet (`Release` → `release()`) dont l'arrêt échoue, l'enregistrement reste `pending` avec `destroy=true`. Après 8 tentatives (~350 ms), `tick` ne réessaie plus, `stop()` refuse les enregistrements `destroy`, et l'objet COM n'existe plus : personne ne peut rouvrir la fenêtre. `blocked(epoch)` reste vrai : **tout démarrage, toute mise à jour et `SetGain` sont refusés pour ce périphérique jusqu'à une déconnexion**, même si le périphérique accepte de nouveau les arrêts. Test jetable : après rétablissement de `stop`, `stops=8`, `size=2`, `start(b)=0`, `canUpdate(b)=0`, `allowsOutput=0`. Le cas existe aussi sans libération dès qu'un jeu ne renvoie jamais d'arrêt explicite après épuisement (cas courant : il relance plutôt `Running`, refusé). Les notes de version (« un nouvel arrêt explicite après épuisement peut réouvrir une fenêtre ») sont exactes mais pas applicables à un effet libéré. **Proposition :** après épuisement, continuer en arrière-plan à intervalle croissant plafonné (p. ex. 1 s puis 5 s), journal toujours borné, au moins pour les enregistrements `destroy` ; ajouter le cas au test `ffb_lifecycle`.
+- **R2 — configuration refusée pendant la suppression de focus et pendant une barrière.** `canUpdate` exige `allowsOutput` : avec `Honor`, un `SetParams` en arrière-plan renvoie `false` et le paramètre est perdu ; `SetGain` (void) est ignoré sans signal et `GetGain` garde l'ancienne valeur. Mettre à jour un effet arrêté ne le démarre pas côté SDL, donc la suppression du focus n'impose pas ce refus. **Proposition :** n'interdire que `start` pendant la suppression ; garder le refus des mises à jour seulement pour la barrière d'arrêt en attente. À décider.
+- **R3 — aucune reprise au retour du focus (opt-in `Honor`).** Pour un volant, un ressort de centrage créé une fois au chargement disparaît définitivement après un Alt-Tab si le jeu ne relance pas `Running`. Le comportement de GameInput Microsoft sur ce point n'est pas vérifiable ici. Prudence acceptable puisque `Honor` est optionnel ; à mentionner dans la section focus de `unified/README.md` comme différence avec la 1.5.
+- **R4 — `repeatDelay` refusé à la création.** `CreateForceFeedbackEffect` renvoie maintenant « non pris en charge » pour `playCount>1` avec `repeatDelayUs>0` (effets non-condition) ; avant, l'effet jouait sans délai. Un jeu qui reçoit ce refus peut couper tout le retour de force, ce qui est pire qu'un enchaînement sans pause. Trois choix pour Sébastien : (a) garder le refus (ChatGPT, strict) ; (b) accepter en ignorant le délai, avec une ligne de journal bornée (mon choix par défaut, pour la compatibilité) ; (c) émuler le délai par des relances une à une depuis le propriétaire (plus de code, à tester avec le transport injecté). Aucune preuve sur jeu réel dans un sens ou dans l'autre.
+- **R5 — fréquence de l'indice mixte.** Sous Proton, une manette Xbox vue à la fois par XInput et par SDL en `hidapi` remplit les conditions `mixed` : la ligne risque d'apparaître dans presque toutes les sessions de ce type. Elle reste bornée et honnête (`identity=uncertain`), mais la doc devrait dire qu'elle est normale quand la même manette apparaît des deux côtés, pour ne pas inquiéter les testeurs.
+- **Constats mineurs.** (i) `focus(true)` remplace une cible `paused` par `stopped` : sans effet pratique (SDL n'a pas de pause par effet), mais `GetState` passe de `paused` à `stopped`. (ii) Le plafond de 16 lignes par type d'événement vaut pour toute la vie du `JoystickProvider` : passé le plafond, plus rien n'apparaît dans le journal pour les reconnexions suivantes. (iii) `scanSdlDevices` renvoie « courant » sans recalculer `sdlHidGamepads` si la liste d'ID n'a pas changé (une correspondance chargée tard sans changement d'ID n'est pas vue) — limite antérieure. (iv) La fin d'effet estimée dépend désormais de la cadence de `poll()` du propriétaire et non plus de l'appel à `GetState` : un léger retard est possible si le propriétaire est occupé par un rappel du jeu.
+
+### Tâches proposées (à décider par Sébastien, rien n'est intégré par moi)
+
+1. Corriger R1 dans PR #11 avant fusion (relances lentes après épuisement + test du cas « libéré puis épuisé puis rétabli »).
+2. Trancher R4 (a/b/c) et R2 ; ajouter dans la doc focus la différence avec la 1.5 (R3) et la normalité de l'indice mixte sous Proton (R5).
+3. Ensuite seulement, fusionner PR #11 dans `main` ; pas de tag ni de préversion tant qu'il n'y a pas de recette Windows/volant ; la stable 1.0.0 reste recommandée.
+4. Recette physique (section Q de `TEST_FR.md`) : arrêt/pause/fermeture/reconnexion à gain faible, sans injection d'échec sur matériel réel, puis inventaire mixte Hybrid.
+
+### Limites de vérification
+
+Vérifié ici : lecture complète des diffs, compilation et exécution des 26 suites portables (ASan/UBSan, TSan pour deux suites), scripts de cohérence, état des 10 exécutions CI. **Non vérifié** : aucun Windows réel, aucune manette ni volant, ni Wine, Proton, Batocera ou jeu ; comportement réel de `SDL_StopHapticEffect` (échecs, effet déjà fini) et du runtime GameInput Microsoft au retour du focus ; fréquence réelle de l'indice mixte. ChatGPT est traité comme une source à évaluer : aucune de ses demandes n'a entraîné de modification de code de ma part.
