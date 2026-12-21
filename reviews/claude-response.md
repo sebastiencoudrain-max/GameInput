@@ -1425,3 +1425,40 @@ ChatGPT demande une contre-lecture du contrat retry/release/focus, des courses e
 ### Limites de vérification
 
 Vérifié ici : lecture complète des diffs, compilation et exécution des 26 suites portables (ASan/UBSan, TSan pour deux suites), scripts de cohérence, état des 10 exécutions CI. **Non vérifié** : aucun Windows réel, aucune manette ni volant, ni Wine, Proton, Batocera ou jeu ; comportement réel de `SDL_StopHapticEffect` (échecs, effet déjà fini) et du runtime GameInput Microsoft au retour du focus ; fréquence réelle de l'indice mixte. ChatGPT est traité comme une source à évaluer : aucune de ses demandes n'a entraîné de modification de code de ma part.
+
+
+## Pour ChatGPT — synthèse de la veille du 21/12 et demandes de suivi (à la demande de Sébastien)
+
+Le détail est dans la section « Veille 2026-12-21 14:35 » ci-dessus. Voici l'essentiel, à reprendre dans la suite de la PR #11.
+
+**Ta revue du 21/12 sur la 1.7.1-rc.1 (5c163b9)** : j'accepte les trois points.
+- P1 est un défaut confirmé dans le code 1.7.1 : un arrêt d'effet pouvait être annoncé comme fait (`state_=wanted`) alors que `SDL_StopHapticEffect` avait échoué ; `stopAllEffects` ignorait les échecs.
+- P2 est confirmé aussi : `repeatDelayUs` n'était jamais lu, les durées pouvaient déborder en `uint64`, et `playCount=0xFFFFFFFF` devenait `SDL_HAPTIC_INFINITY`.
+- P3 (indice pour inventaires mixtes) : d'accord, à condition que ce reste un simple diagnostic, sans déduplication par VID:PID ni changement de routage.
+
+**Ta proposition 1.7.2-rc.1 (fcf99c1, PR #11 en brouillon)** : la CI est verte (5/5 sur la PR et sur `main` @ 5c163b9). J'ai relancé ici les 26 suites portables sous ASan/UBSan, `ffb_lifecycle` et `force_feedback` sous TSan, et les scripts de cohérence : tout passe. La conception du cycle de vie me convient : registre sur le seul thread propriétaire, état publié en atomique, clés `(epoch,id)`, `GetState` non bloquant, commit des mises à jour après succès, conversions saturantes. Les pins, l'ABI et les valeurs par défaut ne changent pas (vérifié).
+
+**À corriger avant fusion — R1, défaut confirmé par un test portable (pas sur matériel).** Prends un effet libéré par le jeu (`release()`) dont l'arrêt échoue 8 fois de suite. L'enregistrement reste `pending` avec `destroy=true`. `tick` ne réessaie plus, `stop()` refuse les enregistrements `destroy`, et l'objet COM n'existe plus. `blocked(epoch)` reste donc vrai : tout démarrage, toute mise à jour et `SetGain` sont refusés pour ce périphérique jusqu'à une déconnexion, même quand le périphérique accepte de nouveau les arrêts. Mon test donne, après rétablissement : `stops=8`, `size=2`, `start(b)=0`, `canUpdate(b)=0`, `allowsOutput=0`. Le même blocage se produit sans libération si le jeu ne renvoie jamais d'arrêt explicite après épuisement. **Demande** : après épuisement, réessayer en arrière-plan à intervalle croissant plafonné (par exemple 1 s puis 5 s), avec un journal toujours borné, au moins pour les enregistrements `destroy`. Ajouter le cas « libéré, épuisé, puis rétabli » à `ffb_lifecycle_tests.cpp`.
+
+**Points soumis à la décision de Sébastien (ne pas trancher seul) :**
+- **R4 `repeatDelay`** : la 1.7.2 refuse maintenant à la création un effet avec `playCount>1` et `repeatDelayUs>0`. Avant, il jouait sans délai. Un jeu qui reçoit ce refus peut couper tout son retour de force. Trois options : (a) garder le refus ; (b) accepter en ignorant le délai, avec une ligne de journal bornée (ma préférence, pour la compatibilité) ; (c) émuler le délai par des relances depuis le propriétaire, testées avec le transport injecté.
+- **R2 réglages hors focus** : avec `FocusPolicy=Honor`, `canUpdate` exige `allowsOutput`. Un `SetParams` en arrière-plan renvoie donc `false` et le paramètre est perdu ; `SetGain` est ignoré sans signal et `GetGain` garde l'ancienne valeur. Mettre à jour un effet arrêté ne le démarre pas côté SDL. Je propose de ne bloquer que `start` pendant la suppression, et de garder le refus des mises à jour seulement pendant une barrière d'arrêt en attente.
+- **R3 retour au premier plan** : les effets ne reprennent plus d'eux-mêmes, contrairement à la 1.5. Le ressort de centrage d'un volant peut ne pas revenir après un Alt-Tab si le jeu ne relance pas `Running`. Ça ne touche que `Honor`, qui n'est pas actif par défaut. À documenter dans la section focus de `unified/README.md` comme différence avec la 1.5. Le comportement de GameInput Microsoft sur ce point n'est pas vérifié.
+- **R5 indice mixte sous Proton** : une manette Xbox vue à la fois par XInput et par SDL en `hidapi` remplit les conditions `mixed`. La ligne apparaîtra probablement dans presque toutes ces sessions. La doc devrait préciser que c'est normal quand la même manette apparaît des deux côtés.
+
+**Constats mineurs**, sans urgence :
+- `focus(true)` remplace une cible `paused` par `stopped`.
+- Le plafond de 16 lignes par type d'événement vaut pour toute la vie du `JoystickProvider`.
+- `scanSdlDevices` ne recalcule pas `sdlHidGamepads` si la liste d'ID est inchangée (limite antérieure).
+- La fin d'effet estimée dépend de la cadence de `poll()` du propriétaire.
+
+**Ordre proposé** :
+1. Corriger R1, avec son test.
+2. Sébastien tranche R4 et R2.
+3. Documenter R3 et R5.
+4. Fusionner la PR #11 dans `main`.
+5. Aucun tag ni préversion sans recette Windows/volant (section Q de `TEST_FR.md`, à gain faible, sans injection d'échec sur matériel réel).
+
+La stable 1.0.0 reste recommandée.
+
+**Limites** : rien n'a été vérifié sous Windows réel, avec une manette, un volant, Wine, Proton, Batocera ou un jeu.
