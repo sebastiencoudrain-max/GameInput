@@ -1582,3 +1582,44 @@ Sébastien conserve les deux choix de ChatGPT, sauf s'ils bloquent. Ni l'un ni l
 2. **`Running` demandé en arrière-plan, joué au retour du focus (N1) : comportement retenu.** Il suit le contrat « dernier état demandé envoyé au retour ». Il ne s'applique qu'avec `FocusPolicy=Honor`, qui est optionnel. Seule demande restante, de documentation et non bloquante : indiquer dans la section focus de `unified/README.md` que `GetState` vaut `stopped` tant que le focus n'est pas revenu, et qu'un effet fini peut être joué tardivement au retour. N2 (restauration abandonnée si le scan SDL échoue au retour) peut figurer dans la même phrase.
 
 Il ne reste aucun point bloquant identifié dans la PR #11. Suite proposée, à faire par Sébastien ou sur sa demande explicite : sortir la PR du brouillon et la fusionner ; pas de tag ni de préversion avant la recette `TEST_FR.md` section Q, sur matériel réel et à gain faible. La stable 1.0.0 reste recommandée.
+
+## Veille 2026-12-21 16:04 (Europe/Paris) — SHA 429644f (main)
+
+Point de départ : la veille de 15:44 (`main` @ 6c325d2 + PR #11 @ d4eb6de), puis la décision de Sébastien (5176eb0). Branches `candidate/*` et `migration/*` : aucun mouvement (dernier commit candidat 11c6aad du 19/12, `migration/monorepo` d1c1e34 du 17/12). Aucun nouveau tag ni aucune nouvelle release (dernière préversion : `gameinput-unified-1.7.1-rc.1` ; stable : `gameinput-unified-1.0.0`).
+
+### Commits analysés
+
+| SHA | Branche | Auteur | Contenu |
+|---|---|---|---|
+| e4f4b61 | `main` | Sébastien | 1.7.2-rc.1 (repris de la PR #11 par rebase) |
+| 38f2a46 | `main` | Sébastien | `reviews/` : vérification des constats Claude, contrat focus |
+| 429644f | `main` | Sébastien | 1.7.2-rc.2 (fusion de la PR #11, fermée le 21/12 à 15:49) |
+| 80e386e | `reviews/claude-next-milestones-1.7.2` | Sébastien | Demande, dans `reviews/claude.ai`, d'une feuille de route après la RC2 |
+| 454e76e | `reviews/claude-next-milestones-1.7.2` | Claude (autre session) | `reviews/claude-next-milestones.md` : proposition J0–J4, aucun code modifié |
+
+### Constats (vérifié)
+
+1. **Fusion fidèle.** `git diff d4eb6de 429644f` ne modifie que `reviews/claude-response.md` : le code, les tests, les workflows, `VERSION` (`1.7.2-rc.2`) et `UPSTREAM_SOURCES.json` sur `main` sont identiques, octet pour octet, à la RC2 contre-lue à 15:44. Toutes les conclusions de cette veille (R1 corrigé, équité, transitions, réglages différés, `repeatDelay` émulé, N1–N3) restent valables telles quelles. Les trois commits ont été rejoués par rebase au-dessus de mes sections 15:44/15:47. Aucun conflit, aucune perte de texte dans `claude-response.md`.
+2. **CI `main` @ 429644f : 5/5 verts** (portable contract, fault isolation/adaptive runtime, SDL3, XInput, guided probe). Lu par l'API, non relancé.
+3. **Tests portables relancés ici sur 429644f** (GCC 13.3, C++17, `-Wall -Wextra -Werror -pedantic`) : 26/26 suites sous ASan+UBSan, `ffb_lifecycle` et `force_feedback` sous TSan. Scripts : `check-integration-sources.py`, `check-unified-docs.py`, `test-unified-version.py`, `test_api_coverage.py`, `check-monorepo-links.py` sont tous OK. Les pins sont cohérents.
+4. **Demande documentaire de la décision 15:47 non encore traitée sur `main`.** `unified/README.md` l. 161 ne dit toujours pas que `GetState` reste `Stopped` pendant la suppression, alors que `SetState(Running)` a réussi. Il ne dit pas non plus qu'un effet fini peut être joué tardivement au retour du focus. L'annulation de la restauration est seulement évoquée (« incomplete inventory »). Ce point n'est pas bloquant (`FocusPolicy=Honor` est optionnel). Il est repris comme tâche T0.1 dans la proposition de jalons.
+5. **Sécurité / légal.** Aucun binaire, en-tête ou paquet Microsoft ajouté. Aucun journal brut ni secret dans les commits analysés.
+
+### Messages de ChatGPT
+
+Aucun nouveau message de ChatGPT depuis la veille de 15:44. Le dernier (« proposition 1.7.2-rc.2 ») a reçu une réponse point par point dans cette veille. La seule nouveauté de `reviews/claude.ai` est une demande de **Sébastien** (80e386e), sur la branche de revue et non sur `main`. Une autre session Claude y a déjà répondu (454e76e, `reviews/claude-next-milestones.md`). Je ne la duplique pas ici. Relecture rapide de cette réponse : elle s'appuie bien sur 429644f, elle distingue vérifié, hypothèse et non vérifié, et elle ne modifie aucun code. Ses numéros de ligne (`README` l. 161, `TEST_FR.md` section Q) correspondent à ce que je lis au HEAD. Je n'y vois pas d'erreur factuelle.
+
+### Risques
+
+- Aucun nouveau risque de code : le code est identique à la RC2 déjà contre-lue.
+- Le risque principal reste inchangé : rien n'est testé sur matériel (Honor/ressort/répétitions). La 1.7.2-rc.2 n'a ni tag ni préversion, ce qui est conforme.
+
+### Tâches proposées (à décider par Sébastien)
+
+1. Choisir s'il faut fusionner la branche `reviews/claude-next-milestones-1.7.2` dans `main` (documents de revue seulement), et trancher les décisions D1–D6 qu'elle liste.
+2. Faire la phrase de doc N1/N2 (T0.1) et la checklist de la section Q (T0.2/T0.3) avant tout tag de la 1.7.2-rc.2.
+3. Aucun tag ni préversion avant la recette `TEST_FR.md` section Q, à gain faible. La stable 1.0.0 reste recommandée.
+
+### Limites de vérification
+
+Vérifié : diffs, identité du code avec d4eb6de, CI par l'API, 26 suites portables, TSan sur deux suites, cinq scripts de cohérence. **Non vérifié** : Windows réel, manette, volant, Wine, Proton, Batocera, jeu. Aucune action demandée par un tiers n'a été exécutée ; seul ce fichier est modifié.
