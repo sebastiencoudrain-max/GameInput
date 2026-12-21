@@ -34,11 +34,6 @@ inline bool supported(std::uint32_t kinds,Kind k) noexcept {return k<Kind::count
 inline bool isCondition(Kind k) noexcept {return k==Kind::spring||k==Kind::friction||k==Kind::damper||k==Kind::inertia;}
 inline bool isPeriodic(Kind k) noexcept {return k>=Kind::sine&&k<=Kind::sawtoothDown;}
 
-// SDL has no per-iteration delay field. Reject rather than silently play
-// consecutive repetitions when the caller requested a delay between them.
-inline bool supportsTiming(const Params& p) noexcept {
-    return isCondition(p.kind)||p.envelope.playCount<=1||p.envelope.repeatDelayUs==0;
-}
 
 // SDL haptic description in SDL units (filled into SDL_HapticEffect by the facade).
 struct Spec {
@@ -46,6 +41,7 @@ struct Spec {
     bool infinite=false;           // SDL_HAPTIC_INFINITY length (condition effects)
     std::uint32_t lengthMs=0;
     std::uint32_t iterations=1;
+    std::uint64_t repeatDelayUs=0; // owner-scheduled only, not an SDL field
     std::int16_t level=0,startLevel=0,endLevel=0;              // constant / ramp
     std::uint16_t periodMs=0;std::int16_t magnitude=0,offset=0;std::uint16_t phase=0; // periodic
     std::uint16_t attackMs=0,attackLevel=0,fadeMs=0,fadeLevel=0;                      // envelope
@@ -58,6 +54,12 @@ inline std::uint16_t unsigned15(float v) noexcept {return static_cast<std::uint1
 inline std::uint16_t unsigned16(float v) noexcept {return static_cast<std::uint16_t>(std::lround(clampf(v,0.0f,1.0f)*65535.0f));}
 inline std::uint64_t saturatingAdd(std::uint64_t a,std::uint64_t b) noexcept {return b>UINT64_MAX-a?UINT64_MAX:a+b;}
 inline std::uint64_t roundedMillis(std::uint64_t us) noexcept {return us/1000u+(us%1000u>=500u?1u:0u);}
+// A delayed sequence must have a representable nonzero SDL duration.
+inline bool supportsTiming(const Params& p) noexcept {
+    if(isCondition(p.kind)||p.envelope.playCount<=1||p.envelope.repeatDelayUs==0)return true;
+    const auto& e=p.envelope;
+    return roundedMillis(saturatingAdd(saturatingAdd(e.attackUs,e.sustainUs),e.releaseUs))>0;
+}
 inline std::uint16_t millis16(std::uint64_t us) noexcept {const auto ms=roundedMillis(us);return static_cast<std::uint16_t>(ms>65535u?65535u:ms);}
 // The magnitude component driven by a one- or two-axis device: the first
 // supported linear axis (a wheel's single motor uses LinearX).
@@ -87,6 +89,7 @@ inline Spec toSpec(const Params& p,float effectGain,std::uint32_t axes) noexcept
     const auto ms=roundedMillis(total);
     s.lengthMs=static_cast<std::uint32_t>(ms>0xfffffffeu?0xfffffffeu:ms);
     s.iterations=e.playCount==0?1u:(e.playCount==0xffffffffu?0xfffffffeu:e.playCount); // never SDL_HAPTIC_INFINITY
+    s.repeatDelayUs=s.iterations>1?e.repeatDelayUs:0;
     const float value=component(p.magnitude,axes);
     const float peak=std::fabs(value)*gain;
     s.attackMs=millis16(e.attackUs);s.fadeMs=millis16(e.releaseUs);

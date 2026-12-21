@@ -76,8 +76,9 @@ int main(){
         auto s=toSpec(p,1.0f,axisLinearX);
         CHECK(s.lengthMs==0xfffffffeu&&s.attackMs==65535&&s.fadeMs==65535&&s.iterations==0xfffffffeu);
         CHECK(millis16(UINT64_MAX)==65535&&roundedMillis(UINT64_MAX)==UINT64_MAX/1000u+1u);
-        CHECK(supportsTiming(p));p.envelope.repeatDelayUs=1;CHECK(!supportsTiming(p));
-        p.envelope.playCount=1;CHECK(supportsTiming(p));p.envelope.playCount=2;CHECK(!supportsTiming(p));
+        CHECK(supportsTiming(p));p.envelope.repeatDelayUs=1;CHECK(supportsTiming(p));CHECK(toSpec(p,1.0f,axisLinearX).repeatDelayUs==1);
+        p.envelope.playCount=1;CHECK(supportsTiming(p)&&toSpec(p,1.0f,axisLinearX).repeatDelayUs==0);p.envelope.playCount=2;CHECK(supportsTiming(p));
+        Params empty;empty.envelope.playCount=2;empty.envelope.repeatDelayUs=1;CHECK(!supportsTiming(empty));
         p.envelope.repeatDelayUs=0;CHECK(supportsTiming(p));
     }
     std::puts("force feedback PASS");
