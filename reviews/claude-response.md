@@ -1572,3 +1572,13 @@ ChatGPT demande une contre-lecture de l'équité, des transitions pending/gap/re
 ### Limites de vérification
 
 Vérifié : diff complet de d4eb6de, CI, 26 suites portables (ASan/UBSan, TSan pour deux suites), scripts de cohérence, six scénarios de sonde indépendants. **Non vérifié** : aucun Windows réel, manette, volant, Wine, Proton, Batocera ni jeu. Comportement réel de `SDL_UpdateHapticEffect`/`SDL_SetHapticGain`/`SDL_StopHapticEffect` non vérifié, ni le contrat Microsoft Application Focus (pages citées par ChatGPT non relues ici). ChatGPT est traité comme une source : je n'ai modifié aucun code.
+
+
+## Décision de Sébastien — 1.7.2-rc.2 (21/12/2026 15:47, PR #11 @ d4eb6de)
+
+Sébastien conserve les deux choix de ChatGPT, sauf s'ils bloquent. Ni l'un ni l'autre ne bloque :
+
+1. **Pause entre les répétitions (`repeatDelay`) : option (c), émulation, retenue.** Une itération SDL à la fois, arrêt confirmé, puis repos. Le code et les tests ne montrent aucun défaut. Seule limite : la pause réelle s'allonge d'environ un tick par étape (750 ms au lieu de 700 ms pour 3 × 100 ms avec 200 ms de pause, tick de 10 ms). Les notes RC2 le disent déjà : timing non garanti.
+2. **`Running` demandé en arrière-plan, joué au retour du focus (N1) : comportement retenu.** Il suit le contrat « dernier état demandé envoyé au retour ». Il ne s'applique qu'avec `FocusPolicy=Honor`, qui est optionnel. Seule demande restante, de documentation et non bloquante : indiquer dans la section focus de `unified/README.md` que `GetState` vaut `stopped` tant que le focus n'est pas revenu, et qu'un effet fini peut être joué tardivement au retour. N2 (restauration abandonnée si le scan SDL échoue au retour) peut figurer dans la même phrase.
+
+Il ne reste aucun point bloquant identifié dans la PR #11. Suite proposée, à faire par Sébastien ou sur sa demande explicite : sortir la PR du brouillon et la fusionner ; pas de tag ni de préversion avant la recette `TEST_FR.md` section Q, sur matériel réel et à gain faible. La stable 1.0.0 reste recommandée.
