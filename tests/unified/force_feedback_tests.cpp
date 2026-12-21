@@ -71,6 +71,15 @@ int main(){
         CHECK(!finished(huge,0,~0ull-1));                                             // saturated, no wrap-around
         s.infinite=true;CHECK(!finished(s,0,~0ull));
     }
+    {   // Saturating unit conversion, SDL infinity sentinel, unsupported delay.
+        Params p;p.kind=Kind::constant;p.envelope={UINT64_MAX,UINT64_MAX,UINT64_MAX,0,1.0f,0,0xffffffffu,0};
+        auto s=toSpec(p,1.0f,axisLinearX);
+        CHECK(s.lengthMs==0xfffffffeu&&s.attackMs==65535&&s.fadeMs==65535&&s.iterations==0xfffffffeu);
+        CHECK(millis16(UINT64_MAX)==65535&&roundedMillis(UINT64_MAX)==UINT64_MAX/1000u+1u);
+        CHECK(supportsTiming(p));p.envelope.repeatDelayUs=1;CHECK(!supportsTiming(p));
+        p.envelope.playCount=1;CHECK(supportsTiming(p));p.envelope.playCount=2;CHECK(!supportsTiming(p));
+        p.envelope.repeatDelayUs=0;CHECK(supportsTiming(p));
+    }
     std::puts("force feedback PASS");
     return 0;
 }

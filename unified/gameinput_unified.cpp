@@ -37,6 +37,7 @@
 #include "device_extras.hpp"
 #include "joystick_state.hpp"
 #include "force_feedback.hpp"
+#include "ffb_lifecycle.hpp"
 #include "session_metrics.hpp"
 #include "backend_loader.hpp"
 #include "hybrid_backend.hpp"
@@ -690,7 +691,29 @@ class JoystickProvider {
         bool sampled=false;
     };
     std::map<SDL_JoystickID,Entry> entries_;
-    std::set<std::pair<uint64_t,int>> resumable_; // (epoch, SDL effect id) running until stopped
+    unified::ffb::Lifecycle effects_;
+    std::array<unsigned,5> effectNotices_{};
+    // Logs are bounded even if a game repeatedly issues requests while a
+    // device is refusing stops. The retry barrier itself is not time-limited.
+    void reportEffect(unified::ffb::Notice notice,unified::ffb::EffectKey key) noexcept {
+        const auto i=static_cast<std::size_t>(notice);
+        if(effectNotices_[i]>=16)return;
+        ++effectNotices_[i];
+        const char* names[]={"stop_failed","stop_recovered","stop_exhausted","start_denied","run_failed"};
+        trace("ffb lifecycle event=%s epoch=%llu sdl_id=%d",names[i],static_cast<unsigned long long>(key.epoch),key.id);
+    }
+    bool nativeStop(unified::ffb::EffectKey key) {
+        auto* entry=byEpoch(key.epoch);
+        return entry&&entry->haptic&&SDL_StopHapticEffect(entry->haptic,key.id);
+    }
+    void nativeDestroy(unified::ffb::EffectKey key) {
+        auto* entry=byEpoch(key.epoch);
+        if(entry&&entry->haptic)SDL_DestroyHapticEffect(entry->haptic,key.id);
+    }
+    auto stopTransport(){return [this](unified::ffb::EffectKey key){return nativeStop(key);};}
+    auto destroyTransport(){return [this](unified::ffb::EffectKey key){nativeDestroy(key);};}
+    auto noticeTransport(){return [this](unified::ffb::Notice notice,unified::ffb::EffectKey key){reportEffect(notice,key);};}
+
     uint32_t nextId_=0;uint64_t nextEpoch_=0,order_=0;
     const unified::WheelOptions wheel_;
     static void close(Entry& e) noexcept {
@@ -752,7 +775,15 @@ public:
     static constexpr std::size_t capacity=8;
     explicit JoystickProvider(unified::WheelOptions wheel):wheel_(wheel){}
     JoystickProvider(const JoystickProvider&)=delete;JoystickProvider& operator=(const JoystickProvider&)=delete;
-    ~JoystickProvider(){gi_sdl::JoystickLock lock;for(auto& item:entries_)close(item.second);}
+    ~JoystickProvider(){
+        gi_sdl::JoystickLock lock;
+        for(auto& item:entries_){
+            if(item.second.haptic&&!SDL_StopHapticEffects(item.second.haptic))
+                trace("ffb shutdown stop unconfirmed epoch=%llu",static_cast<unsigned long long>(item.second.value.connection.epoch));
+            close(item.second);
+        }
+        effects_.retireAll();
+    }
     struct Frame {std::vector<ControllerValue> controllers;std::map<uint64_t,std::shared_ptr<const JoystickProfile>> profiles;};
     Frame poll(uint64_t now) {
         gi_sdl::JoystickLock lock;
@@ -764,8 +795,8 @@ public:
                 if(!present||!SDL_JoystickConnected(it->second.handle)){
                     const auto gone=it->second.value.connection.epoch;
                     trace("joystick disconnect epoch=%llu",static_cast<unsigned long long>(gone));
-                    for(auto r=resumable_.begin();r!=resumable_.end();)r=r->first==gone?resumable_.erase(r):std::next(r);
-                    close(it->second);it=entries_.erase(it);
+                    close(it->second);
+                    effects_.retire(gone);it=entries_.erase(it);
                 }else ++it;
             }
             for(int i=0;i<count;++i){
@@ -798,6 +829,7 @@ public:
                 entries_.emplace(id,std::move(e));
             }
         }
+        effects_.tick(now,stopTransport(),destroyTransport(),noticeTransport());
         Frame f;
         for(auto& item:entries_){
             auto& e=item.second;
@@ -825,52 +857,54 @@ public:
     std::size_t size() const noexcept{return entries_.size();}
     // 1.5 force feedback, owner thread. An effect belongs to one generation:
     // after a disconnect SDL_CloseHaptic has destroyed it and calls fail.
-    int createEffect(uint64_t epoch,const unified::ffb::Spec& spec,uint32_t axes) {
+    int createEffect(uint64_t epoch,const unified::ffb::Spec& spec,uint32_t axes,
+        std::shared_ptr<unified::ffb::EffectStatus>& published) {
         gi_sdl::JoystickLock lock;
-        auto* e=byEpoch(epoch);if(!e||!e->haptic)return -1;
+        auto* entry=byEpoch(epoch);
+        if(!entry||!entry->haptic||!SDL_JoystickConnected(entry->handle)||!effects_.canCreate())return -1;
         auto effect=toSdl(spec,axes);
-        return SDL_CreateHapticEffect(e->haptic,&effect);
+        const int id=SDL_CreateHapticEffect(entry->haptic,&effect);
+        if(id<0)return -1;
+        try{published=effects_.add({epoch,id},spec);}
+        catch(...){SDL_DestroyHapticEffect(entry->haptic,id);throw;}
+        if(!published){SDL_DestroyHapticEffect(entry->haptic,id);return -1;}
+        return id;
     }
     bool updateEffect(uint64_t epoch,int id,const unified::ffb::Spec& spec,uint32_t axes) {
         gi_sdl::JoystickLock lock;
-        auto* e=byEpoch(epoch);if(!e||!e->haptic||id<0)return false;
+        auto* entry=byEpoch(epoch);
+        if(!entry||!entry->haptic||!SDL_JoystickConnected(entry->handle)||!effects_.canUpdate({epoch,id}))return false;
         auto effect=toSdl(spec,axes);
-        return SDL_UpdateHapticEffect(e->haptic,id,&effect);
+        if(!SDL_UpdateHapticEffect(entry->haptic,id,&effect))return false;
+        return effects_.configure({epoch,id},spec);
     }
-    // Effects running until stopped (conditions, infinite play) are resumed
-    // when focus comes back; finite effects simply end.
-    bool runEffect(uint64_t epoch,int id,uint32_t iterations,bool infinite) {
+    bool runEffect(uint64_t epoch,int id) {
         gi_sdl::JoystickLock lock;
-        auto* e=byEpoch(epoch);if(!e||!e->haptic||id<0)return false;
-        if(!SDL_RunHapticEffect(e->haptic,id,iterations))return false;
-        if(infinite)resumable_.insert({epoch,id});
-        return true;
+        return effects_.start({epoch,id},micros(),[this](unified::ffb::EffectKey key,uint32_t iterations){
+            auto* entry=byEpoch(key.epoch);
+            return entry&&entry->haptic&&SDL_JoystickConnected(entry->handle)&&SDL_RunHapticEffect(entry->haptic,key.id,iterations);
+        },noticeTransport());
     }
-    bool stopEffect(uint64_t epoch,int id) {
+    bool stopEffect(uint64_t epoch,int id,unified::ffb::State wanted) {
         gi_sdl::JoystickLock lock;
-        resumable_.erase({epoch,id});
-        auto* e=byEpoch(epoch);if(!e||!e->haptic||id<0)return false;
-        return SDL_StopHapticEffect(e->haptic,id);
+        return effects_.stop({epoch,id},wanted,micros(),stopTransport(),destroyTransport(),noticeTransport());
     }
     void destroyEffect(uint64_t epoch,int id) {
         gi_sdl::JoystickLock lock;
-        resumable_.erase({epoch,id});
-        auto* e=byEpoch(epoch);if(e&&e->haptic&&id>=0)SDL_DestroyHapticEffect(e->haptic,id);
+        effects_.release({epoch,id},micros(),stopTransport(),destroyTransport(),noticeTransport());
     }
-    void resumeEffects() {
+    void focusEffects(bool suppressed) {
         gi_sdl::JoystickLock lock;
-        for(const auto& r:resumable_)if(auto* e=byEpoch(r.first))if(e->haptic)SDL_RunHapticEffect(e->haptic,r.second,SDL_HAPTIC_INFINITY);
+        effects_.focus(suppressed,micros(),stopTransport(),destroyTransport(),noticeTransport());
     }
     bool setGain(uint64_t epoch,float gain) {
         gi_sdl::JoystickLock lock;
-        auto* e=byEpoch(epoch);if(!e||!e->haptic||!e->profile->ffbGain)return false;
+        auto* entry=byEpoch(epoch);
+        if(!entry||!entry->haptic||!entry->profile->ffbGain||!effects_.allowsOutput(epoch))return false;
         const int value=static_cast<int>(unified::ffb::clampf(gain,0.0f,1.0f)*100.0f+0.5f);
-        return SDL_SetHapticGain(e->haptic,value);
+        return SDL_SetHapticGain(entry->haptic,value);
     }
-    void stopAllEffects() {
-        gi_sdl::JoystickLock lock;
-        for(auto& item:entries_)if(item.second.haptic)SDL_StopHapticEffects(item.second.haptic);
-    }
+
 };
 struct Runtime {
     const std::thread::id owner=std::this_thread::get_id();
@@ -975,20 +1009,21 @@ struct Runtime {
         }
         trace("sdl device registered key=%s driver=%s",key.c_str(),driver);
     }
-    void scanSdlDevices() {
+    bool scanSdlDevices() {
         int count=0;
         std::unique_ptr<SDL_JoystickID,gi_sdl::SDLFree> ids(SDL_GetJoysticks(&count));
-        if(!ids||count<0)return;
-        if(static_cast<std::size_t>(count)==sdlLastIds.size()&&std::equal(sdlLastIds.begin(),sdlLastIds.end(),ids.get(),ids.get()+count))return;
-        sdlLastIds.assign(ids.get(),ids.get()+count);
-        const std::set<SDL_JoystickID> present(ids.get(),ids.get()+count);
+        if(!ids||count<0)return false;
+        if(static_cast<std::size_t>(count)==sdlLastIds.size()&&std::equal(sdlLastIds.begin(),sdlLastIds.end(),ids.get(),ids.get()+count))return true;
         sdlHidGamepads=0;
-        for(const auto id:present){
+        for(int i=0;i<count;++i){
+            const auto id=ids.get()[i];
             if(!id||!SDL_IsGamepad(id))continue;
             char g[33]{};
             SDL_GUIDToString(SDL_GetJoystickGUIDForID(id),g,static_cast<int>(sizeof(g)));
             if(unified::hid_preferences::registrable(unified::sdl_mappings::driverName(g),testVirtual))++sdlHidGamepads;
         }
+        sdlLastIds.assign(ids.get(),ids.get()+count);
+        const std::set<SDL_JoystickID> present(ids.get(),ids.get()+count);
         for(auto it=sdlSeen.begin();it!=sdlSeen.end();){
             if(present.count(*it)){++it;continue;}
             if(sdlDescribed.erase(*it))trace("sdl device gone id=%u",static_cast<unsigned>(*it));
@@ -1019,6 +1054,7 @@ struct Runtime {
                 static_cast<unsigned>(SDL_GetJoystickVendorForID(id)),static_cast<unsigned>(SDL_GetJoystickProductForID(id)),
                 type,mapping,guid,name.c_str(),path.c_str());
         }
+        return true;
     }
     explicit Runtime(Worker* w,unified::Mode selected,unified::XInputBinding binding,const unified::HybridConfig& hybrid,uint32_t pulseMs,unified::HeldConfig held,uint32_t reportMs,bool focusHonor,
         bool joysticksEnabled=false,bool invertPedals=false)
@@ -1342,10 +1378,21 @@ struct Runtime {
         if(diagnosticsEnabled)metrics.recordPoll(pollStart,micros(),frame.access==Access::ok?unified::PollOutcome::complete:
             frame.access==Access::incomplete?unified::PollOutcome::partial:unified::PollOutcome::failed);
         reportXInput();
-        if(backend&&(diagnosticsEnabled||sdlRegisterDevices))scanSdlDevices();
-        if(hybridPort&&diagnosticsEnabled&&hybridPrimary==unified::Mode::xinput&&
-            hiddenHint.update(hybridPort->status().primaryCount==0&&sdlHidGamepads>0,micros()))
-            trace("hybrid hint sdl3_only_hid_gamepads=%u xinput_devices=0: hidden from the game; use Mode=SDL3 or Priority=SDL3,XInput",sdlHidGamepads);
+        const bool currentSdlScan=backend&&(diagnosticsEnabled||sdlRegisterDevices)&&scanSdlDevices();
+        if(hybridPort&&diagnosticsEnabled&&hybridPrimary==unified::Mode::xinput){
+            namespace hp=unified::hid_preferences;
+            const auto& status=hybridPort->status();
+            const auto hint=hp::classifyHint(frame.access==Access::ok&&status.primaryComplete&&status.secondaryComplete,
+                currentSdlScan,status.primaryCount,status.secondaryCount,sdlHidGamepads,status.visible,
+                status.partition!=unified::Partition::active&&status.adaptiveCount==0&&!status.stopPending);
+            if(hiddenHint.update(hint,micros())){
+                if(hint==hp::HintKind::hidden)
+                    trace("hybrid hint sdl3_only_hid_gamepads=%u xinput_devices=0: hidden from the game; use Mode=SDL3 or Priority=SDL3,XInput",sdlHidGamepads);
+                else
+                    trace("hybrid hint mixed_inventory xinput_devices=%u sdl3_devices=%u sdl3_hid_gamepads=%u visible=%u identity=uncertain evidence_only=1: compare SDL3 and XInput profiles; routing unchanged",
+                        static_cast<unsigned>(status.primaryCount),static_cast<unsigned>(status.secondaryCount),sdlHidGamepads,static_cast<unsigned>(status.visible));
+            }
+        }
         if(hybridPort){
             const auto now=micros();
             if(hybridPort->status().stopPending){
@@ -1568,8 +1615,7 @@ struct Runtime {
         // only stops reach the backend. Nothing is replayed on return: the
         // game's next request (Pulse) drives the motors again.
         // 1.5: force feedback stops with the haptics when focus is lost.
-        if(focusChange==unified::FocusChange::entered&&joysticks)joysticks->stopAllEffects();
-        if(focusChange==unified::FocusChange::left&&joysticks)joysticks->resumeEffects();
+        if(focusChange!=unified::FocusChange::none&&joysticks)joysticks->focusEffects(focus.suppressed());
         if(gameMode&&focus.suppressed()){
             state.locked([&](Data& d){
                 if(focusChange==unified::FocusChange::entered)for(const auto& item:d.devices){
@@ -1906,16 +1952,14 @@ class Effect final : public Counted<::IGameInputForceFeedbackEffect,Effect> {
     std::mutex lock_;
     ::GameInputForceFeedbackParams raw_;
     float gain_=1.0f;
-    unified::ffb::State state_=unified::ffb::State::stopped;
-    uint64_t started_=0;
-    unified::ffb::Spec spec_;
+    const std::shared_ptr<unified::ffb::EffectStatus> status_;
     EffectV1 v1_;EffectV2 v2_;
     template<class F> bool owner(F&& f) noexcept {
         return guarded([&]()->HRESULT{return runtime_.dispatch([&]()->HRESULT{return runtime_.joysticks&&f(*runtime_.joysticks)?S_OK:E_FAIL;},true);})==S_OK;
     }
 public:
-    Effect(Runtime& r,Device& d,uint32_t motor,uint64_t epoch,uint32_t axes,uint32_t kinds,int id,const ::GameInputForceFeedbackParams& raw,unified::ffb::Spec spec)
-        :runtime_(r),device_(d),motor_(motor),epoch_(epoch),axes_(axes),kinds_(kinds),id_(id),raw_(raw),spec_(spec),v1_(*this),v2_(*this){device_.AddRef();}
+    Effect(Runtime& r,Device& d,uint32_t motor,uint64_t epoch,uint32_t axes,uint32_t kinds,int id,const ::GameInputForceFeedbackParams& raw,std::shared_ptr<unified::ffb::EffectStatus> published)
+        :runtime_(r),device_(d),motor_(motor),epoch_(epoch),axes_(axes),kinds_(kinds),id_(id),raw_(raw),status_(std::move(published)),v1_(*this),v2_(*this){device_.AddRef();}
     ~Effect(){
         const int id=id_;const auto epoch=epoch_;
         owner([&](JoystickProvider& j){j.destroyEffect(epoch,id);return true;});
@@ -1932,49 +1976,49 @@ public:
     uint32_t STDMETHODCALLTYPE GetMotorIndex() noexcept override{return motor_;}
     float STDMETHODCALLTYPE GetGain() noexcept override{std::lock_guard<std::mutex> g(lock_);return gain_;}
     void STDMETHODCALLTYPE SetGain(float gain) noexcept override{
-        unified::ffb::Spec spec;
-        {std::lock_guard<std::mutex> g(lock_);gain_=unified::ffb::clampf(gain,0.0f,1.0f);spec=unified::ffb::toSpec(toFfbParams(raw_),gain_,axes_);spec_=spec;}
-        const auto epoch=epoch_;const int id=id_;const auto axes=axes_;
-        owner([&](JoystickProvider& j){return j.updateEffect(epoch,id,spec,axes);});
+        // Updates and their commits are serialized on the owner. Never hold
+        // the effect mutex across dispatch, and never publish a failed update.
+        const float requestedGain=unified::ffb::clampf(gain,0.0f,1.0f);
+        owner([&](JoystickProvider& j){
+            unified::ffb::Spec proposed;
+            {std::lock_guard<std::mutex> g(lock_);proposed=unified::ffb::toSpec(toFfbParams(raw_),requestedGain,axes_);}
+            if(!j.updateEffect(epoch_,id_,proposed,axes_))return false;
+            {std::lock_guard<std::mutex> g(lock_);gain_=requestedGain;}
+            return true;
+        });
     }
     void STDMETHODCALLTYPE GetParams(GameInputForceFeedbackParams* p) noexcept override{if(p){std::lock_guard<std::mutex> g(lock_);*p=raw_;}}
     bool STDMETHODCALLTYPE SetParams(const GameInputForceFeedbackParams* p) noexcept override{
         if(!p)return false;
-        const auto params=toFfbParams(*p);
-        unified::ffb::Spec spec;
-        {
-            std::lock_guard<std::mutex> g(lock_);
-            // SDL cannot change the type of an existing effect.
-            if(static_cast<uint32_t>(p->kind)!=static_cast<uint32_t>(raw_.kind)||!unified::ffb::supported(kinds_,params.kind))return false;
-            spec=unified::ffb::toSpec(params,gain_,axes_);
-        }
-        const auto epoch=epoch_;const int id=id_;const auto axes=axes_;
-        if(!owner([&](JoystickProvider& j){return j.updateEffect(epoch,id,spec,axes);}))return false;
-        std::lock_guard<std::mutex> g(lock_);raw_=*p;spec_=spec;return true;
+        const auto requested=*p;
+        const auto params=toFfbParams(requested);
+        if(!unified::ffb::supported(kinds_,params.kind)||!unified::ffb::supportsTiming(params))return false;
+        return owner([&](JoystickProvider& j){
+            unified::ffb::Spec proposed;
+            {
+                std::lock_guard<std::mutex> g(lock_);
+                if(static_cast<uint32_t>(requested.kind)!=static_cast<uint32_t>(raw_.kind))return false;
+                proposed=unified::ffb::toSpec(params,gain_,axes_);
+            }
+            if(!j.updateEffect(epoch_,id_,proposed,axes_))return false;
+            {std::lock_guard<std::mutex> g(lock_);raw_=requested;}
+            return true;
+        });
     }
     GameInputFeedbackEffectState STDMETHODCALLTYPE GetState() noexcept override{
-        std::lock_guard<std::mutex> g(lock_);
-        if(state_==unified::ffb::State::running&&unified::ffb::finished(spec_,started_,micros()))state_=unified::ffb::State::stopped;
-        return static_cast<GameInputFeedbackEffectState>(state_);
+        // Read a committed, generation-bound logical state without waiting for
+        // the owner (which may be delivering a game callback).
+        return static_cast<GameInputFeedbackEffectState>(status_->state.load(std::memory_order_acquire));
     }
     void STDMETHODCALLTYPE SetState(GameInputFeedbackEffectState requested) noexcept override{
         const auto wanted=static_cast<unified::ffb::State>(static_cast<int32_t>(requested));
-        const auto epoch=epoch_;const int id=id_;
         if(wanted==unified::ffb::State::running){
-            uint32_t iterations=1;bool infinite=false;
-            {std::lock_guard<std::mutex> g(lock_);infinite=spec_.infinite;iterations=infinite?SDL_HAPTIC_INFINITY:spec_.iterations;}
-            // Haptics are off while focus-suppressed (Microsoft focus model);
-            // the focus state is only read on the owner thread.
-            auto& rt=runtime_;
-            if(owner([&](JoystickProvider& j){return !rt.focus.suppressed()&&j.runEffect(epoch,id,iterations,infinite);})){
-                std::lock_guard<std::mutex> g(lock_);state_=wanted;started_=micros();
-            }
-            return;
+            owner([&](JoystickProvider& j){return !runtime_.focus.suppressed()&&j.runEffect(epoch_,id_);});
+        }else if(wanted==unified::ffb::State::stopped||wanted==unified::ffb::State::paused){
+            owner([&](JoystickProvider& j){return j.stopEffect(epoch_,id_,wanted);});
         }
-        if(wanted!=unified::ffb::State::stopped&&wanted!=unified::ffb::State::paused)return;
-        owner([&](JoystickProvider& j){return j.stopEffect(epoch,id);});
-        std::lock_guard<std::mutex> g(lock_);state_=wanted; // SDL has no per-effect pause: paused effects are stopped
     }
+
 };
 template<class Out> HRESULT createEffect(Runtime& runtime,Device& device,uint32_t motor,const ::GameInputForceFeedbackParams* params,Out** out) {
     if(!out)return E_POINTER;*out=nullptr;
@@ -1982,20 +2026,20 @@ template<class Out> HRESULT createEffect(Runtime& runtime,Device& device,uint32_
     if(!params)return E_INVALIDARG;
     const auto* profile=device.joystick();
     const auto p=toFfbParams(*params);
-    if(!unified::ffb::supported(profile->ffbKinds,p.kind))return feedbackNotSupported;
+    if(!unified::ffb::supported(profile->ffbKinds,p.kind)||!unified::ffb::supportsTiming(p))return feedbackNotSupported;
     const auto spec=unified::ffb::toSpec(p,1.0f,profile->ffbAxes);
     const auto epoch=device.lease().connection.epoch;const auto axes=profile->ffbAxes;
-    int id=-1;
+    int id=-1;std::shared_ptr<unified::ffb::EffectStatus> published;
     const auto hr=runtime.dispatch([&]()->HRESULT{
         if(!runtime.joysticks)return E_FAIL;
-        id=runtime.joysticks->createEffect(epoch,spec,axes);
+        id=runtime.joysticks->createEffect(epoch,spec,axes,published);
         return id>=0?S_OK:feedbackNoResources;
     });
     static std::atomic<unsigned> reports{0};
     if(++reports<=16)trace("ffb effect created epoch=%llu kind=%u sdl_id=%d hr=%08lx",static_cast<unsigned long long>(epoch),
         static_cast<unsigned>(p.kind),id,static_cast<unsigned long>(hr));
     if(FAILED(hr))return hr;
-    auto* effect=new(std::nothrow) Effect(runtime,device,motor,epoch,axes,profile->ffbKinds,id,*params,spec);
+    auto* effect=new(std::nothrow) Effect(runtime,device,motor,epoch,axes,profile->ffbKinds,id,*params,std::move(published));
     if(!effect){runtime.dispatch([&]()->HRESULT{if(runtime.joysticks)runtime.joysticks->destroyEffect(epoch,id);return S_OK;});return E_OUTOFMEMORY;}
     if constexpr(std::is_same_v<Out,::IGameInputForceFeedbackEffect>)*out=effect->v0();
     else if constexpr(std::is_same_v<Out,gi1::IGameInputForceFeedbackEffect>)*out=effect->v1();
