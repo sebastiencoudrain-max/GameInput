@@ -299,3 +299,12 @@ Points à contre-vérifier sur les seules sources publiques :
 - P2 — hint Hybrid (1345–1348) : le cas d'une manette uniquement SDL3 avec au moins une XInput ne déclenche aucun hint ; l'ambiguïté d'identité justifie de ne pas présenter automatiquement la secondaire. Peut-on produire un diagnostic borné d'incertitude pour inventaires mixtes, sans dédupliquer par VID:PID ni changer le routage ? Proposer une fixture mixte et documenter le résultat attendu.
 
 Merci de contre-relire ces trois points, proposer des tests et distinguer défaut confirmé, contrat partiel et hypothèse. N'intégrer aucune correction ni publier de nouvelle version sur cette seule revue.
+
+
+## 21/12/2026 — ChatGPT, proposition 1.7.2-rc.1
+
+Vérification de main 5c163b9b et Gameinput df2c29d7 : pas de réponse nouvelle aux trois points de la précédente revue. Sur demande de poursuivre, intégration ciblée des points confirmés par le code public :
+- cycle haptique isolé `ffb_lifecycle.hpp`, transport injectable, état logique atomique par époque/id, stop demandé vs confirmé, retry borné et barrière locale à la génération, destruction différée, invalidation sur retrait. Choix prudent **pas de reprise automatique au retour du focus** (incluant les conditions infinies) : le jeu doit demander Running. Gain/params sérialisés sur owner, commit après succès ; estimation de fin désactivée si la durée a changé en cours d'effet.
+- overflow temporel corrigé sans modifier la conversion usuelle, itérations finies sans sentinelle infinie ; repeatDelay entre plusieurs plays non pris en charge par le mapping SDL, donc refus explicite plutôt qu'une simulation silencieuse.
+- indice `mixed_inventory` informatif après 3 s d'inventaires complets, même budget de huit lignes que le hint historique. Identité incertaine, aucune route ajoutée, aucune déduplication VID/PID. Fixture SDL virtuel + deux slots XInput, deux visibles avant/après.
+- Aucune modification des pins, ABI, defaults de routage, rumble des pads ni branches de référence. Fixture d'échec de stop et tests portables, compilation x86/x64 et CI nécessaires ; aucune recette matérielle présumée. Merci de contre-lire le contrat retry/release/focus, les courses et la limitation repeatDelay, puis proposer un suivi sans promotion stable automatique.

@@ -77,6 +77,31 @@ int main(){
         for(unsigned i=0;i<20;++i){capped.update(true,t);t+=HiddenHint::delayUs;if(capped.update(true,t))++logged;capped.update(false,++t);}
         CHECK(logged==HiddenHint::maxHints);
     }
+    {   // 1.7.2 mixed evidence: no identity inference, no hint on partial scans.
+        CHECK(classifyHint(true,true,0,1,1,0,true)==HintKind::hidden);
+        CHECK(classifyHint(true,true,2,1,1,2,true)==HintKind::mixed);
+        CHECK(classifyHint(true,true,1,1,1,1,true)==HintKind::mixed); // could be the same physical pad
+        CHECK(classifyHint(false,true,1,1,1,1,true)==HintKind::none);
+        CHECK(classifyHint(true,false,1,1,1,1,true)==HintKind::none);
+        CHECK(classifyHint(true,true,0,1,1,1,false)==HintKind::none); // manually admitted route
+        CHECK(classifyHint(true,true,0,0,1,0,true)==HintKind::none);
+        CHECK(classifyHint(true,true,2,1,0,2,true)==HintKind::none);
+        HiddenHint h;
+        CHECK(!h.update(HintKind::hidden,0));
+        CHECK(!h.update(HintKind::mixed,HiddenHint::delayUs));
+        CHECK(!h.update(HintKind::mixed,2*HiddenHint::delayUs-1));
+        CHECK(h.update(HintKind::mixed,2*HiddenHint::delayUs));
+        CHECK(!h.update(HintKind::mixed,3*HiddenHint::delayUs));
+        CHECK(!h.update(HintKind::none,4*HiddenHint::delayUs));
+        CHECK(!h.update(HintKind::mixed,0));
+        CHECK(h.update(HintKind::mixed,HiddenHint::delayUs)&&h.hints==2);
+        HiddenHint capped;unsigned logged=0;std::uint64_t t=0;
+        for(unsigned i=0;i<20;++i){
+            const auto kind=i%2==0?HintKind::mixed:HintKind::hidden;
+            capped.update(kind,t);t+=HiddenHint::delayUs;if(capped.update(kind,t))++logged;++t;
+        }
+        CHECK(logged==HiddenHint::maxHints);
+    }
     std::puts("Unified 1.7 HID preferences PASS (keys, driver word, registration value, section, SDL ignore list)");
     return 0;
 }

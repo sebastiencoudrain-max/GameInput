@@ -34,6 +34,12 @@ inline bool supported(std::uint32_t kinds,Kind k) noexcept {return k<Kind::count
 inline bool isCondition(Kind k) noexcept {return k==Kind::spring||k==Kind::friction||k==Kind::damper||k==Kind::inertia;}
 inline bool isPeriodic(Kind k) noexcept {return k>=Kind::sine&&k<=Kind::sawtoothDown;}
 
+// SDL has no per-iteration delay field. Reject rather than silently play
+// consecutive repetitions when the caller requested a delay between them.
+inline bool supportsTiming(const Params& p) noexcept {
+    return isCondition(p.kind)||p.envelope.playCount<=1||p.envelope.repeatDelayUs==0;
+}
+
 // SDL haptic description in SDL units (filled into SDL_HapticEffect by the facade).
 struct Spec {
     Kind kind=Kind::constant;
@@ -50,7 +56,9 @@ inline float clampf(float v,float lo,float hi) noexcept {return std::isnan(v)?0.
 inline std::int16_t signed16(float v) noexcept {return static_cast<std::int16_t>(std::lround(clampf(v,-1.0f,1.0f)*32767.0f));}
 inline std::uint16_t unsigned15(float v) noexcept {return static_cast<std::uint16_t>(std::lround(clampf(v,0.0f,1.0f)*32767.0f));}
 inline std::uint16_t unsigned16(float v) noexcept {return static_cast<std::uint16_t>(std::lround(clampf(v,0.0f,1.0f)*65535.0f));}
-inline std::uint16_t millis16(std::uint64_t us) noexcept {const auto ms=(us+500u)/1000u;return static_cast<std::uint16_t>(ms>65535u?65535u:ms);}
+inline std::uint64_t saturatingAdd(std::uint64_t a,std::uint64_t b) noexcept {return b>UINT64_MAX-a?UINT64_MAX:a+b;}
+inline std::uint64_t roundedMillis(std::uint64_t us) noexcept {return us/1000u+(us%1000u>=500u?1u:0u);}
+inline std::uint16_t millis16(std::uint64_t us) noexcept {const auto ms=roundedMillis(us);return static_cast<std::uint16_t>(ms>65535u?65535u:ms);}
 // The magnitude component driven by a one- or two-axis device: the first
 // supported linear axis (a wheel's single motor uses LinearX).
 inline float component(const Magnitude& m,std::uint32_t axes) noexcept {
@@ -75,10 +83,10 @@ inline Spec toSpec(const Params& p,float effectGain,std::uint32_t axes) noexcept
         return s;
     }
     const auto& e=p.envelope;
-    const std::uint64_t total=e.attackUs+e.sustainUs+e.releaseUs;
-    const auto ms=(total+500u)/1000u;
+    const auto total=saturatingAdd(saturatingAdd(e.attackUs,e.sustainUs),e.releaseUs);
+    const auto ms=roundedMillis(total);
     s.lengthMs=static_cast<std::uint32_t>(ms>0xfffffffeu?0xfffffffeu:ms);
-    s.iterations=e.playCount?e.playCount:1u;
+    s.iterations=e.playCount==0?1u:(e.playCount==0xffffffffu?0xfffffffeu:e.playCount); // never SDL_HAPTIC_INFINITY
     const float value=component(p.magnitude,axes);
     const float peak=std::fabs(value)*gain;
     s.attackMs=millis16(e.attackUs);s.fadeMs=millis16(e.releaseUs);

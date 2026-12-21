@@ -1,6 +1,6 @@
-# Recette physique courante — GameInput unifié 1.7.1-rc.1 (FR)
+# Recette physique courante — GameInput unifié 1.7.2-rc.1 (FR)
 
-> Candidate : nouveautés par rapport à la 1.0.0 (stable, recommandée) : `CreateDispatcher` (1.1, section J), enregistrements de rappels acceptés (1.2, section K), politique de focus (1.3, section L, optionnelle depuis la 1.4), `GameInputInitialize` / API v2 (1.4, section M), bouton Guide, batterie, gyroscope, volants, sticks et retour de force (1.5, section N), fichier de correspondances SDL3 avec journal des appareils SDL (1.6, section O), inscription des manettes HID avec choix du pilote (1.7, section P), et indice Hybride dans le journal (1.7.1, section P). Rejouer la non-régression 1.0 puis les sections J à P.
+> Candidate : nouveautés par rapport à la 1.0.0 (stable, recommandée) : `CreateDispatcher` (1.1, section J), enregistrements de rappels acceptés (1.2, section K), politique de focus (1.3, section L, optionnelle depuis la 1.4), `GameInputInitialize` / API v2 (1.4, section M), bouton Guide, batterie, gyroscope, volants, sticks et retour de force (1.5, section N), fichier de correspondances SDL3 avec journal des appareils SDL (1.6, section O), inscription des manettes HID avec choix du pilote (1.7, section P), et indice Hybride dans le journal (1.7.1, section P). 1.7.2 : arrêts confirmés du retour de force et inventaires Hybrid mixtes (section Q). Rejouer la non-régression 1.0 puis les sections J à Q.
 
 Document de recette vivant. Les recettes RC1–RC3 d’origine restent dans le dépôt pour traçabilité ; suivre ce fichier pour les essais de compatibilité de la version courante.
 
@@ -92,7 +92,7 @@ Piste prioritaire distincte de RENNSPORT : [Proton #10366, DreamWorks Shrek 2 Re
 | RC3 | Annulation callbacks, fraîcheur temporelle, arrêt moteur prioritaire et diagnostics | A–G |
 | RC4 | Hints SDL, environnement, Held XInput opt-in | A–H ; I pour un jeu exigeant v1 |
 | 1.0.0 | Diagnostics avancés | A–I, RC5, 1.0 |
-| 1.1.0-rc.1 à 1.7.1-rc.1 | Voir l'en-tête | 1.0 puis J–P |
+| 1.1.0-rc.1 à 1.7.2-rc.1 | Voir l'en-tête | 1.0 puis J–Q |
 
 Pour la candidate courante, suivre la non-régression 1.0 puis les sections J à P. Un succès des simulations CI n’est pas une recette physique. Ne pas promouvoir sans décision explicite.
 
@@ -106,7 +106,7 @@ Pour la candidate courante, suivre la non-régression 1.0 puis les sections J à
 
 ## 1.0 — session prolongée et validation des diagnostics
 
-- Démarrer avec le mode conservateur fourni. Vérifier `runtime_info`, le numéro de version de la DLL testée (1.7.1-rc.1 pour cette candidate), l'architecture et `backend selected`.
+- Démarrer avec le mode conservateur fourni. Vérifier `runtime_info`, le numéro de version de la DLL testée (1.7.2-rc.1 pour cette candidate), l'architecture et `backend selected`.
 - Si besoin utiliser `[Logging] MaxFileMiB=256`, `HeartbeatMs=1000` ; conserver tous les fichiers, confirmer que deux lancements produisent deux journaux sans écrasement.
 - Sur une session longue : activité simultanée, inactivité/réveil GP2040-CE, manette motorisée et tests de reconnexion. Relever les erreurs et anomalies observées, sans assimiler absence de moteur à une panne.
 - Vérifier le rapport local `unified-log-report.exe` et transmettre les journaux bruts uniquement dans le canal privé. Un jeu peut quitter sans `final=1`. Les métriques polling/rumble ne prouvent pas la perception physique.
@@ -194,5 +194,14 @@ Mode HID brut de Proton (hidraw activé, SDL de Proton désactivé), `Mode=SDL3`
 - **Désactivation** : `RegisterDevices=false` → plus rien n'est écrit ; les lignes existantes restent appliquées.
 - **Indice Hybride (1.7.1)** : en mode HID brut, garder une fois `Mode=Hybrid` avec `Priority=XInput,SDL3` (réglage fourni). Le jeu ne voit pas la manette, et le journal doit contenir, après quelques secondes, `hybrid hint sdl3_only_hid_gamepads=1 xinput_devices=0 …`. Puis mettre `Priority=SDL3,XInput` : la manette doit arriver au jeu, sans ligne `hybrid hint`.
 - **Limites** : un pilote ne s'applique qu'au démarrage ; une manette que HIDAPI ne gère pas reste en DirectInput quoi qu'on écrive ; en `directinput`, une manette PlayStation perd vibrations, gyroscope, batterie et pavé tactile ; pas de Bluetooth en mode HID brut sous Proton.
+
+**Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :
+
+
+## Q — 1.7.2-rc.1 : arrêt du retour de force et inventaires mixtes
+
+Ne pas provoquer d'échec de stop sur un volant réel ; les injections sont réservées aux fixtures. Pour la recette autorisée, vérifier d'abord la stable et les commandes de base, gain faible, puis tester le démarrage/arrêt normal du retour de force, pause, fermeture et reconnexion. Avec `FocusPolicy=Honor`, vérifier une perte/reprise du focus : pas de reprise automatique, un nouveau Running du jeu est nécessaire. Arrêter l'essai si le comportement du volant est inattendu. Noter le jeu, le modèle, le runner, le mode et les lignes `ffb lifecycle` éventuelles. `GetState` est un état logique, pas une mesure du couple. Le journal d'un stop non confirmé doit être traité comme une anomalie.
+
+En Hybrid XInput prioritaire : brancher une manette XInput et une manette reçue en HID ; vérifier qu'une ligne `hybrid hint mixed_inventory … identity=uncertain evidence_only=1` apparaît après 3 s si les inventaires complets coexistent (logging activé, routes conservatrices). Elle ne prouve pas l'identité des deux vues ; ne pas se fier aux seuls VID/PID. Vérifier que le jeu ne reçoit aucune nouvelle manette du fait du diagnostic ; comparer séparément `Mode=SDL3` et `Mode=XInput`. Contrôle sans XInput : ancien hint masqué conservé ; pas d'affirmation en inventaire partiel. Aucune certification physique de la candidate à ce stade.
 
 **Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :

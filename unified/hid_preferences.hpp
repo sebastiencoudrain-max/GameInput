@@ -123,23 +123,35 @@ inline Preferences parseSection(std::string_view text) {
     return p;
 }
 
-// 1.7.1: Hybrid with XInput first only presents XInput controllers. When
-// XInput sees none while SDL3 sees gamepads received as HID (Proton raw HID
-// mode), those are hidden from the game: log a hint once the situation has
-// lasted delayUs (startup and hot-plug races), again only after it cleared,
-// at most maxHints times per session. Evidence only, no routing change.
+// 1.7.2: classify inventory evidence only. A complete, current SDL scan
+// plus two complete provider inventories is required. With mixed inventories
+// the same physical pad may appear twice; counts never establish identity.
+enum class HintKind {none,hidden,mixed};
+inline HintKind classifyHint(bool complete,bool currentScan,std::size_t xinput,std::size_t sdl,
+    unsigned hidGamepads,std::size_t visible,bool defaultRoutes) noexcept {
+    if(!complete||!currentScan||!sdl||!hidGamepads||!defaultRoutes)return HintKind::none;
+    if(xinput&&visible)return HintKind::mixed;
+    if(!xinput&&!visible)return HintKind::hidden;
+    return HintKind::none;
+}
 struct HiddenHint {
     static constexpr std::uint64_t delayUs=3000000;
     static constexpr unsigned maxHints=8;
     std::uint64_t since=0;
-    bool active=false,traced=false;
+    HintKind active=HintKind::none;
+    bool traced=false;
     unsigned hints=0;
-    // true when the caller should log now.
-    bool update(bool hidden,std::uint64_t nowUs) noexcept {
-        if(!hidden){active=false;traced=false;return false;}
-        if(!active){active=true;since=nowUs;}
-        if(traced||hints>=maxHints||nowUs-since<delayUs)return false;
+    // One shared cap across both kinds. Partial scans and transitions reset
+    // debounce; a backwards clock also restarts the evidence window.
+    bool update(HintKind kind,std::uint64_t nowUs) noexcept {
+        if(kind!=active||kind==HintKind::none||nowUs<since){
+            active=kind;since=nowUs;traced=false;
+        }
+        if(kind==HintKind::none||traced||hints>=maxHints||nowUs-since<delayUs)return false;
         traced=true;++hints;return true;
+    }
+    bool update(bool hidden,std::uint64_t nowUs) noexcept {
+        return update(hidden?HintKind::hidden:HintKind::none,nowUs);
     }
 };
 
