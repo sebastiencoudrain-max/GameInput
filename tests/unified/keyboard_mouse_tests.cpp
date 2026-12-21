@@ -25,10 +25,10 @@ int main(){
         CHECK(!normalize(0,0,0x41).valid&&!normalize(0x1e,0,0).valid);
         CHECK(normalize(0x48,flagE0,0x26).scanCode==0xe048);    // arrow up
     }
-    {   // Character approximation: letters lower case, dead key flag.
+    {   // Key-cap glyph: letters as printed (upper case), dead key flag.
         RawKey raw=normalize(0x1e,0,0x41);
         auto key=keyFrom(raw,'A');
-        CHECK(key.codePoint=='a'&&!key.deadKey&&key.virtualKey==0x41&&key.scanCode==0x1e);
+        CHECK(key.codePoint=='A'&&!key.deadKey&&key.virtualKey==0x41&&key.scanCode==0x1e);
         key=keyFrom(raw,0x80000000u|'^');
         CHECK(key.deadKey&&key.codePoint=='^');
         CHECK(keyFrom(raw,0).codePoint==0);

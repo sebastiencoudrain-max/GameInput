@@ -5,7 +5,7 @@ La stable **1.0.0** reste la version recommandée ; cette candidate n'est pas un
 ## Français
 
 - **Clavier et souris, désactivés par défaut.** `[Input] Keyboard=true` et/ou `Mouse=true` présentent au jeu un clavier et une souris lus par GameInput, dans tous les modes (XInput, SDL3, Hybride). À n'activer que pour un jeu qui lit son clavier ou sa souris par GameInput ; la plupart des jeux n'en ont pas besoin. Le `gameinput.ini` fourni garde `false`.
-- Un clavier et une souris **agrégés** (tous les claviers, toutes les souris). Clavier : touches tenues (32 au plus), code de balayage avec préfixe étendu, touche virtuelle gauche/droite, caractère approché de la touche sans Maj/AltGr. Souris : boutons gauche/droit/milieu/X1/X2, déplacement relatif cumulé, molettes verticale et horizontale. Lectures v0/v1/v2, historique, rappels de lecture et de périphérique.
+- Un clavier et une souris **agrégés** (tous les claviers, toutes les souris). Clavier : touches tenues (32 au plus), code de balayage avec préfixe étendu, touche virtuelle gauche/droite, caractère imprimé sur la touche (lettres en majuscules, sans Maj/AltGr, approché). Souris : boutons gauche/droit/milieu/X1/X2, déplacement relatif cumulé, molettes verticale et horizontale. Lectures v0/v1/v2, historique, rappels de lecture et de périphérique.
 - Source : entrée brute Win32 (raw input) sur une fenêtre invisible du thread propriétaire ; user32 chargé dynamiquement, KERNEL32 reste la seule importation statique.
 - **Premier plan seulement** : rien n'est pris quand une autre application est au premier plan ; quitter le premier plan relâche toutes les touches et boutons.
 - **L'entrée brute du jeu est prioritaire** : si le jeu lit déjà lui-même le clavier ou la souris en raw input, la classe n'est pas prise (le périphérique n'apparaît pas) ; s'il la prend plus tard, la DLL la lui laisse pour toute la session.
@@ -15,6 +15,6 @@ La stable **1.0.0** reste la version recommandée ; cette candidate n'est pas un
 ## English
 
 - **Keyboard and mouse, off by default.** `[Input] Keyboard=true` and/or `Mouse=true` present a keyboard and a mouse to games that read them through GameInput, in every mode. Enable only for such a game; the provided INI keeps `false`.
-- One aggregate keyboard and one aggregate mouse. Held keys (at most 32) with prefixed scan code, left/right virtual key and approximate unshifted code point; mouse buttons, cumulative relative motion and wheels; v0/v1/v2 readings, history and callbacks.
+- One aggregate keyboard and one aggregate mouse. Held keys (at most 32) with prefixed scan code, left/right virtual key and approximate key-cap code point; mouse buttons, cumulative relative motion and wheels; v0/v1/v2 readings, history and callbacks.
 - Win32 raw input on a message-only window of the owner thread, user32 loaded dynamically. Foreground only; leaving the foreground releases everything. A raw input class registered by the game is never taken, and given up for the session if the game registers it later.
 - Log lines carry counts and statuses only, never key, character or position values. Gamepads, wheels, force feedback, rumble, defaults, ABI and pins unchanged. Portable suite, scripted fixture DLL, real raw input registration on Windows CI, default-off case; no physical or Wine/Proton verification.
