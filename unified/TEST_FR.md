@@ -1,4 +1,4 @@
-# Recette physique courante — GameInput unifié 1.7.2-rc.1 (FR)
+# Recette physique courante — GameInput unifié 1.7.2-rc.2 (FR)
 
 > Candidate : nouveautés par rapport à la 1.0.0 (stable, recommandée) : `CreateDispatcher` (1.1, section J), enregistrements de rappels acceptés (1.2, section K), politique de focus (1.3, section L, optionnelle depuis la 1.4), `GameInputInitialize` / API v2 (1.4, section M), bouton Guide, batterie, gyroscope, volants, sticks et retour de force (1.5, section N), fichier de correspondances SDL3 avec journal des appareils SDL (1.6, section O), inscription des manettes HID avec choix du pilote (1.7, section P), et indice Hybride dans le journal (1.7.1, section P). 1.7.2 : arrêts confirmés du retour de force et inventaires Hybrid mixtes (section Q). Rejouer la non-régression 1.0 puis les sections J à Q.
 
@@ -92,7 +92,7 @@ Piste prioritaire distincte de RENNSPORT : [Proton #10366, DreamWorks Shrek 2 Re
 | RC3 | Annulation callbacks, fraîcheur temporelle, arrêt moteur prioritaire et diagnostics | A–G |
 | RC4 | Hints SDL, environnement, Held XInput opt-in | A–H ; I pour un jeu exigeant v1 |
 | 1.0.0 | Diagnostics avancés | A–I, RC5, 1.0 |
-| 1.1.0-rc.1 à 1.7.2-rc.1 | Voir l'en-tête | 1.0 puis J–Q |
+| 1.1.0-rc.1 à 1.7.2-rc.2 | Voir l'en-tête | 1.0 puis J–Q |
 
 Pour la candidate courante, suivre la non-régression 1.0 puis les sections J à P. Un succès des simulations CI n’est pas une recette physique. Ne pas promouvoir sans décision explicite.
 
@@ -106,7 +106,7 @@ Pour la candidate courante, suivre la non-régression 1.0 puis les sections J à
 
 ## 1.0 — session prolongée et validation des diagnostics
 
-- Démarrer avec le mode conservateur fourni. Vérifier `runtime_info`, le numéro de version de la DLL testée (1.7.2-rc.1 pour cette candidate), l'architecture et `backend selected`.
+- Démarrer avec le mode conservateur fourni. Vérifier `runtime_info`, le numéro de version de la DLL testée (1.7.2-rc.2 pour cette candidate), l'architecture et `backend selected`.
 - Si besoin utiliser `[Logging] MaxFileMiB=256`, `HeartbeatMs=1000` ; conserver tous les fichiers, confirmer que deux lancements produisent deux journaux sans écrasement.
 - Sur une session longue : activité simultanée, inactivité/réveil GP2040-CE, manette motorisée et tests de reconnexion. Relever les erreurs et anomalies observées, sans assimiler absence de moteur à une panne.
 - Vérifier le rapport local `unified-log-report.exe` et transmettre les journaux bruts uniquement dans le canal privé. Un jeu peut quitter sans `final=1`. Les métriques polling/rumble ne prouvent pas la perception physique.
@@ -198,10 +198,10 @@ Mode HID brut de Proton (hidraw activé, SDL de Proton désactivé), `Mode=SDL3`
 **Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :
 
 
-## Q — 1.7.2-rc.1 : arrêt du retour de force et inventaires mixtes
+## Q — 1.7.2-rc.2 : arrêt du retour de force et inventaires mixtes
 
-Ne pas provoquer d'échec de stop sur un volant réel ; les injections sont réservées aux fixtures. Pour la recette autorisée, vérifier d'abord la stable et les commandes de base, gain faible, puis tester le démarrage/arrêt normal du retour de force, pause, fermeture et reconnexion. Avec `FocusPolicy=Honor`, vérifier une perte/reprise du focus : pas de reprise automatique, un nouveau Running du jeu est nécessaire. Arrêter l'essai si le comportement du volant est inattendu. Noter le jeu, le modèle, le runner, le mode et les lignes `ffb lifecycle` éventuelles. `GetState` est un état logique, pas une mesure du couple. Le journal d'un stop non confirmé doit être traité comme une anomalie.
+Ne pas provoquer d'échec de stop sur un volant réel ; les injections sont réservées aux fixtures. Pour la recette autorisée, vérifier d'abord la stable et les commandes de base, gain faible, puis tester le démarrage/arrêt normal du retour de force, pause, fermeture et reconnexion. Avec `FocusPolicy=Honor`, vérifier à gain faible une perte/reprise du focus : arrêt confirmé avant restauration éventuelle d’une condition infinie de la même génération ou d’un nouveau Running demandé en arrière-plan. Un effet fini antérieur n’est pas rejoué. Tester pause/arrêt explicite avant retour, sans reprise. Les réglages hors focus sont mémorisés sans sortie native. Les répétitions temporisées sont testées en fixture : pas de relance avant délai et stop confirmé, annulation lors d’une perte du focus, d’une erreur ou d’un retrait. Sur matériel, ne pas injecter d’échec et ne pas forcer de mouvement. Arrêter l'essai si le comportement du volant est inattendu. Noter le jeu, le modèle, le runner, le mode et les lignes `ffb lifecycle` éventuelles. `GetState` est un état logique, pas une mesure du couple. Le journal d'un stop non confirmé doit être traité comme une anomalie.
 
-En Hybrid XInput prioritaire : brancher une manette XInput et une manette reçue en HID ; vérifier qu'une ligne `hybrid hint mixed_inventory … identity=uncertain evidence_only=1` apparaît après 3 s si les inventaires complets coexistent (logging activé, routes conservatrices). Elle ne prouve pas l'identité des deux vues ; ne pas se fier aux seuls VID/PID. Vérifier que le jeu ne reçoit aucune nouvelle manette du fait du diagnostic ; comparer séparément `Mode=SDL3` et `Mode=XInput`. Contrôle sans XInput : ancien hint masqué conservé ; pas d'affirmation en inventaire partiel. Aucune certification physique de la candidate à ce stade.
+En Hybrid XInput prioritaire : brancher une manette XInput et une manette reçue en HID ; vérifier qu'une ligne `hybrid hint mixed_inventory … identity=uncertain evidence_only=1` apparaît après 3 s si les inventaires complets coexistent (logging activé, routes conservatrices). Le même pad peut normalement être vu des deux API sous Proton ; ce n’est pas une erreur. Elle ne prouve pas l'identité des deux vues ; ne pas se fier aux seuls VID/PID. Vérifier que le jeu ne reçoit aucune nouvelle manette du fait du diagnostic ; comparer séparément `Mode=SDL3` et `Mode=XInput`. Contrôle sans XInput : ancien hint masqué conservé ; pas d'affirmation en inventaire partiel. Aucune certification physique de la candidate à ce stade.
 
 **Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :
