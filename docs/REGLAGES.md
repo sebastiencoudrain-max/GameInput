@@ -141,6 +141,23 @@ MappingsFile=gamecontrollerdb.txt
 - `RegisterDevices=false` dans `[SDL3]` arrête l'inscription ; les lignes existantes restent appliquées.
 - Le dossier du jeu doit être modifiable ; sinon le journal indique `register failed` et rien d'autre ne change.
 
+<a id="clavier-souris"></a>
+### 8. Clavier et souris — `[Input]` `Keyboard=` et `Mouse=` (candidate 1.8.0-rc.1)
+
+Certains jeux lisent le clavier ou la souris par GameInput. Pour eux, la candidate **1.8.0-rc.1** peut présenter un clavier et une souris. C'est **désactivé par défaut** : la plupart des jeux lisent le clavier et la souris autrement et n'en ont pas besoin.
+
+```ini
+[Input]
+Keyboard=false
+Mouse=false
+```
+
+- Mettez `Keyboard=true` et/ou `Mouse=true` seulement si le clavier ou la souris ne répondent pas dans un jeu alors que la manette fonctionne avec notre fichier. Relancez le jeu.
+- Fonctionne avec tous les modes (`XInput`, `SDL3`, `Hybrid`).
+- Rien n'est pris quand le jeu est en arrière-plan ; tout est relâché quand vous changez de fenêtre.
+- Si le journal indique `status=registered_by_game` ou `replaced_by_game`, le jeu lit déjà lui-même le clavier ou la souris : remettez `false`.
+- Le journal ne contient jamais les touches tapées ni les positions de la souris, seulement des comptes.
+
 ## Les autres réglages : ne pas y toucher
 
 Les sections `[Hybrid]`, `[SDL3]` (sauf `MappingsFile` et `RegisterDevices`), `[SDL3Devices]` (sauf le pilote de chaque manette) et les autres clés de `[Rumble]` (`Mode=Held`, `HoldLivenessMs`, `HoldCapMs`) servent aux **essais des développeurs**. `ShareSDL=false` interdit le partage volontaire d'un module SDL déjà chargé ; `true` tente le partage expérimental du même module SDL déjà chargé, sous conditions strictes, et ne constitue pas un correctif universel. Certaines options activent des fonctions **expérimentales** qui peuvent couper les vibrations ou changer la façon dont les manettes sont présentées au jeu.
@@ -188,7 +205,7 @@ HoldLivenessMs=300
 HoldCapMs=30000
 ```
 
-Les candidates ajoutent : `MappingsFile=gamecontrollerdb.txt` et `RegisterDevices=true` dans `[SDL3]`, `FocusPolicy=Ignore` et `Joysticks=true` dans `[Input]`, `[Wheel] InvertPedals=false`, et une section `[SDL3Devices]` en fin de fichier (voir sections 4 à 7).
+Les candidates ajoutent : `MappingsFile=gamecontrollerdb.txt` et `RegisterDevices=true` dans `[SDL3]`, `FocusPolicy=Ignore`, `Joysticks=true`, et depuis la 1.8 `Keyboard=false` et `Mouse=false` dans `[Input]`, `[Wheel] InvertPedals=false`, et une section `[SDL3Devices]` en fin de fichier (voir sections 4 à 8).
 
 Sans fichier `gameinput.ini`, notre fichier utilise `Mode=XInput` et le journal activé par défaut.
 

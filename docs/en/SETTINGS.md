@@ -141,6 +141,23 @@ From the **1.7.0-rc.1** candidate on, when a controller arrives as raw data (Pro
 - `RegisterDevices=false` in `[SDL3]` stops the registration; existing lines still apply.
 - The game folder must be writable; otherwise the log says `register failed` and nothing else changes.
 
+<a id="keyboard-mouse"></a>
+### 8. Keyboard and mouse — `[Input]` `Keyboard=` and `Mouse=` (1.8.0-rc.1 candidate)
+
+Some games read the keyboard or mouse through GameInput. For them, the **1.8.0-rc.1** candidate can present a keyboard and a mouse. It is **off by default**: most games read the keyboard and mouse another way and do not need it.
+
+```ini
+[Input]
+Keyboard=false
+Mouse=false
+```
+
+- Set `Keyboard=true` and/or `Mouse=true` only if the keyboard or mouse do not respond in a game while the controller works with our file. Restart the game.
+- Works with every mode (`XInput`, `SDL3`, `Hybrid`).
+- Nothing is taken while the game is in the background; everything is released when you switch windows.
+- If the log says `status=registered_by_game` or `replaced_by_game`, the game already reads the keyboard or mouse itself: set `false` again.
+- The log never contains typed keys or mouse positions, only counts.
+
 ## The other settings: leave them alone
 
 The `[Hybrid]` and `[SDL3]` sections (except `MappingsFile` and `RegisterDevices`), `[SDL3Devices]` (except each controller's driver) and the other `[Rumble]` keys (`Mode=Held`, `HoldLivenessMs`, `HoldCapMs`) are for **developer experiments**. `ShareSDL=false` forbids deliberately sharing an already-loaded SDL module; `true` attempts experimental sharing of that same already-loaded SDL module, under strict conditions, and is not a universal fix. Some options enable **experimental** features that can cut vibrations or change how controllers are presented to the game.
@@ -188,7 +205,7 @@ HoldLivenessMs=300
 HoldCapMs=30000
 ```
 
-The candidates add `MappingsFile=gamecontrollerdb.txt` and `RegisterDevices=true` in `[SDL3]`, `FocusPolicy=Ignore` and `Joysticks=true` in `[Input]`, `[Wheel] InvertPedals=false`, and an `[SDL3Devices]` section at the end of the file (see sections 4 to 7).
+The candidates add `MappingsFile=gamecontrollerdb.txt` and `RegisterDevices=true` in `[SDL3]`, `FocusPolicy=Ignore`, `Joysticks=true`, and since 1.8 `Keyboard=false` and `Mouse=false` in `[Input]`, `[Wheel] InvertPedals=false`, and an `[SDL3Devices]` section at the end of the file (see sections 4 to 8).
 
 Without a `gameinput.ini` file, our file uses `Mode=XInput` with logging enabled by default.
 
