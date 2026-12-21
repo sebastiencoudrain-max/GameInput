@@ -116,9 +116,9 @@
 | IGameInputReading | v0 | `GetKeyCount` | partial | 1.8 : clavier agrégé (raw input), optionnel ([Input] Keyboard), 32 touches au plus | `kbm_facade_probe.cpp`, `kbm_facade_probe_v1.cpp`, `stress_facade_probe.cpp`, `stress_facade_probe_v1.cpp` |
 | IGameInputReading | v1 | `GetKeyCount` | partial | 1.8 : clavier agrégé (raw input), optionnel ([Input] Keyboard), 32 touches au plus | `kbm_facade_probe.cpp`, `kbm_facade_probe_v1.cpp`, `stress_facade_probe.cpp`, `stress_facade_probe_v1.cpp` |
 | IGameInputReading | v2 | `GetKeyCount` | partial | 1.8 : clavier agrégé (raw input), optionnel ([Input] Keyboard), 32 touches au plus | `kbm_facade_probe.cpp`, `kbm_facade_probe_v1.cpp`, `stress_facade_probe.cpp`, `stress_facade_probe_v1.cpp` |
-| IGameInputReading | v0 | `GetKeyState` | partial | 1.8 : touches tenues dans l'ordre d'appui ; codePoint approché (sans Maj/AltGr) | `kbm_facade_probe.cpp`, `kbm_facade_probe_v1.cpp` |
-| IGameInputReading | v1 | `GetKeyState` | partial | 1.8 : touches tenues dans l'ordre d'appui ; codePoint approché (sans Maj/AltGr) | `kbm_facade_probe.cpp`, `kbm_facade_probe_v1.cpp` |
-| IGameInputReading | v2 | `GetKeyState` | partial | 1.8 : touches tenues dans l'ordre d'appui ; codePoint approché (sans Maj/AltGr) | `kbm_facade_probe.cpp`, `kbm_facade_probe_v1.cpp` |
+| IGameInputReading | v0 | `GetKeyState` | partial | 1.8 : touches tenues dans l'ordre d'appui ; codePoint = glyphe de la touche (majuscules), approché | `kbm_facade_probe.cpp`, `kbm_facade_probe_v1.cpp` |
+| IGameInputReading | v1 | `GetKeyState` | partial | 1.8 : touches tenues dans l'ordre d'appui ; codePoint = glyphe de la touche (majuscules), approché | `kbm_facade_probe.cpp`, `kbm_facade_probe_v1.cpp` |
+| IGameInputReading | v2 | `GetKeyState` | partial | 1.8 : touches tenues dans l'ordre d'appui ; codePoint = glyphe de la touche (majuscules), approché | `kbm_facade_probe.cpp`, `kbm_facade_probe_v1.cpp` |
 | IGameInputReading | v0 | `GetMotionState` | stub |  | — |
 | IGameInputReading | v0 | `GetMouseState` | partial | 1.8 : souris agrégée (raw input), optionnelle ([Input] Mouse) ; positions relatives cumulées seulement | `kbm_facade_probe.cpp`, `kbm_facade_probe_v1.cpp` |
 | IGameInputReading | v1 | `GetMouseState` | partial | 1.8 : souris agrégée (raw input), optionnelle ([Input] Mouse) ; positions relatives cumulées seulement | `kbm_facade_probe.cpp`, `kbm_facade_probe_v1.cpp` |

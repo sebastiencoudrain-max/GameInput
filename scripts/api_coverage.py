@@ -42,7 +42,7 @@ PARTIAL = {
     "GetDeviceStatus": "Connected/InputEnabled seulement",
     "RegisterDeviceCallback": "manettes, joysticks, clavier/souris (1.8) ; autres kinds acceptés sans périphérique signalé (1.2)",
     "GetKeyCount": "1.8 : clavier agrégé (raw input), optionnel ([Input] Keyboard), 32 touches au plus",
-    "GetKeyState": "1.8 : touches tenues dans l'ordre d'appui ; codePoint approché (sans Maj/AltGr)",
+    "GetKeyState": "1.8 : touches tenues dans l'ordre d'appui ; codePoint = glyphe de la touche (majuscules), approché",
     "GetMouseState": "1.8 : souris agrégée (raw input), optionnelle ([Input] Mouse) ; positions relatives cumulées seulement",
     "SetFocusPolicy": "1.3 : arrière-plan -> état neutre, vibrations coupées ; prudent (fail-open) ; optionnel depuis 1.4 (INI Honor, Ignore par défaut) ; drapeaux Exclusive/Guide/Share sans effet",
     "RegisterGuideButtonCallback": "1.5 : Guide lu par XInputGetStateEx ou SDL3 ; sans source, jeton réel jamais déclenché",

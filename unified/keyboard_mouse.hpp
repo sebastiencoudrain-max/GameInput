@@ -88,16 +88,15 @@ inline RawKey normalize(std::uint16_t makeCode,std::uint16_t flags,std::uint16_t
     k.valid=true;
     return k;
 }
-// MAPVK_VK_TO_CHAR result: low word is the unshifted character (letters come
-// back upper case), the top bit marks a dead key. Approximation of the
-// layout-dependent code point; no Shift/AltGr state is applied.
+// MAPVK_VK_TO_CHAR result: low word is the character of the key in the active
+// layout (letters upper case), the top bit marks a dead key. GameInput's
+// codePoint is "the glyph that the system believes is printed on the
+// associated keycap" (for key labels, not text input): kept as returned.
 inline Key keyFrom(const RawKey& raw,std::uint32_t mapped) noexcept {
     Key k;
     k.scanCode=raw.scanCode;k.virtualKey=raw.virtualKey;
     k.deadKey=(mapped&0x80000000u)!=0;
-    std::uint32_t c=mapped&0xffffu;
-    if(c>='A'&&c<='Z')c+='a'-'A';
-    k.codePoint=c;
+    k.codePoint=mapped&0xffffu;
     return k;
 }
 
