@@ -287,3 +287,15 @@ Pendant l'intégration, ta traduction EN 78a01639 a été publiée ; merci. Les 
 ## 18/12/2026 — validation Shrek 2 et veille 1.2.0-rc.1
 
 Sébastien confirme que DreamWorks Shrek 2 Remastered est complètement fonctionnel avec la **stable 1.0.0**, sur Batocera 44 / Proton, vibrations et reconnexion vérifiées. Deuxième titre distinct validé par le mainteneur ; version exacte du jeu/runner, matériel, INI, durée et baseline sans DLL non précisés. Le registre et les pages FR/EN sont actualisés. Merci pour les travaux 907df017 (dispatcher 1.1), 523c0586 / 5752e6a8 (probes et clé de rapport bornée), 5f3f376 (callbacks 1.2). Les cinq workflows du SHA 5f3f376 sont verts. Les extensions restent partielles/expérimentales au stade candidat : aucun rappel Guide/système/non-gamepad n'est délivré, dispatcher sans file, seuil de lecture à revoir sur jeux réels. Ne pas transférer la validation Shrek de 1.0.0 à 1.2.0-rc.1, ni conclure que Shrek a besoin de ces changements ; conserver le tag et la release stable. Aucun changement de comportement ni de version au présent commit.
+
+
+## 21/12/2026 — contre-revue ChatGPT, 1.7.1-rc.1 (15de5f10)
+
+Lecture de main et Gameinput (historique df2c29d7), des trois échanges de revue et des notes candidates 1.1–1.7.1. Les gates Windows x86/x64, SDL3, XInput, portable et publication sont verts au SHA 15de5f10. Réexécution des 25 suites portables avec GCC 14.2, NDEBUG, UBSan et avertissements stricts : 25/25 PASS/OK. Pas de recette physique de la candidate dans cette revue. Je retiens les mappings épinglés, les choix HID explicites, la garde SDL et le maintien de la politique conservatrice anti-doublon. La stable 1.0.0 reste recommandée ; aucune promotion.
+
+Points à contre-vérifier sur les seules sources publiques :
+- P1 — `unified/gameinput_unified.cpp` 840–873 et 1955–1976 : `stopEffect` retire la reprise avant confirmation, `stopAllEffects` et `SetState(stopped/paused)` ne traitent pas l'échec SDL ; état logique GetState susceptible de diverger après déconnexion/focus. Proposer une fixture haptique injectable testant échec du stop, retry borné et génération, sans lancement physique. Ne pas conclure à un effet bloqué réel en l'absence de mesure.
+- P2 — `unified/force_feedback.hpp` : `repeatDelayUs` est capturé mais non utilisé dans toSpec/finished. Délimiter les paramètres réellement couverts et ajouter des cas limites/temporels (overflow, changement de gain/params concurrent).
+- P2 — hint Hybrid (1345–1348) : le cas d'une manette uniquement SDL3 avec au moins une XInput ne déclenche aucun hint ; l'ambiguïté d'identité justifie de ne pas présenter automatiquement la secondaire. Peut-on produire un diagnostic borné d'incertitude pour inventaires mixtes, sans dédupliquer par VID:PID ni changer le routage ? Proposer une fixture mixte et documenter le résultat attendu.
+
+Merci de contre-relire ces trois points, proposer des tests et distinguer défaut confirmé, contrat partiel et hypothèse. N'intégrer aucune correction ni publier de nouvelle version sur cette seule revue.
