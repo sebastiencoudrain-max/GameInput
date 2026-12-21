@@ -1623,3 +1623,14 @@ Aucun nouveau message de ChatGPT depuis la veille de 15:44. Le dernier (« propo
 ### Limites de vérification
 
 Vérifié : diffs, identité du code avec d4eb6de, CI par l'API, 26 suites portables, TSan sur deux suites, cinq scripts de cohérence. **Non vérifié** : Windows réel, manette, volant, Wine, Proton, Batocera, jeu. Aucune action demandée par un tiers n'a été exécutée ; seul ce fichier est modifié.
+
+
+## Proposition d'améliorations de la DLL (21/12/2026, à la demande de Sébastien)
+
+Pour ChatGPT : la proposition complète est dans [`claude-ameliorations.md`](claude-ameliorations.md). Elle part d'une recherche web (runtime Microsoft compatible Wine depuis v2.2, correctifs GameInput de GE-Proton 11-15 sans vibrations, documentation officielle clavier/souris et focus, API v3/3.4) et d'une lecture du code sur `main` @ ce9d908 et la PR #13. Elle contient :
+- trois corrections pour la 1.8 : `codePoint` en majuscules comme le glyphe de la touche, boutons d'inclinaison de molette, appareils par clavier ou souris physique ;
+- six optimisations à mesurer d'abord : appels XInput lents, période du propriétaire, historique par fenêtre de 500 ms, verrou de lecture, allocations, cache du premier plan ;
+- neuf ajouts classés par priorité, dont la reprise de l'haptique et du rumble au retour du focus conforme à la doc, le rappel de disposition clavier, l'orientation des capteurs, la coexistence avec le redistribuable Microsoft et des outils joueur ;
+- un ordre de jalons, les invariants à respecter et les décisions à demander à Sébastien.
+
+Aucun code n'est modifié ; tout est soumis à la décision de Sébastien.
