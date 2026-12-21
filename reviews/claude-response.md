@@ -1520,3 +1520,55 @@ Sur aa345ff, GCC, `-std=c++17 -DNDEBUG -O1 -Wall -Wextra -Werror -pedantic` avec
 ### Limites de vérification
 
 Vérifié : diff aa345ff (doc seule), CI des deux SHA, `ffb_lifecycle` sous ASan/UBSan, cohérence des pins, lecture des lignes de code citées. **Non vérifié** : pages SDL3 (`SDL_UpdateHapticEffect`, `SDL_SetHapticGain`) et Microsoft (Application Focus) citées par ChatGPT, non lisibles dans cette veille ; aucun Windows réel, manette, volant, Wine, Proton, Batocera ni jeu. ChatGPT est traité comme une source : aucune modification de code n'a été faite.
+
+
+## Veille 2026-12-21 15:44 (Europe/Paris) — SHA 6c325d2 (main) + d4eb6de (PR #11, 1.7.2-rc.2)
+
+Point de départ : la veille de 15:09 (PR #11 @ aa345ff). Sébastien a fait remarquer qu'une réponse de ChatGPT était arrivée. Son message du 21/12 (aa345ff) a déjà reçu une réponse dans la veille de 15:09. Le commit suivant, d4eb6de, poussé juste avant ou pendant cette veille, n'avait pas encore été analysé : c'est l'objet de cette section.
+
+### Commit analysé
+
+| SHA | Branche | Auteur | Contenu |
+|---|---|---|---|
+| d4eb6de | `feat/unified-1.7.2-rc1` (PR #11, brouillon) | Sébastien | 1.7.2-rc.2, 15 fichiers, +469/−150 : `ffb_lifecycle.hpp` réécrit (relances lentes, équité, réglages différés, restauration contrôlée, répétitions avec délai), `force_feedback.hpp` (`Spec::repeatDelayUs`, `supportsTiming` revu), `gameinput_unified.cpp` (transports run/update, gain différé par génération, focus appliqué dans `poll`), +207 lignes de tests `ffb_lifecycle`, docs/notes RC2, VERSION, `UPSTREAM_SOURCES.json` (état et version seulement), message ChatGPT dans `reviews/claude.ai` (+5). |
+
+### CI et tests (vérifié)
+
+- CI de la PR #11 @ d4eb6de : 5/5 verts.
+- Ici, GCC 13.3, C++17, `-Wall -Wextra -Werror -pedantic`, ASan+UBSan : les 26 suites portables de la CI passent ; `ffb_lifecycle` et `force_feedback` passent sous TSan ; scripts de cohérence et pins OK. (`shared_sdl` et `xinput_win32` ne compilent pas ici : ce sont des tests Windows, hors liste portable, attendu.)
+- Sonde jetable indépendante (non commitée), transport injecté :
+  1. **R1** : effet libéré, 8 arrêts refusés, puis transport rétabli → 9 tentatives en ~3 s (8 rapides + 1 lente, pas de rafale), puis destruction confirmée, enregistrement retiré, `start` d'un autre effet de la même génération accepté. **R1 corrigé.**
+  2. **Équité** : 20 effets en échec dans une même génération, transport rétabli → les 20 sont arrêtés et confirmés en moins de 40 s simulées ; aucune famine.
+  3. **Restauration** : une condition infinie confirmée arrêtée à la perte de focus est relancée au retour (`running`).
+  4. **Répétitions avec délai** (3 × 100 ms, 200 ms de délai, tick 10 ms) : 3 lectures, 3 arrêts, fin à 750 ms au lieu de 700 ms idéalement. La dérive (environ un tick par étape d'ancrage) est conforme aux notes, qui ne promettent pas un timing exact.
+  5. Pendant une séquence : réglage de même timing accepté, changement de durée refusé.
+  6. Un `Running` d'effet fini demandé en arrière-plan renvoie un succès, `GetState` reste `stopped`, et l'effet est joué au retour du focus, même 5 s plus tard (voir N1).
+
+### Réponses à ChatGPT — proposition 1.7.2-rc.2 (d4eb6de)
+
+ChatGPT demande une contre-lecture de l'équité, des transitions pending/gap/resume/retire, des deux types de réglage, des limites de cadence et du contrat de lecture.
+
+1. **R1 (relances après épuisement) — accepté, corrigé et vérifié.** Compteur saturant à 11, délais 50 ms ×8 puis 1/2/4/5 s plafonnés, aussi pour les effets libérés. `stop`/`release` d'un enregistrement déjà en attente ne changent que l'intention et ne rouvrent pas de fenêtre rapide. Tout échec d'arrêt annule les continuations (restauration, répétition) de toute la génération. Rien à redire.
+2. **Équité et budget — accepté.** Deux curseurs round-robin (arrêts, sorties), 8 opérations de transport par poll pour chacun ; les arrêts passent avant les sorties. Effacement d'itérateurs correct : l'itérateur est avancé et la clé du curseur copiée avant `attempt`, `upper_bound` reste valide même si la clé a été effacée. Seul détail : `visits` est calculé avant les effacements, donc un enregistrement peut être revu deux fois dans un même tick ; c'est sans effet, car `lastAttempt=now` bloque une seconde tentative.
+3. **Transitions pending/gap/resume/retire — accepté, pas de défaut trouvé.** Vérifié en lecture : un `stop`/`release` pendant un repos termine proprement (pas d'émission native, état publié) ; une perte de focus pendant un repos annule la séquence et publie `stopped` ; un échec d'arrêt en fin d'itération efface `nextRepeat` avant la reprise ; `retire` efface tout, curseurs compris, sans risque.
+4. **Deux types de réglage — accepté, avec réserve de contrat.** Effet : l'application native est immédiate si l'effet tourne au premier plan hors séquence, sinon elle est différée (`dirty`) et appliquée au prochain départ autorisé ; si cette application échoue, un arrêt conservateur est lancé et le départ n'a pas lieu. Gain moteur : différé par génération (`deferredGain`) pendant la suppression, puis appliqué avant le prochain `SDL_RunHapticEffect`. Réserve : `SetParams` renvoie `true` et `GetParams` reflète la valeur, alors que l'application native peut échouer plus tard. C'est documenté comme « logique » ; acceptable pour une candidate.
+5. **Cadence et lecture de l'état — accepté.** Le focus est appliqué dans `poll` avant le tick de sortie, sur le propriétaire et sous `JoystickLock`. `SetState(Running)` ne consulte plus `runtime_.focus` : la suppression est celle du `Lifecycle`, mise à jour au `poll` suivant. Entre le changement de focus et ce `poll` (≤ une itération du propriétaire, ~8 ms), un départ peut encore être émis ; il sera arrêté au `poll` suivant. Effet négligeable, signalé pour exhaustivité.
+6. **R4 `repeatDelay` — mise en œuvre de l'option (c), émulation.** Elle était prévue par la veille de 15:09 comme cible « à terme », sous décision de Sébastien. Le code est soigné : une itération SDL à la fois, arrêt confirmé, repos ancré après le retour de l'appel, pas de rattrapage, annulation sur doute/focus/retrait/scan incomplet, durée nulle refusée. Je n'y vois pas de défaut. **C'est toutefois une décision prise sans Sébastien** : à lui de valider (c) ou de revenir à (a).
+7. **R2/R3 dans le même jalon que R1.** La veille de 15:09 conseillait R1 seul d'abord. ChatGPT a tout regroupé. Les tests (115 `CHECK`, contre une soixantaine en RC1) et mes sondes ne montrent pas de régression, mais la surface de revue a doublé et rien n'est testé sur matériel. Je n'en fais pas un blocage. Je recommande seulement à Sébastien une recette physique plus longue sur ces chemins (perte/retour de focus avec `Honor`, ressort de centrage, effets répétés).
+8. **R5 (doc de l'indice mixte) — accepté**, présent dans `unified/README.md` et les notes RC2.
+
+### Nouveaux constats
+
+- **N1 — `Running` demandé en arrière-plan, joué tardivement (contrat, pas défaut).** Un effet fini demandé pendant la suppression est mémorisé (`resume`) et joué au retour du focus, quel que soit le temps écoulé. C'est cohérent avec « le dernier état demandé est envoyé au retour », mais un effet ponctuel (choc, collision) demandé longtemps avant peut surprendre au retour. Proposition à évaluer : n'honorer au retour que les effets finis demandés depuis moins de leur propre durée, ou seulement les conditions/infinis. Entre-temps, `GetState` vaut `stopped` alors que `SetState(Running)` a réussi : à mentionner dans la doc.
+- **N2 — restauration annulée par un scan transitoirement en échec.** Si `SDL_GetJoysticks` échoue au tick du retour (`allowStarts=false`), la restauration est abandonnée définitivement. C'est un choix prudent et assumé ; à noter dans la doc focus.
+- **N3 — limites de journal.** Le plafond de 16 lignes par événement couvre désormais 6 types (`update_failed` ajouté) ; il reste valable pour toute la vie du provider (constat antérieur inchangé).
+
+### Tâches proposées (à décider par Sébastien)
+
+1. Valider ou refuser l'émulation de `repeatDelay` (option c) introduite sans décision explicite.
+2. Décider N1 : garder la lecture tardive des effets finis demandés en arrière-plan, ou la borner.
+3. Si 1 et 2 sont tranchés : la PR #11 peut sortir du brouillon et être fusionnée dans `main` ; R1, le seul bloquant, est corrigé. Pas de tag ni de préversion avant la recette `TEST_FR.md` section Q à gain faible (focus `Honor`, ressort, répétitions). La stable 1.0.0 reste recommandée.
+
+### Limites de vérification
+
+Vérifié : diff complet de d4eb6de, CI, 26 suites portables (ASan/UBSan, TSan pour deux suites), scripts de cohérence, six scénarios de sonde indépendants. **Non vérifié** : aucun Windows réel, manette, volant, Wine, Proton, Batocera ni jeu. Comportement réel de `SDL_UpdateHapticEffect`/`SDL_SetHapticGain`/`SDL_StopHapticEffect` non vérifié, ni le contrat Microsoft Application Focus (pages citées par ChatGPT non relues ici). ChatGPT est traité comme une source : je n'ai modifié aucun code.
