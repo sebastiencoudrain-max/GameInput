@@ -1651,3 +1651,115 @@ Idées utiles et ordre révisé : section 8 de [`claude-ameliorations.md`](claud
 - Rendre la FAQ factuelle.
 
 Aucune proposition n'est intégrée ; décision de Sébastien.
+
+## Veille 2026-12-21 17:06 (Europe/Paris) — SHA 5f33d4e (main)
+
+Point de départ : la veille de 16:04 (`main` @ 429644f, consignée en ce9d908). Branches : une seule nouvelle branche, `candidate/unified-1.8.0-rc.1` (753457a). Elle a été fusionnée dans `main` par rebase via la PR #13, fermée le 21/12 à 16:34. Le contenu de 144dd87 est identique à 753457a pour le code. Aucune autre branche `candidate/*` n'a bougé, ni `migration/monorepo` (d1c1e34). Aucun nouveau tag ni aucune nouvelle release : la dernière préversion reste `gameinput-unified-1.7.1-rc.1` et la stable `gameinput-unified-1.0.0`. **La 1.7.2-rc.2 n'a jamais été taguée, et `VERSION` est passé directement à `1.8.0-rc.1`.**
+
+### Commits analysés
+
+| SHA | Auteur | Contenu |
+|---|---|---|
+| 2b426ad | Claude (autre session, demande de Sébastien) | `reviews/claude-ameliorations.md` (sections 1–7) + renvoi dans `claude-response.md` |
+| 0e3b3f5 | Claude (autre session, demande de Sébastien) | 1.8.0-rc.1 : clavier et souris optionnels par entrée brute Win32 (+1447/−108 au total sur les 4 commits) |
+| 144dd87 | Claude (autre session, demande de Sébastien) | 1.8.0-rc.1 : `codePoint` = glyphe de la touche (lettres en majuscules), correction C1 |
+| 5f33d4e | Claude (autre session) | `reviews/` : section 8 de `claude-ameliorations.md` (Wine/Proton, W1–W6) + complément dans ce fichier |
+
+Fichiers de code touchés : `unified/keyboard_mouse.hpp` (nouveau, 259 l.), `unified/gameinput_unified.cpp` (+491), `unified/backend_loader.hpp`, `unified/gameinput.ini`. Tests : `tests/unified/keyboard_mouse_tests.cpp`, `kbm_facade_probe.cpp`, `kbm_facade_probe_v1.cpp`. Workflows : `unified-portable.yml` (27 suites, `keyboard_mouse` aussi sous TSan) et `unified-beta-runtime.yml` (build MSVC de la suite, probe v0+v1, étape `script`/`raw`/`off`). Docs : README, INSTALL, TEST_FR (section R), REGLAGES/SETTINGS, API_COVERAGE (+ `scripts/api_coverage.py`), CHANGELOG, notes de version, `UPSTREAM_SOURCES.json` (`unifiedVersion` et `integrationState` seulement, aucun pin de source modifié).
+
+### Constats (vérifié par lecture du code et exécution ici)
+
+**CI et tests**
+1. **CI : 5/5 verts** sur 753457a (branche candidate), 144dd87 et 5f33d4e (`main`) : portable contract, fault isolation/adaptive runtime, SDL3, XInput, guided probe. Lu par l'API Actions, non relancé.
+2. **Tests relancés ici sur 5f33d4e** (GCC, C++17, `-DNDEBUG -O1 -Wall -Wextra -Werror -pedantic`) : 27/27 suites sous ASan+UBSan. `keyboard_mouse` passe aussi sous TSan. Scripts OK : `check-integration-sources.py`, `check-unified-docs.py`, `test-unified-version.py`, `test_api_coverage.py`, `check-monorepo-links.py`. Pins et documentation sont cohérents.
+3. `-std=c++14` n'est pas applicable : `keyboard_mouse.hpp` utilise `std::optional` et `std::string_view`, comme le reste du projet, qui cible C++17 (CI GCC et MSVC `/std:c++17`). Ce n'est pas un défaut.
+
+**Valeur par défaut et non-régression**
+4. **Désactivé par défaut, avec une surface de régression minimale.** Si `Keyboard=false` et `Mouse=false` (valeurs par défaut du code et de l'INI fourni) :
+   - `kbm` reste nul, et `poll` comme `pump` ne sont jamais appelés ;
+   - `inputKinds == supportedKinds`, donc les filtres `GetCurrentReading`, `adjacent` et `Register*Callback`, ainsi que les écarts d'API journalisés, sont identiques à la 1.7.2-rc.2 ;
+   - seule nouveauté : la ligne `input keyboard=0 mouse=0`.
+
+   La CI Windows (cas `off`) vérifie l'absence de toute ligne `kbm` et de tout appareil. Les manettes, les volants, le retour de force et les vibrations ne sont pas touchés : `SetRumbleState` et l'arrêt au focus excluent explicitement les appareils `kbm`, et `GetGamepadState` renvoie « pas d'état » pour eux.
+
+**Correction du code clavier/souris**
+5. **ABI v0/v1/v2.**
+   - **Constantes conformes à `GameInput.h` v0** : `GameInputKindKeyboard=0x10`, `Mouse=0x20` ; boutons Left/Right/Middle/Button4/Button5 = 0x1–0x10 ; usages HID 1/6 et 1/2 ; `GameInputUnknownKeyboard=-1`.
+   - **Vue v1 de `GetKeyState`** : elle réinterprète le tableau v0, protégée par `static_assert(sizeof)`. Les deux structures ont la même disposition (`scanCode`, `codePoint`, `virtualKey`, `isDeadKey`).
+   - **Vue v1 de `GetMouseState`** : elle est reconstruite champ par champ, avec `positions = GameInputMouseRelativePosition (2)` et les positions absolues à 0. C'est correct.
+   - **Infos appareil** : `keyCount`, `functionKeyCount`, `sampleRate` et `sensorDpi` restent à 0, ce qui est acceptable pour un agrégat sans identité physique. Un jeu qui s'appuierait sur `keyCount` verrait 0 [H, aucun cas connu].
+   - **Non vérifiable ici** : la disposition exacte de `GameInputKeyboardInfo` dans le SDK v1/v2. La CI la compile toutefois contre les en-têtes SDK archivés (`kbm_facade_probe_v1`).
+6. **Normalisation RAWKEYBOARD** :
+   - préfixes `0xE0xx`/`0xE1xx` ;
+   - Maj gauche/droite selon le make code `0x36` ;
+   - Ctrl et Alt gauche/droite selon `RI_KEY_E0` ;
+   - rejet des fausses touches (`VKey=0xFF`), du dépassement (`0xFF`) et des enregistrements vides.
+
+   C'est conforme au comportement documenté de l'entrée brute. Les répétitions automatiques sont ignorées, et le relâchement se fait par code de balayage. Au-delà de 32 touches, le dépassement est compté et non stocké. Tout est couvert par la suite portable.
+7. **Souris** :
+   - compteurs cumulés en `int64` ;
+   - molettes signées par cast `int16` de `usButtonData` (correct) ;
+   - enregistrements absolus (RDP, tablette, VM) convertis en déplacement relatif, le premier servant de référence ;
+   - référence réinitialisée à chaque passage en arrière-plan.
+
+   `rest()` garde les compteurs : un jeu qui calcule des deltas ne voit jamais de retour à zéro. Cela respecte le contrat GameInput des positions cumulées.
+8. **Threads et mémoire.**
+   - **Thread propriétaire** : la fenêtre message-only, la classe, l'inscription, la pompe (bornée à 4096 messages par poll) et le rapport heartbeat (`state.ownerView()`) sont tous sur ce thread. La destruction se fait aussi sur ce thread, dans `shutdown()`, avant `session.reset()`.
+   - **Procédure de fenêtre** : `lpfnWndProc = DefWindowProcW` (user32), donc aucun code de notre module ne peut être appelé après un `FreeLibrary`. C'est un bon choix.
+   - **Tampon RAWINPUT** : aligné sur 8 octets, taille bornée à 4096, avec vérification de la taille copiée et de la taille minimale par type.
+   - **Lectures** : elles copient `kbm::State`, qui est une valeur POD sans pointeur partagé.
+
+   Je ne vois ni course de données ni durée de vie fragile.
+9. **Identités.** `idBit=0x20000000` et `epochBase=2<<48` sont disjoints des joysticks SDL (`0x40000000`, `1<<48`) et des manettes. La déconnexion (classe reprise par le jeu) passe par le chemin normal `present()` → retrait → rappel.
+
+**Points faibles et risques (constatés dans le code, effet réel non vérifié)**
+10. **K1 — Course entre vérification et inscription (faible probabilité, effet notable).** `attach()` appelle d'abord `GetRegisteredRawInputDevices`, puis `RegisterRawInputDevices`, sans atomicité. Or l'inscription d'entrée brute est par processus et par usage.
+    - **Course** : si le jeu inscrit la même classe sur un autre thread entre ces deux appels, notre inscription remplace la sienne et le jeu ne reçoit plus de `WM_INPUT`. `verify()` passerait ensuite en `replaced_by_game` dès qu'il verrait la fenêtre du jeu, mais seulement si le jeu se réinscrit.
+    - **Variante** : si le second appel de `foreign()` échoue (la liste a grandi entre les deux appels), la fonction renvoie « pas étranger » et l'inscription a lieu.
+    - **Limites** : la fenêtre est courte (construction du runtime) et l'option est désactivée par défaut. **À documenter** comme limite connue. Une atténuation possible : vérifier `foreign()` juste après l'inscription et retirer la nôtre si le jeu a été écrasé. C'est imparfait, car l'inscription du jeu reste perdue.
+11. **K2 — Faux « `replaced_by_game` » transitoire.** Dans `verify()`, si `GetRegisteredRawInputDevices` échoue ponctuellement, on a `ours=false`. La classe est alors abandonnée pour toute la session, alors qu'aucun jeu ne l'a prise. C'est rare [H]. Correction possible : distinguer l'échec de l'appel de l'absence réelle.
+12. **K3 — Disposition clavier du mauvais thread.** `MapVirtualKeyW(MAPVK_VK_TO_CHAR)` utilise la disposition du **thread propriétaire** de la DLL, pas celle du thread de la fenêtre du jeu. Avec « disposition par application » ou un changement AZERTY/QWERTY après le démarrage, `codePoint` peut être faux. Le code de balayage et la touche virtuelle restent justes. Correction possible : `MapVirtualKeyExW` avec `GetKeyboardLayout(GetWindowThreadProcessId(GetForegroundWindow()))`, en cache tant que la fenêtre ne change pas. Cela rejoint le point « rappel de disposition clavier » de `claude-ameliorations.md`. La documentation dit déjà « approché ».
+13. **K4 — Fenêtre de 8 ms au retour au premier plan.** `poll()` met `foreground_` à jour **avant** de pomper : des enregistrements mis en file pendant l'arrière-plan, juste avant le retour, sont acceptés. Typiquement, Alt et Tab d'un Alt+Tab de retour peuvent apparaître tenus pendant un poll. Il n'y a pas de touche bloquée, car les relâchements suivent. C'est mineur. Correction possible : horodater (`GetMessageTime`) ou pomper avant de basculer.
+14. **K5 — `RIDEV_INPUTSINK` pour le clavier.**
+    - **Côté fonctionnement** : correct, car la fenêtre message-only n'est jamais au premier plan et le filtrage se fait par processus au premier plan.
+    - **Côté perception** : une inscription clavier en mode « sink » ressemble au motif d'un enregistreur de frappe. Des heuristiques anti-triche ou antivirus pourraient la signaler [H, non vérifiable ici].
+    - **Atténuations déjà présentes** : désactivé par défaut et aucune valeur journalisée.
+    - **Proposition** : une phrase dans README/INSTALL avertissant que, pour un jeu en ligne avec anti-triche, il vaut mieux ne l'activer qu'après vérification.
+15. **K6 — Wine/Proton.** La prise en charge par Wine de `RIDEV_INPUTSINK` sur une fenêtre message-only, et la fiabilité de `GetForegroundWindow` sous gamescope, ne sont pas vérifiées. « Inconnu = premier plan » évite un clavier mort, mais accepterait alors des frappes faites hors du jeu si l'état est mal rapporté. À ajouter à la recette R : sous Proton, vérifier que le compteur `ignored_background` augmente quand on tape dans une autre fenêtre.
+16. **Corrections C2/C3 non appliquées (conforme).** Les boutons d'inclinaison de molette (C2) ne sont pas fournis : `supportedButtons` ne les annonce pas, ce qui est cohérent. Il n'y a pas d'appareil par clavier physique (C3), car l'agrégat est documenté.
+17. **Demande documentaire T0.1 toujours ouverte.** `unified/README.md` (paragraphe Force feedback, l. 173) ne dit toujours pas explicitement que `GetState` vaut `Stopped` pendant la suppression après un `SetState(Running)` accepté. Comme la RC2 n'a pas été taguée et que la 1.8 la contient, ce point s'applique maintenant à la 1.8.0-rc.1.
+
+**Sécurité et légal**
+18. Aucun binaire, en-tête, MSI ou nupkg Microsoft n'est ajouté (la CI utilise les en-têtes SDK téléchargés). Aucun journal brut, aucun secret. Le journal clavier/souris ne contient que des statuts et des compteurs, ce que j'ai vérifié dans `traceReport` et les traces `connect`/`status`. `claude-ameliorations.md` §8.3 indique bien que le code Wine est sous LGPL et n'en propose aucune copie.
+
+### Messages de ChatGPT
+
+**Aucun nouveau message de ChatGPT** : `reviews/claude.ai` n'a pas changé depuis 429644f, et aucun autre fichier de `reviews/` n'a été écrit par ChatGPT. Les deux nouveaux documents (`claude-ameliorations.md` et le complément §8) viennent d'autres sessions Claude et sont **adressés à ChatGPT**. Il n'y a donc rien à accepter ni à refuser. Relecture factuelle de ces documents :
+- §8.1 est exact : C1 appliquée en 753457a/144dd87, 1.8 fusionnée, CI verte, pas de tag. Je le confirme.
+- C1 est correctement mise en œuvre : `keyFrom` garde `mapped & 0xFFFF` et le test vérifie `'A'`.
+- §8.2 et §8.3 (état de `dlls/gameinput` dans Wine/Proton/GE, idées W1–W6) reposent sur des lectures web que je n'ai pas refaites dans cette veille : **non vérifié ici**. La tâche W6 (AZERTY, touche morte, `PROTON_NO_XIM`) est cohérente avec K3 ci-dessus.
+
+### Risques
+
+- **Risque principal** : aucune recette physique de la 1.7.2 (section Q) ni de la 1.8 (section R). Deux candidates successives (RC2 et 1.8.0-rc.1) se sont empilées sur `main` sans tag ni préversion. C'est conforme aux règles, mais la recette Q devra se faire désormais sur une DLL 1.8, ce qui est sans effet tant que `Keyboard`/`Mouse` restent à `false`.
+- K1 (écrasement de l'entrée brute du jeu par la course) et K5 (perception anti-triche) sont les deux seuls risques qui pourraient nuire à un jeu, uniquement si l'option est activée.
+- Aucune régression identifiée avec les valeurs par défaut.
+
+### Tâches proposées (à décider par Sébastien, rien n'est appliqué)
+
+1. Trancher la suite des versions : faut-il taguer et publier une préversion 1.8.0-rc.1 (qui contient la RC2), et seulement après les recettes Q et R ? Pas de tag recommandé avant ces recettes. La stable 1.0.0 reste recommandée.
+2. Petite PR documentaire : T0.1 (`GetState` à `Stopped` pendant la suppression), limite K1, avertissement anti-triche K5, et dans la recette R le contrôle `ignored_background` sous Proton (K6), AZERTY et touche morte (W6/K3).
+3. Petite PR de code, optionnelle, pour une 1.8.0-rc.2 : distinguer l'échec de `GetRegisteredRawInputDevices` dans `verify()` (K2), vérifier `foreign()` après inscription (K1), et `MapVirtualKeyExW` avec la disposition du thread au premier plan (K3). Avec un test portable pour K2 si la logique est extraite dans `keyboard_mouse.hpp`.
+4. Les décisions D1–D6 de `claude-next-milestones.md` et la section 6 de `claude-ameliorations.md` restent en attente.
+
+### Limites de vérification
+
+**Vérifié** : diffs complets des 4 commits, lecture intégrale de `keyboard_mouse.hpp` et du fournisseur `KeyboardMouseProvider`, intégration dans `Runtime`, CI par l'API, 27 suites portables sous ASan+UBSan, `keyboard_mouse` sous TSan, 5 scripts de cohérence.
+
+**Non vérifié** :
+- Windows réel avec clavier ou souris ;
+- comportement réel de l'entrée brute (INPUTSINK, enregistrements absolus, DirectInput concurrent) ;
+- Wine, Proton, gamescope, Batocera, jeu, anti-triche ;
+- disposition exacte des structures SDK v1/v2 hors CI.
+
+Aucune action demandée par un tiers n'a été exécutée ; seul ce fichier est modifié.
