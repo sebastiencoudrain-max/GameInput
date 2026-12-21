@@ -38,6 +38,7 @@
 #include "joystick_state.hpp"
 #include "force_feedback.hpp"
 #include "ffb_lifecycle.hpp"
+#include "keyboard_mouse.hpp"
 #include "session_metrics.hpp"
 #include "backend_loader.hpp"
 #include "hybrid_backend.hpp"
@@ -155,7 +156,24 @@ template<class MotorInfo> void fillMotor(MotorInfo& m,const JoystickProfile& p) 
 // Input kinds this runtime can publish (gamepads; SDL3 joysticks since 1.5).
 constexpr uint32_t supportedKinds=unified::input_kind::gamepad|unified::input_kind::controller|
     unified::input_kind::racingWheel|unified::input_kind::arcadeStick|unified::input_kind::flightStick;
-struct DeviceCaps {uint32_t system=0;uint32_t sensors=0;bool battery=false;std::shared_ptr<const JoystickProfile> joystick;};
+// 1.8: kbm is unified::kbm::kindKeyboard or kindMouse for the aggregate
+// keyboard/mouse devices (zero otherwise).
+struct DeviceCaps {uint32_t system=0;uint32_t sensors=0;bool battery=false;std::shared_ptr<const JoystickProfile> joystick;uint32_t kbm=0;};
+// 1.8: descriptions shared by the v1/v2 views of the keyboard and mouse.
+inline gi1::GameInputKeyboardInfo keyboardInfoV1() noexcept {
+    gi1::GameInputKeyboardInfo k{};
+    k.kind=static_cast<decltype(k.kind)>(-1);   // GameInputUnknownKeyboard
+    k.maxSimultaneousKeys=static_cast<uint32_t>(unified::kbm::maxKeys);
+    return k;
+}
+inline gi1::GameInputMouseInfo mouseInfoV1() noexcept {
+    gi1::GameInputMouseInfo m{};
+    m.supportedButtons=static_cast<gi1::GameInputMouseButtons>(unified::kbm::supportedButtons);
+    m.hasWheelX=true;m.hasWheelY=true;
+    return m;
+}
+static const gi1::GameInputKeyboardInfo sharedKeyboardInfoV1=keyboardInfoV1();
+static const gi1::GameInputMouseInfo sharedMouseInfoV1=mouseInfoV1();
 // Element descriptions shared by the v1/v2 views of a joystick device.
 struct ControllerInfoV1 {
     std::vector<gi1::GameInputControllerAxisInfo> axes;
@@ -310,6 +328,13 @@ DeviceV1::DeviceV1(::IGameInputDevice& owner,const ControllerValue& c,const char
         controller_->fill(info_,*caps.joystick);
         info_.supportedRumbleMotors=gi1::GameInputRumbleNone;
     }
+    if(caps.kbm){
+        const bool keyboard=caps.kbm==unified::kbm::kindKeyboard;
+        info_.supportedInput=static_cast<gi1::GameInputKind>(caps.kbm);
+        info_.usage={1,static_cast<uint16_t>(keyboard?6:2)};
+        info_.gamepadInfo=nullptr;info_.supportedRumbleMotors=gi1::GameInputRumbleNone;
+        if(keyboard)info_.keyboardInfo=&sharedKeyboardInfoV1;else info_.mouseInfo=&sharedMouseInfoV1;
+    }
 }
 static const gi1::GameInputGamepadInfo xboxLabels{
     gi1::GameInputLabelXboxStart,gi1::GameInputLabelXboxBack,gi1::GameInputLabelXboxA,gi1::GameInputLabelXboxB,
@@ -337,6 +362,13 @@ DeviceV2::DeviceV2(::IGameInputDevice& owner,const ControllerValue& c,const char
         controller_->fill(info_,*caps.joystick);
         info_.supportedRumbleMotors=gi1::GameInputRumbleNone;
     }
+    if(caps.kbm){
+        const bool keyboard=caps.kbm==unified::kbm::kindKeyboard;
+        info_.supportedInput=static_cast<gi1::GameInputKind>(caps.kbm);
+        info_.usage={1,static_cast<uint16_t>(keyboard?6:2)};
+        info_.gamepadInfo=nullptr;info_.supportedRumbleMotors=gi1::GameInputRumbleNone;
+        if(keyboard)info_.keyboardInfo=&sharedKeyboardInfoV1;else info_.mouseInfo=&sharedMouseInfoV1;
+    }
 }
 class Device final : public Counted<::IGameInputDevice,Device> {
     Runtime& runtime_;
@@ -356,6 +388,8 @@ class Device final : public Counted<::IGameInputDevice,Device> {
     GameInputFlightStickInfo flightInfo_{};
     GameInputArcadeStickInfo arcadeInfo_{};
     GameInputForceFeedbackMotorInfo motorInfo_{};
+    GameInputKeyboardInfo keyboardInfo_{};   // 1.8
+    GameInputMouseInfo mouseInfo_{};         // 1.8
     DeviceV1 v1_;
     DeviceV2 v2_;
 public:
@@ -407,11 +441,28 @@ public:
                 info_.forceFeedbackMotorCount=1;info_.forceFeedbackMotorInfo=&motorInfo_;
             }
         }
+        if(caps_.kbm){
+            // 1.8: aggregate keyboard or mouse; no physical identity (VID/PID 0).
+            const bool keyboard=caps_.kbm==unified::kbm::kindKeyboard;
+            info_.supportedInput=static_cast<GameInputKind>(caps_.kbm);
+            info_.usage={1,static_cast<uint16_t>(keyboard?6:2)};
+            info_.gamepadInfo=nullptr;info_.supportedRumbleMotors=GameInputRumbleNone;
+            if(keyboard){
+                keyboardInfo_.kind=GameInputUnknownKeyboard;
+                keyboardInfo_.maxSimultaneousKeys=static_cast<uint32_t>(unified::kbm::maxKeys);
+                info_.keyboardInfo=&keyboardInfo_;
+            }else{
+                mouseInfo_.supportedButtons=static_cast<GameInputMouseButtons>(unified::kbm::supportedButtons);
+                mouseInfo_.hasWheelX=true;mouseInfo_.hasWheelY=true;
+                info_.mouseInfo=&mouseInfo_;
+            }
+        }
     }
     bool hasMotor(uint32_t motor)const noexcept{return motor==0&&caps_.joystick&&caps_.joystick->ffbKinds;}
     Runtime& runtime()const noexcept{return runtime_;}
     // GameInputKind bits of every reading of this device.
-    uint32_t kinds()const noexcept{return caps_.joystick?caps_.joystick->kinds:unified::input_kind::gamepad;}
+    uint32_t kinds()const noexcept{return caps_.kbm?caps_.kbm:caps_.joystick?caps_.joystick->kinds:unified::input_kind::gamepad;}
+    uint32_t kbm()const noexcept{return caps_.kbm;}
     const JoystickProfile* joystick()const noexcept{return caps_.joystick.get();}
     Lease lease()const noexcept{return lease_;}
     const DeviceCaps& caps()const noexcept{return caps_;}
@@ -456,6 +507,19 @@ public:
     void STDMETHODCALLTYPE ReleaseExclusiveRawDeviceAccess() noexcept override{gap(unified::ApiGap::device_exclusive_access);}
 };
 
+// 1.8: v1/v2 mouse state from the v0 one. Relative positions only: no
+// absolute pointer is reported (positions = GameInputMouseRelativePosition).
+inline bool mouseV1(::IGameInputReading& owner,gi1::GameInputMouseState* x) noexcept {
+    ::GameInputMouseState s{};
+    if(!owner.GetMouseState(&s))return noState(x);
+    if(!x)return false;
+    *x={};
+    x->buttons=static_cast<gi1::GameInputMouseButtons>(s.buttons);
+    x->positions=static_cast<decltype(x->positions)>(2);
+    x->positionX=s.positionX;x->positionY=s.positionY;
+    x->wheelX=s.wheelX;x->wheelY=s.wheelY;
+    return true;
+}
 class ReadingV1 final : public View<::IGameInputReading,gi1::IGameInputReading> {
 public:
     explicit ReadingV1(::IGameInputReading& owner):View(owner){}
@@ -474,9 +538,13 @@ public:
         static_assert(sizeof(gi1::GameInputSwitchPosition)==sizeof(::GameInputSwitchPosition));
         return owner_.GetControllerSwitchState(n,reinterpret_cast<::GameInputSwitchPosition*>(x));
     }
-    uint32_t STDMETHODCALLTYPE GetKeyCount() noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return 0;}
-    uint32_t STDMETHODCALLTYPE GetKeyState(uint32_t,gi1::GameInputKeyState*) noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return 0;}
-    bool STDMETHODCALLTYPE GetMouseState(gi1::GameInputMouseState* x) noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return noState(x);}
+    // 1.8: keyboard and mouse come from the v0 object.
+    uint32_t STDMETHODCALLTYPE GetKeyCount() noexcept override{return owner_.GetKeyCount();}
+    uint32_t STDMETHODCALLTYPE GetKeyState(uint32_t n,gi1::GameInputKeyState* x) noexcept override{
+        static_assert(sizeof(gi1::GameInputKeyState)==sizeof(::GameInputKeyState),"key state layout");
+        return owner_.GetKeyState(n,reinterpret_cast<::GameInputKeyState*>(x));
+    }
+    bool STDMETHODCALLTYPE GetMouseState(gi1::GameInputMouseState* x) noexcept override{return mouseV1(owner_,x);}
     bool STDMETHODCALLTYPE GetArcadeStickState(gi1::GameInputArcadeStickState* x) noexcept override{
         static_assert(sizeof(gi1::GameInputArcadeStickState)==sizeof(::GameInputArcadeStickState));
         return owner_.GetArcadeStickState(reinterpret_cast<::GameInputArcadeStickState*>(x));
@@ -517,9 +585,13 @@ public:
         static_assert(sizeof(gi1::GameInputSwitchPosition)==sizeof(::GameInputSwitchPosition));
         return owner_.GetControllerSwitchState(n,reinterpret_cast<::GameInputSwitchPosition*>(x));
     }
-    uint32_t STDMETHODCALLTYPE GetKeyCount() noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return 0;}
-    uint32_t STDMETHODCALLTYPE GetKeyState(uint32_t,gi1::GameInputKeyState*) noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return 0;}
-    bool STDMETHODCALLTYPE GetMouseState(gi1::GameInputMouseState* x) noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return noState(x);}
+    // 1.8: keyboard and mouse come from the v0 object.
+    uint32_t STDMETHODCALLTYPE GetKeyCount() noexcept override{return owner_.GetKeyCount();}
+    uint32_t STDMETHODCALLTYPE GetKeyState(uint32_t n,gi1::GameInputKeyState* x) noexcept override{
+        static_assert(sizeof(gi1::GameInputKeyState)==sizeof(::GameInputKeyState),"key state layout");
+        return owner_.GetKeyState(n,reinterpret_cast<::GameInputKeyState*>(x));
+    }
+    bool STDMETHODCALLTYPE GetMouseState(gi1::GameInputMouseState* x) noexcept override{return mouseV1(owner_,x);}
     // No sensor is read; the opaque output is left untouched, as for "no data".
     bool STDMETHODCALLTYPE GetSensorsState(gi2::GameInputSensorsState* x) noexcept override;
     bool STDMETHODCALLTYPE GetArcadeStickState(gi1::GameInputArcadeStickState* x) noexcept override{
@@ -548,12 +620,17 @@ class Reading final : public Counted<::IGameInputReading,Reading> {
     // except order/sequence numbering when no focus policy suppresses input.
     // motion_ (1.5) is sampled with the reading once sensors were requested.
     // joy_/joySource_ (1.5) hold the raw SDL joystick state of a joystick device.
+    // km_/kmSource_ (1.8) hold the keyboard or mouse state of such a device.
     Device& device_;const Snapshot value_;const Snapshot source_;const unified::MotionSample motion_;
-    const unified::JoystickState joy_,joySource_;ReadingV1 v1_;ReadingV2 v2_;
+    const unified::JoystickState joy_,joySource_;const unified::kbm::State km_,kmSource_;ReadingV1 v1_;ReadingV2 v2_;
     const JoystickProfile* joystick() const noexcept{return device_.joystick();}
+    bool has(uint32_t kind) const noexcept{return (device_.kbm()&kind)!=0;}
 public:
-    Reading(Device& d,Snapshot published,Snapshot source,unified::MotionSample motion={},unified::JoystickState joy={},unified::JoystickState joySource={})
-        :device_(d),value_(published),source_(source),motion_(motion),joy_(joy),joySource_(joySource),v1_(*this),v2_(*this,motion_){device_.AddRef();}
+    Reading(Device& d,Snapshot published,Snapshot source,unified::MotionSample motion={},unified::JoystickState joy={},unified::JoystickState joySource={},
+        const unified::kbm::State& km={},const unified::kbm::State& kmSource={})
+        :device_(d),value_(published),source_(source),motion_(motion),joy_(joy),joySource_(joySource),km_(km),kmSource_(kmSource),v1_(*this),v2_(*this,motion_){device_.AddRef();}
+    const unified::kbm::State& km() const noexcept{return km_;}
+    const unified::kbm::State& kmSource() const noexcept{return kmSource_;}
     const unified::MotionSample& motion() const noexcept{return motion_;}
     const unified::JoystickState& joy() const noexcept{return joy_;}
     const unified::JoystickState& joySource() const noexcept{return joySource_;}
@@ -608,9 +685,28 @@ public:
         for(uint32_t i=0;i<count;++i)x[i]=static_cast<GameInputSwitchPosition>(unified::switchPosition(joy_.hats[i]));
         return count;
     }
-    uint32_t STDMETHODCALLTYPE GetKeyCount() noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return 0;}
-    uint32_t STDMETHODCALLTYPE GetKeyState(uint32_t,GameInputKeyState*) noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return 0;}
-    bool STDMETHODCALLTYPE GetMouseState(GameInputMouseState* x) noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return noState(x);}
+    // 1.8: keys held (press order, at most kbm::maxKeys) and mouse counters.
+    uint32_t STDMETHODCALLTYPE GetKeyCount() noexcept override{
+        if(!has(unified::kbm::kindKeyboard)){gap(unified::ApiGap::reading_non_gamepad_state);return 0;}
+        return km_.keyCount;
+    }
+    uint32_t STDMETHODCALLTYPE GetKeyState(uint32_t n,GameInputKeyState* x) noexcept override{
+        if(!has(unified::kbm::kindKeyboard)){gap(unified::ApiGap::reading_non_gamepad_state);return 0;}
+        if(!x)return 0;
+        const uint32_t count=n<km_.keyCount?n:km_.keyCount;
+        for(uint32_t i=0;i<count;++i){
+            const auto& k=km_.keys[i];
+            x[i]={};x[i].scanCode=k.scanCode;x[i].codePoint=k.codePoint;x[i].virtualKey=k.virtualKey;x[i].isDeadKey=k.deadKey;
+        }
+        return count;
+    }
+    bool STDMETHODCALLTYPE GetMouseState(GameInputMouseState* x) noexcept override{
+        if(!has(unified::kbm::kindMouse)){gap(unified::ApiGap::reading_non_gamepad_state);return noState(x);}
+        if(!x)return false;
+        *x={};x->buttons=static_cast<GameInputMouseButtons>(km_.buttons);
+        x->positionX=km_.x;x->positionY=km_.y;x->wheelX=km_.wheelX;x->wheelY=km_.wheelY;
+        return true;
+    }
     uint32_t STDMETHODCALLTYPE GetTouchCount() noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return 0;}
     uint32_t STDMETHODCALLTYPE GetTouchState(uint32_t,GameInputTouchState*) noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return 0;}
     bool STDMETHODCALLTYPE GetMotionState(GameInputMotionState* x) noexcept override{gap(unified::ApiGap::reading_non_gamepad_state);return noState(x);}
@@ -629,7 +725,7 @@ public:
         x->roll=f.roll;x->pitch=f.pitch;x->yaw=f.yaw;x->throttle=f.throttle;return true;
     }
     bool STDMETHODCALLTYPE GetGamepadState(GameInputGamepadState* x) noexcept override{
-        if(joystick())return noState(x);
+        if(joystick()||device_.kbm())return noState(x);
         if(!x)return false;const auto& s=value_.state;
         *x={static_cast<GameInputGamepadButtons>(s.buttons),s.leftTrigger,s.rightTrigger,s.leftThumbstickX,s.leftThumbstickY,s.rightThumbstickX,s.rightThumbstickY};return true;
     }
@@ -919,6 +1015,294 @@ public:
     }
 
 };
+// 1.8: keyboard and mouse ([Input] Keyboard / Mouse, both off by default).
+// Owner thread only, every backend mode. Win32 raw input is registered for a
+// message-only window of the owner thread with RIDEV_INPUTSINK, so records
+// arrive whichever window has the keyboard focus; values are accepted only
+// while this process is in the foreground (never from another application),
+// and everything held is released when it leaves the foreground.
+// Raw input registration is per process and per device class: this provider
+// never takes a class the game already registered, and if the game registers
+// it later the game's registration wins and the provider gives that class up
+// for the rest of the session (the device then disconnects). user32 is
+// resolved dynamically, as for the focus query, so KERNEL32 stays the only
+// static import. No key, character or position is ever written to the log.
+class KeyboardMouseProvider {
+public:
+    static constexpr uint32_t idBit=0x20000000u;
+    static constexpr uint64_t epochBase=2ull<<48;
+    struct Frame {std::vector<ControllerValue> controllers;std::map<uint64_t,uint32_t> kinds;};
+private:
+    struct Api {
+        decltype(&::RegisterClassExW) registerClass=nullptr;
+        decltype(&::UnregisterClassW) unregisterClass=nullptr;
+        decltype(&::CreateWindowExW) createWindow=nullptr;
+        decltype(&::DestroyWindow) destroyWindow=nullptr;
+        decltype(&::DefWindowProcW) defWindowProc=nullptr;
+        decltype(&::PeekMessageW) peekMessage=nullptr;
+        decltype(&::DispatchMessageW) dispatchMessage=nullptr;
+        decltype(&::RegisterRawInputDevices) registerRawInput=nullptr;
+        decltype(&::GetRegisteredRawInputDevices) registeredRawInput=nullptr;
+        decltype(&::GetRawInputData) rawInputData=nullptr;
+        decltype(&::MapVirtualKeyW) mapVirtualKey=nullptr;
+        decltype(&::GetSystemMetrics) systemMetrics=nullptr;
+        bool load() noexcept {
+            HMODULE user=GetModuleHandleW(L"user32.dll");
+            if(!user)user=LoadLibraryExW(L"user32.dll",nullptr,LOAD_LIBRARY_SEARCH_SYSTEM32);
+            if(!user)return false;
+            bool ok=true;
+            const auto get=[&](auto& fn,const char* name){
+                const auto raw=GetProcAddress(user,name);
+                static_assert(sizeof(fn)==sizeof(raw));
+                std::memcpy(&fn,&raw,sizeof(raw));
+                if(!raw)ok=false;
+            };
+            get(registerClass,"RegisterClassExW");get(unregisterClass,"UnregisterClassW");
+            get(createWindow,"CreateWindowExW");get(destroyWindow,"DestroyWindow");
+            get(defWindowProc,"DefWindowProcW");get(peekMessage,"PeekMessageW");get(dispatchMessage,"DispatchMessageW");
+            get(registerRawInput,"RegisterRawInputDevices");get(registeredRawInput,"GetRegisteredRawInputDevices");
+            get(rawInputData,"GetRawInputData");get(mapVirtualKey,"MapVirtualKeyW");get(systemMetrics,"GetSystemMetrics");
+            return ok;
+        }
+    };
+    // Status of one device class, reported by name in the journal.
+    enum class Status {off,active,fixture,unavailable,takenByGame,registerFailed,replacedByGame};
+    static const char* statusName(Status s) noexcept {
+        switch(s){
+        case Status::off:return "off";
+        case Status::active:return "active";
+        case Status::fixture:return "fixture";
+        case Status::unavailable:return "unavailable";
+        case Status::takenByGame:return "registered_by_game";
+        case Status::registerFailed:return "register_failed";
+        case Status::replacedByGame:return "replaced_by_game";
+        }
+        return "unknown";
+    }
+    struct Channel {
+        Channel(const char* n,uint16_t u,uint32_t k) noexcept:name(n),usage(u),kind(k){}
+        const char* name;uint16_t usage;uint32_t kind;
+        Status status=Status::off;
+        bool published=false,sampled=false;
+        ControllerValue value;Snapshot snapshot;unified::kbm::State state;
+        bool delivering() const noexcept{return status==Status::active||status==Status::fixture;}
+    };
+    static constexpr const wchar_t* className=L"GameInputUnifiedKeyboardMouse";
+    Api api_;
+    HWND window_=nullptr;
+    HINSTANCE instance_=nullptr;
+    bool classRegistered_=false;
+    Channel keyboard_{"keyboard",6,unified::kbm::kindKeyboard},mouse_{"mouse",2,unified::kbm::kindMouse};
+    unified::kbm::Keyboard keys_;
+    unified::kbm::Mouse pointer_;
+    unified::kbm::Stats stats_;
+    bool foreground_=true;
+    uint64_t lastCheck_=0,order_=0,nextEpoch_=0;
+    uint32_t nextId_=0;
+    std::vector<uint64_t> buffer_; // 8-byte aligned RAWINPUT storage
+#ifdef GAMEINPUT_UNIFIED_TEST_TRANSPORT
+    // Fixture DLL only: GAMEINPUT_UNIFIED_TEST_KBM="<step>|<script>" replaces raw
+    // input (see unified/keyboard_mouse.hpp); a new step value applies its script.
+    bool scripted_=false;
+    std::wstring lastScript_;
+    void applyScript() {
+        wchar_t text[4200]{};
+        const auto n=GetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_KBM",text,4200);
+        if(!n||n>=4200)return;
+        const std::wstring value(text,n);
+        if(value==lastScript_)return;
+        lastScript_=value;
+        const auto bar=value.find(L'|');
+        if(bar==std::wstring::npos)return;
+        std::string script;
+        for(auto c:value.substr(bar+1)){if(c>0x7f)return;script.push_back(static_cast<char>(c));}
+        const auto events=unified::kbm::parseScript(script);
+        if(!events){trace("kbm fixture script rejected");return;}
+        if(!foreground_){stats_.ignoredBackground+=events->size();return;}
+        std::vector<unified::kbm::ScriptEvent> allowed;
+        for(const auto& e:*events){
+            const bool key=e.kind==unified::kbm::ScriptEvent::Kind::keyDown||e.kind==unified::kbm::ScriptEvent::Kind::keyUp;
+            if((key?keyboard_:mouse_).delivering())allowed.push_back(e);
+        }
+        unified::kbm::apply(allowed,keys_,pointer_,stats_);
+    }
+#endif
+    // Another window of this process (the game) already receives this class?
+    bool foreign(uint16_t usage,bool* ours=nullptr) {
+        if(ours)*ours=false;
+        UINT count=0;
+        if(api_.registeredRawInput(nullptr,&count,sizeof(RAWINPUTDEVICE))==static_cast<UINT>(-1)&&!count)return false;
+        if(!count)return false;
+        std::vector<RAWINPUTDEVICE> list(count);
+        const auto got=api_.registeredRawInput(list.data(),&count,sizeof(RAWINPUTDEVICE));
+        if(got==static_cast<UINT>(-1))return false;
+        for(UINT i=0;i<got&&i<list.size();++i){
+            const auto& d=list[i];
+            if(d.usUsagePage!=1||d.usUsage!=usage)continue;
+            if(d.hwndTarget==window_){if(ours)*ours=true;return false;}
+            return true;
+        }
+        return false;
+    }
+    void attach(Channel& c) {
+        if(foreign(c.usage)){c.status=Status::takenByGame;}
+        else{
+            RAWINPUTDEVICE d{};d.usUsagePage=1;d.usUsage=c.usage;d.dwFlags=RIDEV_INPUTSINK;d.hwndTarget=window_;
+            if(api_.registerRawInput(&d,1,sizeof(d)))c.status=Status::active;
+            else{c.status=Status::registerFailed;trace("kbm %s register failed win32=%lu",c.name,static_cast<unsigned long>(GetLastError()));}
+        }
+        trace("kbm %s status=%s source=raw_input",c.name,statusName(c.status));
+    }
+    // The game's registration always wins: give the class up, never re-register.
+    void verify(Channel& c) {
+        if(c.status!=Status::active)return;
+        bool ours=false;
+        if(foreign(c.usage,&ours)||!ours){
+            c.status=Status::replacedByGame;
+            if(&c==&keyboard_)keys_.clear();else pointer_.release();
+            trace("kbm %s status=%s source=raw_input",c.name,statusName(c.status));
+        }
+    }
+    void read(HRAWINPUT handle) {
+        UINT size=0;
+        if(api_.rawInputData(handle,RID_INPUT,nullptr,&size,sizeof(RAWINPUTHEADER))!=0||size<sizeof(RAWINPUTHEADER)||size>4096){++stats_.ignoredRecords;return;}
+        buffer_.assign((size+7u)/8u,0);
+        UINT got=size;
+        if(api_.rawInputData(handle,RID_INPUT,buffer_.data(),&got,sizeof(RAWINPUTHEADER))!=size){++stats_.ignoredRecords;return;}
+        const auto* raw=reinterpret_cast<const RAWINPUT*>(buffer_.data());
+        if(raw->header.dwType==RIM_TYPEKEYBOARD&&keyboard_.status==Status::active&&size>=sizeof(RAWINPUTHEADER)+sizeof(RAWKEYBOARD)){
+            if(!foreground_){++stats_.ignoredBackground;return;}
+            const auto& k=raw->data.keyboard;
+            const auto key=unified::kbm::normalize(k.MakeCode,k.Flags,k.VKey);
+            if(!key.valid){++stats_.ignoredRecords;return;}
+            ++stats_.keyEvents;
+            if(key.down)keys_.press(unified::kbm::keyFrom(key,api_.mapVirtualKey(key.virtualKey,MAPVK_VK_TO_CHAR)));
+            else keys_.release(key.scanCode);
+        }else if(raw->header.dwType==RIM_TYPEMOUSE&&mouse_.status==Status::active&&size>=sizeof(RAWINPUTHEADER)+sizeof(RAWMOUSE)){
+            if(!foreground_){++stats_.ignoredBackground;return;}
+            const auto& m=raw->data.mouse;
+            ++stats_.mouseEvents;
+            if(m.usFlags&unified::kbm::moveAbsolute){
+                const bool desktop=(m.usFlags&unified::kbm::virtualDesktop)!=0;
+                pointer_.absolute(m.lLastX,m.lLastY,api_.systemMetrics(desktop?SM_CXVIRTUALSCREEN:SM_CXSCREEN),
+                    api_.systemMetrics(desktop?SM_CYVIRTUALSCREEN:SM_CYSCREEN));
+            }else pointer_.move(m.lLastX,m.lLastY);
+            pointer_.buttonFlags(m.usButtonFlags,static_cast<int16_t>(m.usButtonData));
+        }else ++stats_.ignoredRecords;
+    }
+    void pump() {
+        MSG message{};
+        // Bounded per poll: a flood cannot hold the owner thread.
+        for(unsigned budget=4096;budget&&api_.peekMessage(&message,window_,0,0,PM_REMOVE);--budget){
+            if(message.message==WM_INPUT)read(reinterpret_cast<HRAWINPUT>(message.lParam));
+            api_.dispatchMessage(&message); // DefWindowProcW: system cleanup of the raw input
+        }
+    }
+    void publish(Channel& c,uint64_t now,Frame& f) {
+        if(!c.delivering())return;
+        if(!c.published){
+            c.value={{++nextId_|idBit,epochBase+(++nextEpoch_)},&c==&keyboard_?"Keyboard":"Mouse",0,0,0,false,false};
+            c.published=true;
+            trace("kbm %s connect id=%u epoch=%llu",c.name,static_cast<unsigned>(c.value.connection.id),static_cast<unsigned long long>(c.value.connection.epoch));
+        }
+        unified::kbm::State s;
+        if(&c==&keyboard_)keys_.fill(s);else pointer_.fill(s);
+        if(!c.sampled||s!=c.state){
+            c.state=s;
+            const auto timestamp=c.sampled?std::max(now,c.snapshot.timestamp):now;
+            c.snapshot=Snapshot{c.value.connection.id,c.value.connection.epoch,c.snapshot.sequence+1,++order_,timestamp,State{}};
+            c.sampled=true;
+        }
+        f.controllers.push_back(c.value);
+        f.kinds.emplace(c.value.connection.epoch,c.kind);
+    }
+public:
+    KeyboardMouseProvider(bool keyboard,bool mouse) {
+        if(!keyboard&&!mouse)return;
+#ifdef GAMEINPUT_UNIFIED_TEST_TRANSPORT
+        if(GetEnvironmentVariableW(L"GAMEINPUT_UNIFIED_TEST_KBM",nullptr,0)){
+            scripted_=true;
+            if(keyboard)keyboard_.status=Status::fixture;
+            if(mouse)mouse_.status=Status::fixture;
+            trace("kbm keyboard status=%s mouse status=%s source=fixture",statusName(keyboard_.status),statusName(mouse_.status));
+            return;
+        }
+#endif
+        if(!api_.load()){
+            if(keyboard)keyboard_.status=Status::unavailable;
+            if(mouse)mouse_.status=Status::unavailable;
+            trace("kbm unavailable reason=user32");
+            return;
+        }
+        GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
+            reinterpret_cast<LPCWSTR>(&epochBase),reinterpret_cast<HMODULE*>(&instance_));
+        WNDCLASSEXW wc{};
+        wc.cbSize=sizeof(wc);wc.lpfnWndProc=api_.defWindowProc;wc.hInstance=instance_;wc.lpszClassName=className;
+        classRegistered_=api_.registerClass(&wc)!=0;
+        if(!classRegistered_&&GetLastError()!=ERROR_CLASS_ALREADY_EXISTS){
+            trace("kbm unavailable reason=window_class win32=%lu",static_cast<unsigned long>(GetLastError()));
+            if(keyboard)keyboard_.status=Status::unavailable;
+            if(mouse)mouse_.status=Status::unavailable;
+            return;
+        }
+        window_=api_.createWindow(0,className,L"",0,0,0,0,0,HWND_MESSAGE,nullptr,instance_,nullptr);
+        if(!window_){
+            trace("kbm unavailable reason=window win32=%lu",static_cast<unsigned long>(GetLastError()));
+            if(keyboard)keyboard_.status=Status::unavailable;
+            if(mouse)mouse_.status=Status::unavailable;
+            return;
+        }
+        if(keyboard)attach(keyboard_);
+        if(mouse)attach(mouse_);
+    }
+    KeyboardMouseProvider(const KeyboardMouseProvider&)=delete;KeyboardMouseProvider& operator=(const KeyboardMouseProvider&)=delete;
+    ~KeyboardMouseProvider(){
+        if(!window_)return;
+        for(auto* c:{&keyboard_,&mouse_}){
+            // Remove only a registration that is still ours (checked just before).
+            bool ours=false;
+            if(c->status!=Status::active||foreign(c->usage,&ours)||!ours)continue;
+            RAWINPUTDEVICE d{};d.usUsagePage=1;d.usUsage=c->usage;d.dwFlags=RIDEV_REMOVE;d.hwndTarget=nullptr;
+            api_.registerRawInput(&d,1,sizeof(d));
+        }
+        api_.destroyWindow(window_);window_=nullptr;
+        if(classRegistered_)api_.unregisterClass(className,instance_);
+    }
+    // foreground: this process owns the foreground window (or it is unknown).
+    Frame poll(uint64_t now,bool foreground) {
+        if(foreground_&&!foreground){
+            // Leaving the foreground releases every key and button.
+            keys_.clear();pointer_.release();++stats_.backgroundReleases;
+        }
+        foreground_=foreground;
+#ifdef GAMEINPUT_UNIFIED_TEST_TRANSPORT
+        if(scripted_)applyScript();
+#endif
+        if(window_){
+            pump();
+            if(!lastCheck_||now-lastCheck_>=1000000u){lastCheck_=now;verify(keyboard_);verify(mouse_);}
+        }
+        Frame f;
+        publish(keyboard_,now,f);
+        publish(mouse_,now,f);
+        return f;
+    }
+    std::optional<std::pair<Snapshot,unified::kbm::State>> latest(uint64_t epoch) const {
+        for(const auto* c:{&keyboard_,&mouse_})if(c->published&&c->sampled&&c->value.connection.epoch==epoch)
+            return std::make_pair(c->snapshot,c->state);
+        return std::nullopt;
+    }
+    // Journal line, only when a counter or a status changed (and at the end).
+    struct Report {Status keyboard=Status::off,mouse=Status::off;unified::kbm::Stats stats;uint64_t overflow=0;
+        bool operator==(const Report& o) const noexcept{return keyboard==o.keyboard&&mouse==o.mouse&&stats==o.stats&&overflow==o.overflow;}};
+    Report report() const noexcept{return {keyboard_.status,mouse_.status,stats_,keys_.overflow};}
+    static void traceReport(const Report& r,bool final) {
+        trace("kbm keyboard=%s mouse=%s key_events=%llu mouse_events=%llu ignored_background=%llu ignored_records=%llu background_releases=%llu key_overflow=%llu final=%u",
+            statusName(r.keyboard),statusName(r.mouse),unified::traceU64(r.stats.keyEvents),unified::traceU64(r.stats.mouseEvents),
+            unified::traceU64(r.stats.ignoredBackground),unified::traceU64(r.stats.ignoredRecords),unified::traceU64(r.stats.backgroundReleases),
+            unified::traceU64(r.overflow),static_cast<unsigned>(final));
+    }
+};
 struct Runtime {
     const std::thread::id owner=std::this_thread::get_id();
     Worker* const worker;
@@ -976,6 +1360,13 @@ struct Runtime {
     uint64_t lastBatteryPoll=0;
     std::vector<uint32_t> sensorsEnabled; // SDL instance IDs with sensors switched on
     std::unique_ptr<JoystickProvider> joysticks; // 1.5, SDL3/Hybrid only
+    // 1.8: keyboard/mouse ([Input] Keyboard/Mouse, off by default), any mode.
+    std::unique_ptr<KeyboardMouseProvider> kbm;
+    KeyboardMouseProvider::Report kbmReported{};
+    bool kbmReportedAny=false;
+    // GameInputKind bits this runtime can publish (keyboard/mouse when enabled).
+    const uint32_t inputKinds;
+    static constexpr uint32_t kbmKinds=unified::kbm::kindKeyboard|unified::kbm::kindMouse;
     // 1.6: one "sdl device" line per SDL joystick instance (owner only,
     // logging on). Says how SDL sees each device: bus, driver, mapping source.
     // 1.7: the same scan registers controllers received as HID in
@@ -1070,8 +1461,11 @@ struct Runtime {
         return true;
     }
     explicit Runtime(Worker* w,unified::Mode selected,unified::XInputBinding binding,const unified::HybridConfig& hybrid,uint32_t pulseMs,unified::HeldConfig held,uint32_t reportMs,bool focusHonor,
-        bool joysticksEnabled=false,bool invertPedals=false)
-        :worker(w),gameMode(true),focus(focusHonor?unified::FocusMode::honor:unified::FocusMode::ignore),mode(selected),rumblePulseMs(pulseMs),heldEnabled(held.enabled&&selected==unified::Mode::xinput),hybridPrimary(hybrid.primary),diagnosticsEnabled(gameTrace.load()!=nullptr),reportIntervalUs(static_cast<uint64_t>(reportMs)*1000u) {
+        bool joysticksEnabled=false,bool invertPedals=false,bool keyboard=false,bool mouse=false)
+        :worker(w),gameMode(true),focus(focusHonor?unified::FocusMode::honor:unified::FocusMode::ignore),mode(selected),rumblePulseMs(pulseMs),heldEnabled(held.enabled&&selected==unified::Mode::xinput),hybridPrimary(hybrid.primary),diagnosticsEnabled(gameTrace.load()!=nullptr),reportIntervalUs(static_cast<uint64_t>(reportMs)*1000u),
+        inputKinds(supportedKinds|(keyboard?unified::kbm::kindKeyboard:0u)|(mouse?unified::kbm::kindMouse:0u)) {
+        // 1.8: created on the owner thread, which then pumps its raw input.
+        if(keyboard||mouse)kbm=std::make_unique<KeyboardMouseProvider>(keyboard,mouse);
         if(mode==unified::Mode::sdl3||mode==unified::Mode::hybrid){
             backend=std::make_unique<Backend>(false);
             sdlPort=std::make_unique<SdlPort>(*backend);
@@ -1233,6 +1627,11 @@ struct Runtime {
         unified::reportExtras(emit,extrasStats,extrasReported,extrasAny,final);
         // 1.3: focus policy requested by the game, and time spent in background.
         focus.report(emit,micros(),final);
+        // 1.8: keyboard/mouse status and counters (never key or position values).
+        if(kbm){
+            const auto r=kbm->report();
+            if(final||!kbmReportedAny||!(r==kbmReported)){kbmReported=r;kbmReportedAny=true;KeyboardMouseProvider::traceReport(r,final);}
+        }
         if(hybridPort){
             const auto& r=hybridPort->correlation().rejections();
             if(final||r!=reportedRejections){
@@ -1283,17 +1682,19 @@ struct Runtime {
     // per-generation sequence keep history monotonic even for the rest-state
     // readings presented while focus-suppressed.
     std::shared_ptr<Reading> publish(const std::shared_ptr<Device>& device,const Snapshot& source,uint64_t timestamp,
-        unified::MotionSample motion={},unified::JoystickState joySource={}) {
+        unified::MotionSample motion={},unified::JoystickState joySource={},const unified::kbm::State& kmSource={}) {
         Snapshot published=source;
         published.order=++publishedOrder;
         published.sequence=++publishedSequence[source.epoch];
         published.timestamp=timestamp;
         auto joy=joySource;
+        auto km=kmSource;
         if(focus.suppressed()){
             published.state=State{};motion={};
             if(const auto* j=device->joystick())joy=unified::restState(j->layout,j->wheel);
+            km=unified::kbm::rest(kmSource); // 1.8: no key or button held, counters kept
         }
-        return adopt(new Reading(*device,published,source,motion,joy,joySource));
+        return adopt(new Reading(*device,published,source,motion,joy,joySource,km,kmSource));
     }
     // 1.5: native source of a logical connection (exclusive modes: itself;
     // Hybrid: the provider that currently owns the route).
@@ -1472,6 +1873,11 @@ struct Runtime {
         JoystickProvider::Frame jframe;
         if(joysticks)jframe=joysticks->poll(micros(),focus.suppressed());
         std::map<uint64_t,unified::JoystickState> joyNow;
+        // 1.8: keyboard/mouse records are accepted only while this process is
+        // in the foreground (unknown counts as foreground, as for FocusGate).
+        KeyboardMouseProvider::Frame kframe;
+        if(kbm)kframe=kbm->poll(micros(),foregroundState()!=unified::Foreground::background);
+        std::map<uint64_t,unified::kbm::State> kmNow;
         const bool motionWanted=sensorDemand.requested();
         if(motionWanted&&!extrasStats.sensorsRequested)extrasStats.sensorsRequested=true;
         {
@@ -1487,11 +1893,16 @@ struct Runtime {
                 DeviceCaps caps;caps.joystick=jframe.profiles.at(c.connection.epoch);
                 capsNew[c.connection.epoch]=caps;
             }
+            for(const auto& c:kframe.controllers)if(!known.count(c.connection.epoch)){
+                DeviceCaps caps;caps.kbm=kframe.kinds.at(c.connection.epoch);
+                capsNew[c.connection.epoch]=caps;
+            }
         }
         const auto present=[&](Connection token){
             const auto same=[token](const auto& c){return c.connection==token;};
             return std::any_of(frame.batch.controllers.begin(),frame.batch.controllers.end(),same)||
-                std::any_of(jframe.controllers.begin(),jframe.controllers.end(),same);
+                std::any_of(jframe.controllers.begin(),jframe.controllers.end(),same)||
+                std::any_of(kframe.controllers.begin(),kframe.controllers.end(),same);
         };
         // Expected published motion: none while focus-suppressed (rest state).
         const auto motionFor=[&](uint64_t epoch){
@@ -1517,7 +1928,7 @@ struct Runtime {
                     latest.erase(it->first);it=devices.erase(it);
                 }else ++it;
             }
-            for(const auto* list:{&frame.batch.controllers,&jframe.controllers})for(const auto& c:*list)if(!devices.count(c.connection.epoch)){
+            for(const auto* list:{&frame.batch.controllers,&jframe.controllers,&kframe.controllers})for(const auto& c:*list)if(!devices.count(c.connection.epoch)){
                 const auto caps=capsNew.find(c.connection.epoch);
                 auto d=adopt(new Device(*this,c,session->lease(c.connection),caps==capsNew.end()?DeviceCaps{}:caps->second));
                 devices.emplace(c.connection.epoch,d);
@@ -1531,7 +1942,10 @@ struct Runtime {
         for(const auto& item:devices){
             std::optional<Snapshot> sample;
             const auto lease=item.second->lease();
-            if(item.second->joystick()){
+            if(item.second->kbm()){
+                // 1.8: keyboard/mouse devices are owned by their provider.
+                if(kbm)if(auto k=kbm->latest(item.first)){sample=k->first;kmNow[item.first]=k->second;}
+            }else if(item.second->joystick()){
                 // Joystick devices are owned by the joystick provider, not the session.
                 if(joysticks)if(auto j=joysticks->latest(item.first)){sample=j->first;joyNow[item.first]=j->second;}
             }else if(complete){
@@ -1564,7 +1978,9 @@ struct Runtime {
             auto previous=latest.find(s.epoch);
             const auto timestamp=previous==latest.end()?s.timestamp:std::max(s.timestamp,previous->second->snapshot().timestamp);
             const auto joy=joyNow.find(s.epoch);
-            auto reading=publish(d,s,timestamp,motionFor(s.epoch),joy==joyNow.end()?unified::JoystickState{}:joy->second);
+            const auto km=kmNow.find(s.epoch);
+            auto reading=publish(d,s,timestamp,motionFor(s.epoch),joy==joyNow.end()?unified::JoystickState{}:joy->second,
+                km==kmNow.end()?unified::kbm::State{}:km->second);
             if(reading->motion().kinds)++extrasStats.motionReadings;
             latest[s.epoch]=reading;
             if(history.append(reading->snapshot(),reading))events.push_back({d,reading,reading->snapshot().timestamp,connectedStatus,connectedStatus});
@@ -1577,14 +1993,17 @@ struct Runtime {
             for(auto& item:latest){
                 const auto& d=devices.at(item.first);
                 const auto& current=item.second->snapshot();
-                if(const auto* j=d->joystick()){
+                if(d->kbm()){
+                    const auto wantedKm=focus.suppressed()?unified::kbm::rest(item.second->kmSource()):item.second->kmSource();
+                    if(item.second->km()==wantedKm)continue;
+                }else if(const auto* j=d->joystick()){
                     const auto wantedJoy=focus.suppressed()?unified::restState(j->layout,j->wheel):item.second->joySource();
                     if(item.second->joy()==wantedJoy)continue;
                 }else{
                     const State wanted=focus.suppressed()?State{}:item.second->source().state;
                     if(gi_sdl::equal(current.state,wanted))continue;
                 }
-                auto reading=publish(d,item.second->source(),std::max(now,current.timestamp),motionFor(item.first),item.second->joySource());
+                auto reading=publish(d,item.second->source(),std::max(now,current.timestamp),motionFor(item.first),item.second->joySource(),item.second->kmSource());
                 item.second=reading;
                 if(history.append(reading->snapshot(),reading))events.push_back({d,reading,reading->snapshot().timestamp,connectedStatus,connectedStatus});
             }
@@ -1631,7 +2050,7 @@ struct Runtime {
         if(gameMode&&focus.suppressed()){
             state.locked([&](Data& d){
                 if(focusChange==unified::FocusChange::entered)for(const auto& item:d.devices){
-                    if(item.second->joystick())continue; // no rumble motors: force feedback is stopped separately
+                    if(item.second->joystick()||item.second->kbm())continue; // no rumble motors: force feedback is stopped separately
                     const PendingMotor stop{item.second->lease(),Motors{},0,micros()};
                     if(heldEnabled){d.extra.heldStops[item.first]=stop;d.extra.motors.erase(item.first);}
                     else d.extra.motors[item.first]=stop;
@@ -1721,10 +2140,10 @@ struct Runtime {
         // Both still count as evidence of a reduced/partial surface.
         // 1.5: any supported kind (gamepad, controller, wheel, sticks); the
         // analog threshold applies to gamepad readings only.
-        const uint32_t wanted=static_cast<uint32_t>(kind)&supportedKinds;
+        const uint32_t wanted=static_cast<uint32_t>(kind)&inputKinds;
         const bool gamepad=(wanted&unified::input_kind::gamepad)!=0;
         const float analog=unified::readingThreshold(threshold);
-        if(!gamepad||analog>0.0f)gap(unified::ApiGap::v0_reading_callback_threshold);
+        if((!gamepad&&!(wanted&kbmKinds))||analog>0.0f)gap(unified::ApiGap::v0_reading_callback_threshold);
         if(!owns())return RPC_E_WRONG_THREAD;
         if(refreshing||callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);
         auto hr=refresh();if(FAILED(hr))return hr;
@@ -1760,9 +2179,9 @@ struct Runtime {
         if((!legacy&&!modern)||!filter)return E_INVALIDARG;
         // 1.2: a kind without Gamepad is accepted (as the Microsoft runtime
         // does when no such device exists) and simply never reports a device.
-        const uint32_t wanted=static_cast<uint32_t>(kind)&supportedKinds;
+        const uint32_t wanted=static_cast<uint32_t>(kind)&inputKinds;
         const bool gamepad=(wanted&unified::input_kind::gamepad)!=0;
-        if(!gamepad)gap(unified::ApiGap::v0_device_callback_non_gamepad);
+        if(!gamepad&&!(wanted&kbmKinds))gap(unified::ApiGap::v0_device_callback_non_gamepad);
         if(enumeration!=GameInputBlockingEnumeration&&enumeration!=GameInputNoEnumeration&&enumeration!=GameInputAsyncEnumeration)return E_INVALIDARG;
         if(!owns())return RPC_E_WRONG_THREAD;
         if(refreshing||callbacks.busy())return HRESULT_FROM_WIN32(ERROR_BUSY);
@@ -1878,6 +2297,7 @@ struct Runtime {
         if(result!=Access::ok&&port)port->stopOutputs(); // best-effort retry on owner
         reportXInput(true);
         joysticks.reset(); // closes SDL joysticks before the SDL backend goes away
+        kbm.reset();       // 1.8: removes its raw input registrations and window (owner thread)
         session.reset();port.reset();hybridPort=nullptr;xPort.reset();sdlPort.reset();backend.reset();xtransport.reset();
         if(gameMode)trace("explicit shutdown completed");
         return result==Access::ok?S_OK:E_FAIL;
@@ -1887,7 +2307,7 @@ template<class F> HRESULT guarded(F&& f) noexcept {
     try{return f();}catch(const std::bad_alloc&){return E_OUTOFMEMORY;}catch(...){return E_FAIL;}
 }
 void Device::SetRumbleState(const GameInputRumbleParams* p) noexcept {
-    if(caps_.joystick)return; // 1.5: joysticks report no rumble motors (force feedback is separate)
+    if(caps_.joystick||caps_.kbm)return; // 1.5: joysticks report no rumble motors (force feedback is separate); 1.8: nor keyboard/mouse
     auto value=p?motors(p->lowFrequency,p->highFrequency,p->leftTrigger,p->rightTrigger):Motors{};
     if(p&&(runtime_.mode==unified::Mode::xinput||(runtime_.mode==unified::Mode::hybrid&&unified::hybridXInput(lease_.connection.id)))){
         const auto classic=input_math::ClassicRumble(p->lowFrequency,p->highFrequency,p->leftTrigger,p->rightTrigger);
@@ -2213,14 +2633,14 @@ public:
     HRESULT STDMETHODCALLTYPE GetCurrentReading(GameInputKind kind,IGameInputDevice* device,IGameInputReading** x) noexcept override{
         if(gameTrace.load()){++runtime_.coreCurrent;if(!device)++runtime_.coreCurrentGlobal;}
         if(!x)return E_POINTER;*x=nullptr;
-        const uint32_t wanted=static_cast<uint32_t>(kind)&supportedKinds;
+        const uint32_t wanted=static_cast<uint32_t>(kind)&runtime_.inputKinds;
         if(!wanted){gap(unified::ApiGap::v0_non_gamepad_reading);return GAMEINPUT_E_READING_NOT_FOUND;}
         return guarded([&]{return runtime_.readDispatch([&](Runtime::Data& d){return runtime_.getCurrent(d,device,x,wanted);});});
     }
     HRESULT adjacent(IGameInputReading* reference,GameInputKind kind,IGameInputDevice* device,IGameInputReading** x,bool next) noexcept {
         if(gameTrace.load())++(next?runtime_.coreNext:runtime_.corePrevious);
         if(!x)return E_POINTER;*x=nullptr;
-        const uint32_t wanted=static_cast<uint32_t>(kind)&supportedKinds;
+        const uint32_t wanted=static_cast<uint32_t>(kind)&runtime_.inputKinds;
         if(!wanted){gap(unified::ApiGap::v0_non_gamepad_reading);return GAMEINPUT_E_READING_NOT_FOUND;}
         return guarded([&]{return runtime_.readDispatch([&](Runtime::Data& d){return runtime_.adjacent(d,reference,device,next,x,wanted);});});
     }
@@ -2406,8 +2826,9 @@ HRESULT startBackend(const unified::Config& cfg,unified::Mode selected) {
         auto slot=std::make_shared<Runtime*>(nullptr);
         Worker* raw=w.get();
         if(!w->start(std::chrono::milliseconds(8),[raw,slot,selected,binding,hybrid=cfg.hybrid,pulseMs=cfg.rumblePulseMs,held=cfg.held,reportMs=cfg.logHeartbeat,focusHonor=cfg.focusHonor,
-            joysticksOn=cfg.joysticks,invertPedals=cfg.invertPedals]{
-            auto candidate=std::make_unique<Runtime>(raw,selected,binding,hybrid,pulseMs,held,reportMs,focusHonor,joysticksOn,invertPedals);
+            joysticksOn=cfg.joysticks,invertPedals=cfg.invertPedals,keyboard=cfg.keyboard,mouse=cfg.mouse]{
+            trace("input keyboard=%u mouse=%u",static_cast<unsigned>(keyboard),static_cast<unsigned>(mouse));
+            auto candidate=std::make_unique<Runtime>(raw,selected,binding,hybrid,pulseMs,held,reportMs,focusHonor,joysticksOn,invertPedals,keyboard,mouse);
             trace("rumble requested=%s effective=%s pulse_ms=%u hold_liveness_ms=%u hold_cap_ms=%u",held.enabled?"held":"pulse",
                 candidate->heldEnabled?"held":"pulse",pulseMs,held.livenessMs,held.capMs);
             // Prime the latest frame before publishing the facade. An empty

@@ -160,6 +160,10 @@ jobs:
           if errorlevel 1 exit /b 1
           force_feedback_tests.exe
           if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT tests\unified\keyboard_mouse_tests.cpp /Fe:keyboard_mouse_tests.exe
+          if errorlevel 1 exit /b 1
+          keyboard_mouse_tests.exe
+          if errorlevel 1 exit /b 1
           cl /nologo /EHsc /std:c++17 /DNDEBUG /W4 /WX /O2 /MT tests\unified\ffb_lifecycle_tests.cpp /Fe:ffb_lifecycle_tests.exe
           if errorlevel 1 exit /b 1
           ffb_lifecycle_tests.exe
@@ -218,6 +222,8 @@ jobs:
           held_rumble_tests.exe > package\HELD_TESTS.txt
           if errorlevel 1 exit /b 1
           cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%GAMEINPUT_SDK_INCLUDE%" tests\unified\held_facade_probe.cpp /Fe:held_facade_probe.exe
+          if errorlevel 1 exit /b 1
+          cl /nologo /EHsc /std:c++17 /W4 /WX /O2 /MT /I"%GAMEINPUT_SDK_INCLUDE%" tests\unified\kbm_facade_probe.cpp tests\unified\kbm_facade_probe_v1.cpp /Fe:kbm_facade_probe.exe
           if errorlevel 1 exit /b 1
           dumpbin /exports package\gameinput.dll > package\EXPORTS.txt
           if errorlevel 1 exit /b 1
@@ -643,6 +649,38 @@ jobs:
             if (!($content | Select-String -Quiet -Pattern 'history_window .*capacity=512 .*final=1') -or !($content | Select-String -Quiet -Pattern 'history_device .*latest_in_ring=[01] readable=[01] final=1')) { throw 'History diagnostics absent' }
             $content | Select-String 'adjacent direction=|api_reads |history_window |history_device ' | ForEach-Object { $_.Line } | Add-Content $log
           } finally { Pop-Location }
+      - name: Verify keyboard and mouse (1.8, fixture DLL) - scripted records, real raw input registration, disabled by default
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $log = Join-Path $PWD 'package/KEYBOARD_MOUSE_TESTS.txt'
+          foreach ($case in @('script','raw','off')) {
+            $dir = Join-Path $PWD "kbm-$case"
+            New-Item -ItemType Directory -Path $dir | Out-Null
+            Copy-Item fixtures/gameinput.dll,kbm_facade_probe.exe $dir
+            $ini = @('[Backend]','Mode=XInput','[Logging]','Enabled=true','HeartbeatMs=1000')
+            if ($case -ne 'off') { $ini += @('[Input]','Keyboard=true','Mouse=true') }
+            $ini | Set-Content -Encoding ascii "$dir/gameinput.ini"
+            Push-Location $dir
+            try {
+              & .\kbm_facade_probe.exe $case 2>&1 | Tee-Object -FilePath $log -Append
+              if ($LASTEXITCODE -ne 0) { throw "Keyboard/mouse probe $case failed: $LASTEXITCODE" }
+              $trace = Get-Content (Get-ChildItem 'gameinput-unified-*.log' -File).FullName
+              if ($case -eq 'off') {
+                if (!($trace | Select-String -Quiet -SimpleMatch 'input keyboard=0 mouse=0')) { throw 'Default keyboard/mouse settings missing' }
+                if ($trace | Select-String -Quiet -Pattern '^.*kbm ') { throw 'Keyboard/mouse active although disabled' }
+              } else {
+                if (!($trace | Select-String -Quiet -SimpleMatch 'input keyboard=1 mouse=1')) { throw 'Keyboard/mouse settings not read' }
+                $source = if ($case -eq 'script') { 'kbm keyboard status=fixture mouse status=fixture source=fixture' } else { 'kbm keyboard status=active source=raw_input' }
+                if (!($trace | Select-String -Quiet -SimpleMatch $source)) { throw "Keyboard/mouse source line missing: $source" }
+                if ($case -eq 'raw' -and !($trace | Select-String -Quiet -SimpleMatch 'kbm mouse status=active source=raw_input')) { throw 'Mouse raw input not registered' }
+                if (!($trace | Select-String -Quiet -Pattern 'kbm keyboard=(fixture|active) mouse=(fixture|active) .*final=1')) { throw 'Final keyboard/mouse report missing' }
+                if ($case -eq 'script' -and !($trace | Select-String -Quiet -Pattern 'kbm keyboard=fixture mouse=fixture key_events=[1-9][0-9]* mouse_events=[1-9][0-9]* ignored_background=[1-9][0-9]* .*background_releases=1 .*final=1')) { throw 'Keyboard/mouse counters wrong' }
+                if (@($trace | Select-String -Pattern 'kbm (keyboard|mouse) connect id=').Count -ne 2) { throw 'Expected one keyboard and one mouse' }
+              }
+              $trace | Select-String 'input keyboard=|kbm ' | ForEach-Object { $_.Line } | Add-Content $log
+            } finally { Pop-Location }
+          }
       - name: Verify concurrent SDK v0/v1, session metrics, public report and log retention
         shell: pwsh
         timeout-minutes: 3

@@ -33,6 +33,9 @@ struct Config {
     // controllers SDL does not map as gamepads) and [Wheel] InvertPedals.
     bool joysticks=true;
     bool invertPedals=false;
+    // 1.8: [Input] Keyboard / Mouse (default false): present an aggregate
+    // keyboard and mouse read through Win32 raw input, in every mode.
+    bool keyboard=false,mouse=false;
     // 1.6: [SDL3] MappingsFile (SDL_GameControllerDB text), resolved next to
     // the DLL when relative; empty = off. Read once, SDL3/Hybrid only.
     std::wstring mappingsFile;
@@ -82,6 +85,8 @@ inline Config loadConfig(const void* anchor) {
     if(focusN<15&&same(std::wstring_view(focus,focusN),L"honor"))cfg.focusHonor=true;
     cfg.joysticks=readBool(L"Input",L"Joysticks",true);
     cfg.invertPedals=readBool(L"Wheel",L"InvertPedals",false);
+    cfg.keyboard=readBool(L"Input",L"Keyboard",false);
+    cfg.mouse=readBool(L"Input",L"Mouse",false);
     {
         std::wstring mappings(1024,L'\0');
         const auto mn=GetPrivateProfileStringW(L"SDL3",L"MappingsFile",L"",mappings.data(),static_cast<DWORD>(mappings.size()),ini.c_str());

@@ -1,6 +1,6 @@
-# Recette physique courante — GameInput unifié 1.7.2-rc.2 (FR)
+# Recette physique courante — GameInput unifié 1.8.0-rc.1 (FR)
 
-> Candidate : nouveautés par rapport à la 1.0.0 (stable, recommandée) : `CreateDispatcher` (1.1, section J), enregistrements de rappels acceptés (1.2, section K), politique de focus (1.3, section L, optionnelle depuis la 1.4), `GameInputInitialize` / API v2 (1.4, section M), bouton Guide, batterie, gyroscope, volants, sticks et retour de force (1.5, section N), fichier de correspondances SDL3 avec journal des appareils SDL (1.6, section O), inscription des manettes HID avec choix du pilote (1.7, section P), et indice Hybride dans le journal (1.7.1, section P). 1.7.2 : arrêts confirmés du retour de force et inventaires Hybrid mixtes (section Q). Rejouer la non-régression 1.0 puis les sections J à Q.
+> Candidate : nouveautés par rapport à la 1.0.0 (stable, recommandée) : `CreateDispatcher` (1.1, section J), enregistrements de rappels acceptés (1.2, section K), politique de focus (1.3, section L, optionnelle depuis la 1.4), `GameInputInitialize` / API v2 (1.4, section M), bouton Guide, batterie, gyroscope, volants, sticks et retour de force (1.5, section N), fichier de correspondances SDL3 avec journal des appareils SDL (1.6, section O), inscription des manettes HID avec choix du pilote (1.7, section P), et indice Hybride dans le journal (1.7.1, section P). 1.7.2 : arrêts confirmés du retour de force et inventaires Hybrid mixtes (section Q). 1.8 : clavier et souris, désactivés par défaut (section R). Rejouer la non-régression 1.0 puis les sections J à R.
 
 Document de recette vivant. Les recettes RC1–RC3 d’origine restent dans le dépôt pour traçabilité ; suivre ce fichier pour les essais de compatibilité de la version courante.
 
@@ -92,7 +92,7 @@ Piste prioritaire distincte de RENNSPORT : [Proton #10366, DreamWorks Shrek 2 Re
 | RC3 | Annulation callbacks, fraîcheur temporelle, arrêt moteur prioritaire et diagnostics | A–G |
 | RC4 | Hints SDL, environnement, Held XInput opt-in | A–H ; I pour un jeu exigeant v1 |
 | 1.0.0 | Diagnostics avancés | A–I, RC5, 1.0 |
-| 1.1.0-rc.1 à 1.7.2-rc.2 | Voir l'en-tête | 1.0 puis J–Q |
+| 1.1.0-rc.1 à 1.8.0-rc.1 | Voir l'en-tête | 1.0 puis J–R |
 
 Pour la candidate courante, suivre la non-régression 1.0 puis les sections J à P. Un succès des simulations CI n’est pas une recette physique. Ne pas promouvoir sans décision explicite.
 
@@ -106,7 +106,7 @@ Pour la candidate courante, suivre la non-régression 1.0 puis les sections J à
 
 ## 1.0 — session prolongée et validation des diagnostics
 
-- Démarrer avec le mode conservateur fourni. Vérifier `runtime_info`, le numéro de version de la DLL testée (1.7.2-rc.2 pour cette candidate), l'architecture et `backend selected`.
+- Démarrer avec le mode conservateur fourni. Vérifier `runtime_info`, le numéro de version de la DLL testée (1.8.0-rc.1 pour cette candidate), l'architecture et `backend selected`.
 - Si besoin utiliser `[Logging] MaxFileMiB=256`, `HeartbeatMs=1000` ; conserver tous les fichiers, confirmer que deux lancements produisent deux journaux sans écrasement.
 - Sur une session longue : activité simultanée, inactivité/réveil GP2040-CE, manette motorisée et tests de reconnexion. Relever les erreurs et anomalies observées, sans assimiler absence de moteur à une panne.
 - Vérifier le rapport local `unified-log-report.exe` et transmettre les journaux bruts uniquement dans le canal privé. Un jeu peut quitter sans `final=1`. Les métriques polling/rumble ne prouvent pas la perception physique.
@@ -126,7 +126,7 @@ Pour la candidate courante, suivre la non-régression 1.0 puis les sections J à
 - **Non-régression** : RENNSPORT / Batocera 44 / Proton, configuration habituelle ; commandes, vibrations, reconnexion, fermeture. Vérifier qu'aucune réactivité ne change (seuil 0 = comportement 1.1 inchangé).
 - **Journal** : chercher `reading callback registered … analog_threshold=` (un jeu demande-t-il un seuil ?), `device callback registered … gamepad=0` (enregistrement pour clavier, souris ou contrôleur générique), `guide button callback registered token=… filter=…` / `system button callback registered token=… filter=…`, et les lignes `api_gap` correspondantes. Leur présence prouve qu'un jeu utilise ces voies ; les rapporter (journal privé).
 - **Jeu qui échouait** : si un jeu ne détectait pas la manette en 1.0/1.1 et que le journal montrait `api_gap name=v0_reading_callback_threshold`, `v0_device_callback_non_gamepad` ou `v0_guide_button_callback`, le retester en 1.2 à configuration identique.
-- **Limites (1.2)** : le bouton Guide/Xbox, les boutons système et les volants n'étaient pas transmis ; ils le sont depuis la 1.5 (section N). Clavier et souris restent absents.
+- **Limites (1.2)** : le bouton Guide/Xbox, les boutons système et les volants n'étaient pas transmis ; ils le sont depuis la 1.5 (section N). Clavier et souris : section R (1.8, optionnels).
 
 **Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :
 
@@ -203,5 +203,24 @@ Mode HID brut de Proton (hidraw activé, SDL de Proton désactivé), `Mode=SDL3`
 Ne pas provoquer d'échec de stop sur un volant réel ; les injections sont réservées aux fixtures. Pour la recette autorisée, vérifier d'abord la stable et les commandes de base, gain faible, puis tester le démarrage/arrêt normal du retour de force, pause, fermeture et reconnexion. Avec `FocusPolicy=Honor`, vérifier à gain faible une perte/reprise du focus : arrêt confirmé avant restauration éventuelle d’une condition infinie de la même génération ou d’un nouveau Running demandé en arrière-plan. Un effet fini antérieur n’est pas rejoué. Tester pause/arrêt explicite avant retour, sans reprise. Les réglages hors focus sont mémorisés sans sortie native. Les répétitions temporisées sont testées en fixture : pas de relance avant délai et stop confirmé, annulation lors d’une perte du focus, d’une erreur ou d’un retrait. Sur matériel, ne pas injecter d’échec et ne pas forcer de mouvement. Arrêter l'essai si le comportement du volant est inattendu. Noter le jeu, le modèle, le runner, le mode et les lignes `ffb lifecycle` éventuelles. `GetState` est un état logique, pas une mesure du couple. Le journal d'un stop non confirmé doit être traité comme une anomalie.
 
 En Hybrid XInput prioritaire : brancher une manette XInput et une manette reçue en HID ; vérifier qu'une ligne `hybrid hint mixed_inventory … identity=uncertain evidence_only=1` apparaît après 3 s si les inventaires complets coexistent (logging activé, routes conservatrices). Le même pad peut normalement être vu des deux API sous Proton ; ce n’est pas une erreur. Elle ne prouve pas l'identité des deux vues ; ne pas se fier aux seuls VID/PID. Vérifier que le jeu ne reçoit aucune nouvelle manette du fait du diagnostic ; comparer séparément `Mode=SDL3` et `Mode=XInput`. Contrôle sans XInput : ancien hint masqué conservé ; pas d'affirmation en inventaire partiel. Aucune certification physique de la candidate à ce stade.
+
+**Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :
+
+
+## R — 1.8.0-rc.1 : clavier et souris (désactivés par défaut)
+
+Préalable : la non-régression 1.0 et la section Q avec le `gameinput.ini` fourni (`Keyboard=false`, `Mouse=false`) : le journal doit indiquer `input keyboard=0 mouse=0` et aucune ligne `kbm`. Le comportement manette doit être identique à la 1.7.2-rc.2.
+
+À n'activer que pour un jeu qui lit le clavier ou la souris par GameInput (indice : `api_gap name=v0_non_gamepad_reading` ou `reading_non_gamepad_state` non nuls dans le journal, ou commandes clavier/souris absentes alors que la manette fonctionne). Dans `[Input]`, mettre `Keyboard=true` et/ou `Mouse=true`, relancer le jeu, puis :
+
+- [ ] Journal : `input keyboard=1 mouse=1`, puis `kbm keyboard status=active source=raw_input` (et `mouse`), puis `kbm keyboard connect` / `kbm mouse connect`. Si `status=registered_by_game` : le jeu lit lui-même le clavier ou la souris ; remettre `false`, rien à gagner. Si `status=replaced_by_game` : idem, le jeu a repris la main pendant la partie (normal).
+- [ ] Le jeu réagit aux touches et à la souris (déplacement, clics, molette) ; aucune touche ne reste « collée ».
+- [ ] Alt-Tab vers une autre fenêtre puis retour : rien n'est tapé dans le jeu pendant qu'il est en arrière-plan, aucune touche ou bouton ne reste enfoncé au retour ; le heartbeat compte `background_releases`.
+- [ ] Taper dans une autre application pendant que le jeu est en arrière-plan : le jeu ne reçoit rien (`ignored_background` augmente).
+- [ ] Manette en même temps que clavier/souris : la manette fonctionne toujours, vibrations comprises.
+- [ ] Sous gamescope (Batocera) : vérifier que le jeu est bien considéré au premier plan (le clavier fonctionne). S'il ne réagit pas et que `ignored_background` augmente, le noter : la détection du premier plan sous ce compositeur est en cause.
+- [ ] Noter : jeu, version, runner (Proton/Wine), mode, clavier/souris utilisés, lignes `kbm` du journal (comptes seulement : le journal ne contient aucune touche ni position).
+
+Limites : un seul clavier et une seule souris agrégés ; caractère (`codePoint`) approché, sans Maj/AltGr ; position souris relative seulement ; pas de rappel de disposition clavier.
 
 **Résultat réel :** ☐ OK ☐ KO ☐ Non testé — notes :
