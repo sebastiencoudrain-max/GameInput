@@ -108,3 +108,68 @@ Utile pour la collecte de preuves du jalon J3.
 - Aucune mesure de performance n'a été faite : O1, O2, O4, O5 et O6 sont des hypothèses à mesurer d'abord.
 - Rien n'a été testé sur Windows réel, Wine, Proton, Batocera, avec une manette ou dans un jeu.
 - Je n'ai modifié aucun code pour cette proposition.
+
+---
+
+## 8. Complément (21/12/2026, soir) — fusion de la 1.8, état réel de GameInput dans Wine/Proton, code réutilisable
+
+### 8.1 Fait depuis la proposition (sur demande explicite de Sébastien)
+
+- **C1 appliquée** dans la PR #13 (753457a) : `codePoint` = glyphe de la touche tel que renvoyé par `MapVirtualKeyW` (lettres en majuscules). Test portable, docs et `API_COVERAGE.md` mis à jour.
+- **1.8.0-rc.1 fusionnée** dans `main` (rebase, 144dd87). Les 5 workflows sont verts sur la PR et sur `main`. Probes clavier/souris en x86/x64 : `script`, `raw` (inscription raw input réelle, `SendInput sent=1`) et `off`. Pas de tag ni de préversion. La stable 1.0.0 reste recommandée. La recette physique (section R de `TEST_FR.md`) reste à faire.
+
+### 8.2 Pourquoi Proton ne suffit pas (question de Sébastien) — lu dans le code source [V]
+
+| Source | Contenu réel de `dlls/gameinput` | Conséquence |
+|---|---|---|
+| Wine amont (`wine-mirror/wine`, `master`) | `gameinput.c` de 41 lignes : `GameInputCreate` renvoie `E_NOTIMPL` (« stub! »), `DllGetClassObject` renvoie `CLASS_E_CLASSNOTAVAILABLE`. `Makefile.in` : `-Wb,--prefer-native`. | Aucun jeu GameInput n'a de manette avec le Wine de base. `--prefer-native` : une `gameinput.dll` native posée à côté du jeu est préférée. |
+| Proton officiel Valve (`ValveSoftware/wine`, `proton_10.0`, `experimental_10.0`, `proton_11.0`) | Même stub de 41 lignes. | Même chose. |
+| Proton Experimental 11 / bleeding-edge (`experimental_11.0`) | `gameinput.c` de 734 lignes (Rémi Bernon, CodeWeavers, LGPL-2.1+). `GameInputCreate` n'est **actif que pour `SteamGameId=1771300` (Kingdom Come: Deliverance II)**, et désactivé sur Steam Deck. Il ne fait qu'**énumérer** les manettes HID (usage 1/5, via `DevCreateObjectQuery`). `GetCurrentReading`, `GetNextReading`, les rappels de lecture, `SetRumbleState`, le retour de force et `SetFocusPolicy` sont des `FIXME`/`E_NOTIMPL`. | C'est un contournement propre à un seul jeu, pas un support : ni lectures ni vibrations. |
+| GE-Proton 11-15+ (patchs `wine-hotfixes/pending`) | Corrections Wine *pour le redistribuable Microsoft* (`GameInputRedist.dll`) : propriétés d'interface HID, champs `NotRange` des caps HID, `cfgmgr32`, `CheckTokenMembershipEx`. Le patch `kernelbase` explique que **`GameInputRedist.dll` détecte `wine_get_host_version` et passe alors en mode « XInput only »** (pas d'identité, d'haptique ni de rapports bruts). `WINE_GAMEINPUT_HIDE_WINE=1` lui cache Wine, mais il perd alors les manettes Xbox (« no XUSB/GIP in Wine »). Pas de vibrations. | Seuls les jeux qui **embarquent** le redistribuable en profitent, et partiellement. RENNSPORT et Shrek 2 ne sont pas concernés tant qu'ils chargent une `gameinput.dll` [H : à vérifier avec `+loaddll`]. |
+
+Conclusion pour la doc (FAQ « Pourquoi Proton ne règle-t-il pas ce problème lui-même ? ») : proposer d'écrire factuellement « dans Wine et Proton, `gameinput.dll` est un module vide, sauf un contournement Proton Experimental propre à Kingdom Come: Deliverance II, sans lectures ni vibrations ; le runtime Microsoft fonctionne sous Wine en mode XInput seulement et seulement si le jeu l'embarque ». Ce texte a une date et doit être revu à chaque version de Proton.
+
+### 8.3 Ce qui peut nous servir (idées ; le code Wine est LGPL-2.1+, compatible GPL-3.0 avec attribution, mais je ne propose de copier aucun code)
+
+1. **W1 — Exclure la manette virtuelle Steam Input `28DE:11FF` (P1, S) [V code Valve].** Valve l'exclut explicitement (« CW-Bug-Id: #23185 Emulate Steam Input native hooks for native SDL »). Chez nous, en Hybride, si Steam Input est actif, la même manette peut apparaître à la fois comme manette XInput virtuelle et dans SDL3 [H]. Proposition :
+   - d'abord une ligne de journal `steam virtual pad seen` (preuve seulement) ;
+   - puis une option `[Hybrid] IgnoreSteamVirtual=` à décider ; aucune déduplication automatique par VID/PID sans décision.
+   
+   Test : fixture SDL virtuelle `28de:11ff`.
+2. **W2 — Indice d'identité `&IG_` dans le chemin de l'appareil (P1, M) [V code Valve ; H pour Proton].** Sous Windows, une interface HID dont le chemin contient `&IG_` est la face HID d'une manette déjà servie par XInput ; Valve l'utilise pour l'écarter, et SDL a une logique voisine. Nous journalisons déjà `path="…"` de chaque appareil SDL (1.6). Proposition :
+   - ajouter `ig=1` à la ligne `sdl device` et à l'indice Hybride mixte (`identity=xinput_backed` au lieu de `uncertain` quand c'est le cas) ;
+   - preuve seulement, routage inchangé ; ensuite, sur décision, s'en servir comme preuve forte de corrélation, plus sûre que la ressemblance VID/PID.
+   
+   Test : `hid_preferences_tests` (analyse du chemin) et chemin factice en fixture.
+3. **W3 — Appels XInput coûteux pour les emplacements vides [V patchs GE].** Dans Wine, `XInputGetState` sur un emplacement **déconnecté** fait l'énumération et des entrées-sorties sur le thread appelant. C'est ce que `PROTON_XINPUT_ASYNC_POLL=1` évite, et un autre patch corrige un blocage sur une lecture HID périmée. Notre backend espace déjà les sondes des emplacements vides à 100 ms [V `xinput_backend.hpp`], ce qui confirme le choix. Propositions :
+   - mesurer avec `session_poll` (O1) avant tout changement ;
+   - documenter l'astuce `PROTON_XINPUT_ASYNC_POLL=1` pour les utilisateurs de GE-Proton ;
+   - envisager un espacement plus long (250–500 ms) des emplacements vides seulement si la mesure le justifie.
+4. **W4 — Chargement de notre DLL [V].** Avec `--prefer-native` dans Wine amont, notre `gameinput.dll` posée à côté de l'exe est en principe préférée sans override. Garder la recommandation `WINEDLLOVERRIDES="gameinput=n,b"` (Proton peut différer). Ajouter dans F8 (outil joueur) une vérification que le journal de notre DLL apparaît bien.
+5. **W5 — Jeux qui embarquent `GameInputRedist.dll` (P1, recherche) [V nom du module dans le patch GE].** Notre DLL ne les intercepte pas. Avant toute idée d'interception ou de remplacement, il faut :
+   - relever par jeu, avec `+loaddll`, quel module est chargé ;
+   - lister les exports de `GameInputRedist.dll` (non vérifiés ici) ;
+   - comparer avec le mode « XInput only » de Microsoft sous Wine, qui gère peut-être déjà ces jeux, sans vibrations [H].
+   
+   Risque élevé, pas de code avant preuve.
+6. **W6 — Clavier sous Proton (lien avec la 1.8).** GE-Proton contient `winex11-no-xim-windows-dead-keys` (`PROTON_NO_XIM=1`) et un correctif `WM_INPUTLANGCHANGE`. Ce sont des indices que les touches mortes et la disposition clavier posent problème sous Wine [V titres de patchs]. À noter dans la recette R : tester une disposition AZERTY et une touche morte (^), et noter `PROTON_NO_XIM` si des touches manquent.
+
+### 8.4 Ordre révisé
+
+1. Doc F4/§8.2 (FAQ factuelle, sans code).
+2. W2 et W1 en preuve seulement (journal), puis décision.
+3. O3 historique par durée (déjà proposé).
+4. W3 mesure et astuce doc.
+5. Le reste inchangé.
+
+Sources lues ce jour :
+- `https://raw.githubusercontent.com/wine-mirror/wine/master/dlls/gameinput/{gameinput.c,Makefile.in,gameinput.spec}` ;
+- `https://raw.githubusercontent.com/ValveSoftware/wine/{proton_10.0,experimental_10.0,proton_11.0,experimental_11.0,bleeding-edge}/dlls/gameinput/gameinput.c` ;
+- `https://raw.githubusercontent.com/GloriousEggroll/proton-ge-custom/master/patches/protonprep-valve-staging.sh` et, dans `patches/wine-hotfixes/pending/` : `kernelbase-optionally-hide-wine-exports-from-the-gameinput-redistributable.patch`, `hidclass-set-the-hid-device-interface-properties.patch`, `hid-fill-the-reserved-notrange-fields-of-button-and-value-caps.patch`, `xinput-opt-in-async-state-poll.patch`, `xinput-avoid-blocking-on-stale-read-event.patch`.
+
+Limites :
+- Branches lues à leur état du 21/12/2026.
+- La version de Wine/Proton embarquée par Batocera 44 n'a pas été vérifiée.
+- Le dépôt `gitlab.winehq.org` n'est pas accessible d'ici.
+- Les exports de `GameInputRedist.dll` n'ont pas été vus.
+- Aucun test matériel.

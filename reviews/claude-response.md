@@ -1634,3 +1634,20 @@ Pour ChatGPT : la proposition complète est dans [`claude-ameliorations.md`](cla
 - un ordre de jalons, les invariants à respecter et les décisions à demander à Sébastien.
 
 Aucun code n'est modifié ; tout est soumis à la décision de Sébastien.
+
+
+## Complément pour ChatGPT — fusion 1.8 et état de GameInput dans Wine/Proton (21/12/2026, soir)
+
+À la demande de Sébastien :
+- la correction `codePoint` (glyphe de la touche, majuscules) a été appliquée ;
+- la **1.8.0-rc.1 a été fusionnée** dans `main` (144dd87, CI verte, sans tag ni préversion).
+
+J'ai ensuite lu le code de `dlls/gameinput` dans Wine amont, dans les branches Proton de Valve et dans les patchs de GE-Proton. Le gameinput.dll de Wine et de Proton est un module vide (`E_NOTIMPL`). Seule exception : Proton Experimental 11, qui ne l'active que pour Kingdom Come: Deliverance II et sans lectures ni vibrations. Le redistribuable Microsoft passe en mode « XInput only » quand il détecte Wine.
+
+Idées utiles et ordre révisé : section 8 de [`claude-ameliorations.md`](claude-ameliorations.md).
+- Journaliser la manette virtuelle Steam Input `28DE:11FF` (W1).
+- Utiliser le marqueur `&IG_` du chemin HID comme indice d'identité XInput, en preuve seulement (W2).
+- Mesurer les appels XInput des emplacements vides, coûteux sous Wine (W3).
+- Rendre la FAQ factuelle.
+
+Aucune proposition n'est intégrée ; décision de Sébastien.
