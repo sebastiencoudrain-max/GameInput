@@ -17,7 +17,7 @@
 
 namespace {
 using namespace unified::vdf;
-constexpr const char* version="0.2";
+constexpr const char* version="0.3";
 struct RawPad {WORD buttons;BYTE lt,rt;SHORT lx,ly,rx,ry;};
 struct RawState {DWORD packet;RawPad pad;};
 using GetState=DWORD (WINAPI*)(DWORD,RawState*);
@@ -81,7 +81,7 @@ bool read(const std::wstring& path,std::string& out){
     CloseHandle(f);return ok;
 }
 struct Candidate {std::wstring name;std::shared_ptr<const Profile> profile;std::size_t usable=0;};
-Candidate load(const std::wstring& name){
+Candidate load(const std::wstring& name,const ActionMap& actions){
     Candidate c;c.name=name;const std::string shown=utf8(name);std::string text;
     if(!read(*directory+name,text)){note("profile %s unreadable or larger than 4 MiB",shown.c_str());return c;}
     Document document;ParseError error;
@@ -90,24 +90,23 @@ Candidate load(const std::wstring& name){
     std::size_t blocking=0;for(const auto& d:diagnostics)blocking+=d.severity!=Severity::info;
     if(!c.profile){note("profile %s refused: %s, line %zu",shown.c_str(),describe(diagnostics.back().issue),diagnostics.back().line);return c;}
     struct Silent final:Output {void key(const KeyCode&,bool)override{}void button(MouseButton,bool)override{}void wheel(int,int)override{}void move(int,int)override{}} silent;
-    const Mapper probe(c.profile,silent);std::size_t gaps[6]{};
+    const Mapper probe(c.profile,silent,MapperOptions{},actions);std::size_t gaps[gapCount]{};
     for(const auto& g:probe.unsupported())++gaps[static_cast<std::size_t>(g.gap)];
-    for(const auto& g:c.profile->groups())for(const auto& i:g.inputs)for(const auto& a:i.activators)if(a.press==Press::full)for(const auto& b:a.bindings)
-        c.usable+=b.command==Command::keyPress||b.command==Command::mouseButton||b.command==Command::mouseWheel;
+    c.usable=probe.performable();
     const auto& s=c.profile->summary();
     note("profile %s sets=%zu bindings=%zu usable=%zu native=%zu remarks=%zu",shown.c_str(),c.profile->sets().size(),s.bindings,c.usable,s.nativeAction,blocking);
-    for(std::size_t i=0;i<6;++i)if(gaps[i])note("  not supported yet: %s x%zu",describe(static_cast<Gap>(i)),gaps[i]);
+    for(std::size_t i=0;i<gapCount;++i)if(gaps[i])note("  not performed: %s x%zu",describe(static_cast<Gap>(i)),gaps[i]);
     return c;
 }
 // mapper.ini [Mapper] Profile=, then mapper.vdf, then the .vdf next to the
 // DLL that offers the most usable bindings (name order when equal).
-Candidate choose(const std::wstring& ini){
+Candidate choose(const std::wstring& ini,const ActionMap& actions){
     wchar_t wanted[MAX_PATH]{};GetPrivateProfileStringW(L"Mapper",L"Profile",L"",wanted,MAX_PATH,ini.c_str());
     if(wanted[0]){
         if(std::wcspbrk(wanted,L"\\/:")){note("Profile= must be a plain file name");return {};}
-        return load(wanted);
+        return load(wanted,actions);
     }
-    if(GetFileAttributesW((*directory+L"mapper.vdf").c_str())!=INVALID_FILE_ATTRIBUTES)return load(L"mapper.vdf");
+    if(GetFileAttributesW((*directory+L"mapper.vdf").c_str())!=INVALID_FILE_ATTRIBUTES)return load(L"mapper.vdf",actions);
     std::vector<std::wstring> names;WIN32_FIND_DATAW d{};
     const HANDLE h=FindFirstFileW((*directory+L"*.vdf").c_str(),&d);
     if(h!=INVALID_HANDLE_VALUE){
@@ -116,7 +115,7 @@ Candidate choose(const std::wstring& ini){
     }
     std::sort(names.begin(),names.end());
     Candidate best;
-    for(const auto& n:names){Candidate c=load(n);if(c.usable>best.usable)best=std::move(c);}
+    for(const auto& n:names){Candidate c=load(n,actions);if(c.usable>best.usable)best=std::move(c);}
     if(names.empty())note("no .vdf file next to the DLL");
     return best;
 }
@@ -135,7 +134,13 @@ PadState convert(const RawPad& r){
 }
 void work(){
     const std::wstring ini=*directory+L"mapper.ini";
-    const Candidate chosen=choose(ini);
+    ActionMap actions;std::string text;
+    if(read(*directory+L"native-actions.ini",text)){
+        const auto refused=parseActions(text,actions);
+        note("native-actions.ini digital=%zu analog=%zu refused=%zu",actions.digital.size(),actions.analog.size(),refused.size());
+        for(std::size_t i=0;i<refused.size()&&i<10;++i)note("  line %zu refused",refused[i]);
+    }
+    const Candidate chosen=choose(ini,actions);
     if(!chosen.profile||!chosen.usable){note("mapper idle: no usable profile");return;}
     MapperOptions options;
     const auto setting=[&](const wchar_t* key,int fallback,int low,int high){const int v=static_cast<int>(GetPrivateProfileIntW(L"Mapper",key,fallback,ini.c_str()));return v<low||v>high?fallback:v;};
@@ -145,7 +150,7 @@ void work(){
     note("mapper active profile=%s xinput=%d layout=%08lx cursor=%.0f deadzone=%.2f",utf8(chosen.name).c_str(),get!=nullptr,
         static_cast<unsigned long>(reinterpret_cast<ULONG_PTR>(GetKeyboardLayout(0))),options.mouseSpeed,options.deadZone);
     if(!get)return;
-    Win32Output output;Mapper mapper(chosen.profile,output,options);
+    Win32Output output;Mapper mapper(chosen.profile,output,options,std::move(actions));
     LARGE_INTEGER frequency{},last{},now{};QueryPerformanceFrequency(&frequency);QueryPerformanceCounter(&last);
     int slot=-1,front=-1,scan=0;double beat=0;std::size_t set=mapper.actionSet();
     for(;;){

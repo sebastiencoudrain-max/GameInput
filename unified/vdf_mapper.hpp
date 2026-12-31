@@ -7,11 +7,14 @@
 // nothing held. Active content this runtime cannot perform is listed by
 // unsupported(); it is never replaced by something else.
 //
-// Supported: Full_Press; four_buttons, dpad, switches, trigger (click),
-// joystick_mouse, radial_menu; key, mouse button, wheel, mode_shift, action
-// set change. Not yet: other activators, layers, native game actions, XInput
-// output, touch and gyro modes.
+// Supported: every activator but chords; four_buttons, dpad, switches, trigger
+// (click), joystick_mouse, joystick_move bound to a native action,
+// radial_menu; key, mouse button, wheel, mode_shift, action set change, cycled
+// bindings; native game actions that have an equivalent in an ActionMap. Not
+// yet: layers, XInput output, trackpad and gyro sources.
 #pragma once
+#include "vdf_actions.hpp"
+#include "vdf_keys.hpp"
 #include "vdf_profile.hpp"
 #include <algorithm>
 #include <array>
@@ -26,48 +29,6 @@
 #include <vector>
 
 namespace unified::vdf {
-
-// Windows virtual key and US set 1 scan code. The host prefers the scan code
-// of the active layout and falls back to this one.
-struct KeyCode {
-    std::uint16_t vk=0,scan=0;
-    bool extended=false;
-};
-inline std::optional<KeyCode> keyOf(std::string_view name) noexcept {
-    struct Entry {const char* name;KeyCode key;};
-    static constexpr Entry named[]={
-        {"RETURN",{0x0d,0x1c}},{"ENTER",{0x0d,0x1c}},{"ESCAPE",{0x1b,0x01}},{"BACKSPACE",{0x08,0x0e}},{"TAB",{0x09,0x0f}},{"SPACE",{0x20,0x39}},
-        {"DASH",{0xbd,0x0c}},{"EQUALS",{0xbb,0x0d}},{"LEFT_BRACKET",{0xdb,0x1a}},{"RIGHT_BRACKET",{0xdd,0x1b}},{"BACKSLASH",{0xdc,0x2b}},{"BACK_SLASH",{0xdc,0x2b}},
-        {"SEMICOLON",{0xba,0x27}},{"SINGLE_QUOTE",{0xde,0x28}},{"BACK_TICK",{0xc0,0x29}},{"COMMA",{0xbc,0x33}},{"PERIOD",{0xbe,0x34}},{"FORWARD_SLASH",{0xbf,0x35}},
-        {"CAPSLOCK",{0x14,0x3a}},{"CAPS_LOCK",{0x14,0x3a}},{"SCROLL_LOCK",{0x91,0x46}},{"NUM_LOCK",{0x90,0x45,true}},{"PRINT_SCREEN",{0x2c,0x37,true}},
-        {"INSERT",{0x2d,0x52,true}},{"DELETE",{0x2e,0x53,true}},{"HOME",{0x24,0x47,true}},{"END",{0x23,0x4f,true}},{"PAGE_UP",{0x21,0x49,true}},{"PAGE_DOWN",{0x22,0x51,true}},
-        {"UP_ARROW",{0x26,0x48,true}},{"DOWN_ARROW",{0x28,0x50,true}},{"LEFT_ARROW",{0x25,0x4b,true}},{"RIGHT_ARROW",{0x27,0x4d,true}},
-        {"LEFT_SHIFT",{0xa0,0x2a}},{"RIGHT_SHIFT",{0xa1,0x36}},{"LEFT_CONTROL",{0xa2,0x1d}},{"RIGHT_CONTROL",{0xa3,0x1d,true}},{"LEFT_ALT",{0xa4,0x38}},{"RIGHT_ALT",{0xa5,0x38,true}},
-        {"LEFT_WINDOWS",{0x5b,0x5b,true}},{"RIGHT_WINDOWS",{0x5c,0x5c,true}},
-        {"KEYPAD_0",{0x60,0x52}},{"KEYPAD_1",{0x61,0x4f}},{"KEYPAD_2",{0x62,0x50}},{"KEYPAD_3",{0x63,0x51}},{"KEYPAD_4",{0x64,0x4b}},{"KEYPAD_5",{0x65,0x4c}},
-        {"KEYPAD_6",{0x66,0x4d}},{"KEYPAD_7",{0x67,0x47}},{"KEYPAD_8",{0x68,0x48}},{"KEYPAD_9",{0x69,0x49}},{"KEYPAD_PERIOD",{0x6e,0x53}},{"KEYPAD_PLUS",{0x6b,0x4e}},
-        {"KEYPAD_DASH",{0x6d,0x4a}},{"KEYPAD_ASTERISK",{0x6a,0x37}},{"KEYPAD_FORWARD_SLASH",{0x6f,0x35,true}},{"KEYPAD_ENTER",{0x0d,0x1c,true}},
-        {"F11",{0x7a,0x57}},{"F12",{0x7b,0x58}}};
-    static constexpr std::uint16_t letters[]={0x1e,0x30,0x2e,0x20,0x12,0x21,0x22,0x23,0x17,0x24,0x25,0x26,0x32,0x31,0x18,0x19,0x10,0x13,0x1f,0x14,0x16,0x2f,0x11,0x2d,0x15,0x2c};
-    if(name.size()==1){
-        const char c=detail::lower(name[0]);
-        if(c>='a'&&c<='z')return KeyCode{static_cast<std::uint16_t>('A'+(c-'a')),letters[c-'a'],false};
-        if(c>='0'&&c<='9')return KeyCode{static_cast<std::uint16_t>(c),static_cast<std::uint16_t>(c=='0'?0x0b:0x02+(c-'1')),false};
-    }
-    if(name.size()==2&&detail::lower(name[0])=='f'&&name[1]>='1'&&name[1]<='9')
-        return KeyCode{static_cast<std::uint16_t>(0x70+(name[1]-'1')),static_cast<std::uint16_t>(0x3b+(name[1]-'1')),false};
-    if(detail::sameKey(name,"F10"))return KeyCode{0x79,0x44,false};
-    for(const auto& e:named)if(detail::sameKey(name,e.name))return e.key;
-    return std::nullopt;
-}
-
-enum class MouseButton {left,right,middle,back,forward};
-inline std::optional<MouseButton> mouseButtonOf(std::string_view n) noexcept {
-    static constexpr detail::Name<int> t[]={{"LEFT",1},{"RIGHT",2},{"MIDDLE",3},{"BACK",4},{"FORWARD",5}};
-    const int v=detail::lookup(t,n,0);
-    if(!v)return std::nullopt;
-    return static_cast<MouseButton>(v-1);
-}
 
 // Sticks -1..1 with y up, triggers 0..1.
 struct PadState {
@@ -93,10 +54,12 @@ struct MapperOptions {
     double radialOn=0.6,radialOff=0.45;
     double radialDwell=0.04;                   // seconds on an entry before it is highlighted
     double repeat=0.125;                       // hold_repeats without repeat_rate
-    double tap=0.05;                           // radial menu "release" styles
+    double tap=0.05;                           // press sent for an instant event
+    double longPress=0.5,doublePress=0.3;      // when the activator does not say
 };
 
-enum class Gap {press,mode,command,key,nativeAction,actionSet};
+enum class Gap {press,mode,command,key,nativeAction,actionSet,source};
+constexpr std::size_t gapCount=7;
 inline const char* describe(Gap g) noexcept {
     switch(g){
     case Gap::press:return "activator type";
@@ -105,6 +68,7 @@ inline const char* describe(Gap g) noexcept {
     case Gap::key:return "key or button name";
     case Gap::nativeAction:return "native Steam Input action";
     case Gap::actionSet:return "action set change target";
+    case Gap::source:return "input absent from an XInput pad";
     }
     return "unknown";
 }
@@ -112,15 +76,20 @@ struct Unsupported {Gap gap=Gap::command;std::size_t line=0;std::uint32_t group=
 
 class Mapper {
     static constexpr std::size_t sourceCount=static_cast<std::size_t>(Source::unknown);
-    struct InputState {bool on=false;double repeat=0;};
+    struct ActivatorState {bool on=false;std::size_t next=0,current=0;double repeat=0;};
+    struct InputState {
+        bool on=false,longDone=false,doubled=false;double held=0,wait=0;   // wait: short press that may become a double press
+        std::vector<ActivatorState> activators;
+    };
     struct SourceState {
         std::size_t group=npos;std::vector<InputState> inputs;
         int highlight=0,candidate=0;double dwell=0;bool clicked=false;
+        const AnalogAction* analog=nullptr;std::array<bool,4> direction{};
     };
     struct Shift {Source target;std::uint32_t id;const Binding* owner;};
-    struct Tap {const Input* input;double left;};
-    std::shared_ptr<const Profile> profile_;Output& out_;MapperOptions o_;
-    std::size_t set_=0,nextSet_=npos;
+    struct Tap {const Input* input;const Activator* activator;std::size_t which;double left;};
+    std::shared_ptr<const Profile> profile_;Output& out_;MapperOptions o_;ActionMap actions_;
+    std::size_t set_=0,nextSet_=npos,performable_=0;
     std::array<SourceState,sourceCount> sources_{};
     std::vector<Shift> shifts_;std::vector<Tap> taps_;
     std::vector<std::pair<Source,std::string>> latched_;   // must be released before it acts again
@@ -131,14 +100,28 @@ class Mapper {
     static bool stick(Source s) noexcept {return s==Source::leftJoystick||s==Source::rightJoystick;}
     double axisX(Source s) const noexcept {return s==Source::leftJoystick?pad_.lx:pad_.rx;}
     double axisY(Source s) const noexcept {return s==Source::leftJoystick?pad_.ly:pad_.ry;}
-    static bool modeSupported(Source s,Mode m) noexcept {
-        switch(m){
+    static bool onPad(Source s) noexcept {
+        return s!=Source::leftTrackpad&&s!=Source::rightTrackpad&&s!=Source::centerTrackpad&&s!=Source::gyro&&s!=Source::unknown;
+    }
+    static bool onPad(Mode m,const Input& i) noexcept {
+        if(detail::sameKey(i.name,"touch")||detail::sameKey(i.name,"edge"))return false;
+        return m!=Mode::switches||detail::sameKey(i.name,"button_escape")||detail::sameKey(i.name,"button_menu")||
+            detail::sameKey(i.name,"left_bumper")||detail::sameKey(i.name,"right_bumper");
+    }
+    // Native analog action of a group for one action set, when it has an equivalent.
+    const AnalogAction* analogOf(const Group& g,const ActionSet& set) const noexcept {
+        for(const auto& a:g.analogActions)if(detail::sameKey(a.first,set.name))return actions_.findAnalog(a.second);
+        return nullptr;
+    }
+    static bool modeSupported(Source s,const Group& g,const AnalogAction* analog) noexcept {
+        switch(g.mode){
         case Mode::disabled:return true;
         case Mode::fourButtons:return s==Source::buttonDiamond;
         case Mode::switches:return s==Source::switches;
         case Mode::trigger:return s==Source::leftTrigger||s==Source::rightTrigger;
         case Mode::dpad:return s==Source::dpad||stick(s);
         case Mode::joystickMouse:case Mode::radialMenu:return stick(s);
+        case Mode::joystickMove:return stick(s)&&analog;
         default:return false;
         }
     }
@@ -150,55 +133,55 @@ class Mapper {
         const auto n=b.args.empty()?std::nullopt:detail::number(b.args[0]);
         return plain==2&&n&&*n>=0x7ff0u&&*n<=0x7fffu?other:npos;
     }
+    std::optional<Gap> gapOf(const Binding& b) const noexcept {
+        switch(b.command){
+        case Command::empty:case Command::modeShift:return std::nullopt;
+        case Command::keyPress:return keyOf(b.args[0])?std::nullopt:std::optional<Gap>(Gap::key);
+        case Command::mouseButton:return mouseButtonOf(b.args[0])?std::nullopt:std::optional<Gap>(Gap::key);
+        case Command::mouseWheel:return wheelOf(b.args[0])?std::nullopt:std::optional<Gap>(Gap::key);
+        case Command::gameAction:return actions_.findDigital(b.args[1])?std::nullopt:std::optional<Gap>(Gap::nativeAction);
+        case Command::changePreset:return targetOf(b)!=npos?std::nullopt:std::optional<Gap>(Gap::actionSet);
+        default:return Gap::command;
+        }
+    }
     void survey(){
         std::vector<std::pair<std::size_t,Source>> seen;
-        const auto visit=[&](const Slot& slot){
+        const auto visit=[&](const ActionSet& set,const Slot& slot){
             for(const auto& p:seen)if(p.first==slot.group&&p.second==slot.source)return;
             seen.emplace_back(slot.group,slot.source);
             const Group& g=profile_->groups()[slot.group];
-            if(!modeSupported(slot.source,g.mode)){gaps_.push_back({Gap::mode,g.line,g.id});return;}
+            if(!onPad(slot.source)){gaps_.push_back({Gap::source,g.line,g.id});return;}
+            const AnalogAction* analog=analogOf(g,set);
+            if(!modeSupported(slot.source,g,analog)){
+                gaps_.push_back({g.mode==Mode::joystickMove&&!g.analogActions.empty()?Gap::nativeAction:Gap::mode,g.line,g.id});
+                if(g.mode!=Mode::joystickMove||!stick(slot.source))return;   // the stick click still works
+            }
+            if(analog||g.mode==Mode::joystickMouse)++performable_;
             for(const auto& i:g.inputs)for(const auto& a:i.activators){
                 if(a.bindings.empty())continue;
-                if(a.press!=Press::full){gaps_.push_back({Gap::press,a.line,g.id});continue;}
+                if(!onPad(g.mode,i)){gaps_.push_back({Gap::source,a.line,g.id});continue;}
+                if(a.press==Press::chord||a.press==Press::unknown){gaps_.push_back({Gap::press,a.line,g.id});continue;}
                 for(const auto& b:a.bindings){
-                    std::optional<Gap> gap;
-                    switch(b.command){
-                    case Command::empty:case Command::modeShift:break;
-                    case Command::keyPress:if(!keyOf(b.args[0]))gap=Gap::key;break;
-                    case Command::mouseButton:if(!mouseButtonOf(b.args[0]))gap=Gap::key;break;
-                    case Command::mouseWheel:if(!notch(b).first&&!notch(b).second)gap=Gap::key;break;
-                    case Command::gameAction:gap=Gap::nativeAction;break;
-                    case Command::changePreset:if(targetOf(b)==npos)gap=Gap::actionSet;break;
-                    default:gap=Gap::command;break;
-                    }
-                    if(gap)gaps_.push_back({*gap,b.line,g.id});
+                    if(const auto gap=gapOf(b))gaps_.push_back({*gap,b.line,g.id});
+                    else if(b.command!=Command::empty)++performable_;
                 }
             }
         };
         for(const auto& s:profile_->sets()){
             if(s.layer)continue;                       // reached only through layer commands
-            for(const auto& x:s.slots)visit(x);
-            for(const auto& x:s.modeShifts)visit(x);
+            for(const auto& x:s.slots)visit(s,x);
+            for(const auto& x:s.modeShifts)visit(s,x);
         }
     }
-    static std::pair<int,int> notch(const Binding& b) noexcept {
-        static constexpr detail::Name<int> t[]={{"SCROLL_UP",1},{"SCROLL_DOWN",2},{"SCROLL_RIGHT",3},{"SCROLL_LEFT",4}};
-        switch(detail::lookup(t,b.args[0],0)){
-        case 1:return {0,1};
-        case 2:return {0,-1};
-        case 3:return {1,0};
-        case 4:return {-1,0};
-        default:return {0,0};
-        }
+    void press(const KeyCode& k,bool down){
+        unsigned& n=keys_[k.vk&0xffu];
+        if(down){if(n++==0){keyInfo_[k.vk&0xffu]=k;out_.key(k,true);}}
+        else if(n&&--n==0)out_.key(keyInfo_[k.vk&0xffu],false);
     }
     void act(const Binding& b,bool down,Source source,const Input& input){
         switch(b.command){
         case Command::keyPress:
-            if(const auto k=keyOf(b.args[0])){
-                unsigned& n=keys_[k->vk&0xffu];
-                if(down){if(n++==0){keyInfo_[k->vk&0xffu]=*k;out_.key(*k,true);}}
-                else if(n&&--n==0)out_.key(keyInfo_[k->vk&0xffu],false);
-            }
+            if(const auto k=keyOf(b.args[0]))press(*k,down);
             break;
         case Command::mouseButton:
             if(const auto m=mouseButtonOf(b.args[0])){
@@ -208,7 +191,13 @@ class Mapper {
             }
             break;
         case Command::mouseWheel:
-            if(down){const auto w=notch(b);if(w.first||w.second)out_.wheel(w.first,w.second);}
+            if(down)if(const auto w=wheelOf(b.args[0]))out_.wheel(w->first,w->second);
+            break;
+        case Command::gameAction:
+            if(const DigitalAction* d=actions_.findDigital(b.args[1])){
+                if(down)for(const auto& x:d->bindings)act(x,true,source,input);
+                else for(auto x=d->bindings.rbegin();x!=d->bindings.rend();++x)act(*x,false,source,input);
+            }
             break;
         case Command::modeShift:
             if(down)shifts_.push_back({b.shiftSource,b.shiftGroup,&b});
@@ -220,33 +209,91 @@ class Mapper {
         default:break;
         }
     }
-    void fire(const Input& input,bool down,Source source){
-        if(down){for(const auto& a:input.activators)if(a.press==Press::full)for(const auto& b:a.bindings)act(b,true,source,input);}
-        else for(auto a=input.activators.rbegin();a!=input.activators.rend();++a)
-            if(a->press==Press::full)for(auto b=a->bindings.rbegin();b!=a->bindings.rend();++b)act(*b,false,source,input);
+    // One activator: all its bindings, or only the current one of a cycle.
+    static bool cycled(const Activator& a) noexcept {return a.bindings.size()>1&&settingInt(a.settings,"cycle").value_or(0)==1;}
+    void fire(const Input& input,const Activator& a,std::size_t which,bool down,Source source){
+        if(cycled(a)){act(a.bindings[which%a.bindings.size()],down,source,input);return;}
+        if(down)for(const auto& b:a.bindings)act(b,true,source,input);
+        else for(auto b=a.bindings.rbegin();b!=a.bindings.rend();++b)act(*b,false,source,input);
     }
-    static double repeatOf(const Input& input,double fallback) noexcept {
-        for(const auto& a:input.activators)if(a.press==Press::full&&settingInt(a.settings,"hold_repeats").value_or(0)==1){
+    void begin(const Input& input,const Activator& a,ActivatorState& s,Source source){
+        if(s.on||a.bindings.empty())return;
+        s.on=true;s.repeat=0;s.current=s.next++;fire(input,a,s.current,true,source);
+    }
+    void end(const Input& input,const Activator& a,ActivatorState& s,Source source){
+        if(s.on){s.on=false;fire(input,a,s.current,false,source);}
+    }
+    void instant(const Input& input,const Activator& a,ActivatorState& s,Source source){
+        if(a.bindings.empty())return;
+        const std::size_t which=s.next++;fire(input,a,which,true,source);taps_.push_back({&input,&a,which,o_.tap});
+    }
+    static bool plain(const Activator& a) noexcept {return a.press==Press::full||a.press==Press::soft;}
+    double repeatOf(const Activator& a) const noexcept {
+        if(settingInt(a.settings,"hold_repeats").value_or(0)==1){
             const auto ms=settingInt(a.settings,"repeat_rate");
-            return ms&&*ms>=10&&*ms<=2000?static_cast<double>(*ms)/1000.0:fallback;
+            return ms&&*ms>=10&&*ms<=2000?static_cast<double>(*ms)/1000.0:o_.repeat;
         }
+        for(const auto& b:a.bindings)if(b.command==Command::gameAction){const DigitalAction* d=actions_.findDigital(b.args[1]);if(d&&d->repeat)return o_.repeat;}
         return 0;
     }
-    void repeat(const Input& input,Source source){
-        for(const auto& a:input.activators){
-            if(a.press!=Press::full||settingInt(a.settings,"hold_repeats").value_or(0)!=1)continue;
-            for(const auto& b:a.bindings){
-                if(b.command==Command::mouseWheel)act(b,true,source,input);
-                else if(b.command==Command::keyPress||b.command==Command::mouseButton){act(b,false,source,input);act(b,true,source,input);}
-            }
+    void again(const Binding& b,Source source,const Input& input){
+        if(b.command==Command::mouseWheel)act(b,true,source,input);
+        else if(b.command==Command::keyPress||b.command==Command::mouseButton){act(b,false,source,input);act(b,true,source,input);}
+        else if(b.command==Command::gameAction){if(const DigitalAction* d=actions_.findDigital(b.args[1]))for(const auto& x:d->bindings)again(x,source,input);}
+    }
+    static double seconds(const Activator& a,const char* key,double fallback) noexcept {
+        const auto ms=settingInt(a.settings,key);return ms&&*ms>=20&&*ms<=5000?static_cast<double>(*ms)/1000.0:fallback;
+    }
+    // Activators of one input. A normal press waits when a long or double press
+    // of the same input could still win, unless it is set as not interruptable.
+    void step(const Input& input,InputState& s,bool now,Source source,double dt,bool releasing){
+        const Activator* lng=nullptr;const Activator* dbl=nullptr;
+        for(const auto& a:input.activators)if(!a.bindings.empty()){if(a.press==Press::longPress)lng=&a;else if(a.press==Press::doublePress)dbl=&a;}
+        const double longAt=lng?seconds(*lng,"long_press_time",o_.longPress):0,window=dbl?seconds(*dbl,"double_tap_time",o_.doublePress):0;
+        const auto each=[&](auto&& f){for(std::size_t i=0;i<input.activators.size();++i)f(input.activators[i],s.activators[i]);};
+        const auto waits=[&](const Activator& a){return plain(a)&&(lng||dbl)&&settingInt(a.settings,"interruptable").value_or(1)!=0;};
+        const auto settle=[&]{each([&](const Activator& a,ActivatorState& t){if(waits(a)&&!t.on)instant(input,a,t,source);});};
+        if(releasing){
+            if(!s.on||now)return;
+            s.on=false;bool acted=s.longDone||s.doubled;
+            for(std::size_t i=input.activators.size();i-->0;){acted=acted||(waits(input.activators[i])&&s.activators[i].on);end(input,input.activators[i],s.activators[i],source);}
+            each([&](const Activator& a,ActivatorState& t){if(a.press==Press::release)instant(input,a,t,source);});
+            if(!acted&&(lng||dbl)){if(dbl)s.wait=window;else settle();}
+            s.longDone=s.doubled=false;return;
         }
+        if(!s.on&&!now){
+            if(s.wait>0&&(s.wait-=dt)<=0){s.wait=0;settle();}
+            return;
+        }
+        if(now&&!s.on){
+            s.on=true;s.held=0;s.doubled=dbl&&s.wait>0;s.wait=0;
+            each([&](const Activator& a,ActivatorState& t){
+                if(a.press==Press::start)instant(input,a,t,source);
+                else if((plain(a)&&!waits(a))||(a.press==Press::doublePress&&s.doubled))begin(input,a,t,source);
+            });
+            return;
+        }
+        s.held+=dt;
+        if(lng&&!s.longDone&&!s.doubled&&s.held>=longAt){
+            s.longDone=true;each([&](const Activator& a,ActivatorState& t){if(a.press==Press::longPress)begin(input,a,t,source);});
+        }
+        if(!lng&&dbl&&!s.doubled&&s.held>=window)each([&](const Activator& a,ActivatorState& t){if(waits(a))begin(input,a,t,source);});
+        each([&](const Activator& a,ActivatorState& t){
+            if(!t.on)return;
+            const double every=repeatOf(a);
+            if(every<=0||(t.repeat+=dt)<every)return;
+            t.repeat=0;
+            if(cycled(a))again(a.bindings[t.current%a.bindings.size()],source,input);else for(const auto& b:a.bindings)again(b,source,input);
+        });
     }
     void leave(Source source,bool complete){
         SourceState& s=sources_[static_cast<std::size_t>(source)];
         if(s.group!=npos){
             const Group& g=profile_->groups()[s.group];
-            for(std::size_t i=g.inputs.size();i-->0;)if(s.inputs[i].on)fire(g.inputs[i],false,source);
-            if(complete&&g.mode==Mode::radialMenu&&style(g)==2)tap(g,s.highlight,source);
+            for(std::size_t i=g.inputs.size();i-->0;)for(std::size_t k=g.inputs[i].activators.size();k-->0;)
+                end(g.inputs[i],g.inputs[i].activators[k],s.inputs[i].activators[k],source);
+            if(s.analog)for(std::size_t i=0;i<4;++i)if(s.direction[i])press(s.analog->keys[i],false);
+            if(complete&&g.mode==Mode::radialMenu&&style(g)==2)tap(g,s,s.highlight,source);
         }
         s=SourceState{};
     }
@@ -257,8 +304,10 @@ class Mapper {
         const auto n=detail::number(std::string_view(i.name).substr(prefix.size()));
         return n&&*n<=64?static_cast<int>(*n):0;
     }
-    void tap(const Group& g,int which,Source source){
-        if(which)for(const auto& i:g.inputs)if(entry(i)==which){fire(i,true,source);taps_.push_back({&i,o_.tap});}
+    void tap(const Group& g,SourceState& s,int which,Source source){
+        if(!which)return;
+        for(std::size_t i=0;i<g.inputs.size();++i)if(entry(g.inputs[i])==which)
+            for(std::size_t k=0;k<g.inputs[i].activators.size();++k)if(plain(g.inputs[i].activators[k]))instant(g.inputs[i],g.inputs[i].activators[k],s.inputs[i].activators[k],source);
     }
     // Entries 1..N clockwise from the top (seen in files, not documented).
     void radial(const Group& g,SourceState& s,Source source,double dt){
@@ -269,16 +318,16 @@ class Mapper {
         if(inside&&count){
             constexpr double turn=6.283185307179586;
             double angle=std::atan2(x,y);if(angle<0)angle+=turn;
-            const double step=turn/count;
-            now=static_cast<int>(std::floor(angle/step+0.5))%count+1;
+            const double step_=turn/count;
+            now=static_cast<int>(std::floor(angle/step_+0.5))%count+1;
             if(s.candidate&&now!=s.candidate){         // a small margin avoids flicker between two entries
-                double off=std::fabs(angle-(s.candidate-1)*step);if(off>turn/2)off=turn-off;
-                if(off<step*0.5+0.06)now=s.candidate;
+                double off=std::fabs(angle-(s.candidate-1)*step_);if(off>turn/2)off=turn-off;
+                if(off<step_*0.5+0.06)now=s.candidate;
             }
         }
         if(now!=s.candidate){s.candidate=now;s.dwell=0;}else s.dwell+=dt;
         if(!s.candidate){
-            if(s.highlight&&style(g)==2)tap(g,s.highlight,source);
+            if(s.highlight&&style(g)==2)tap(g,s,s.highlight,source);
             s.highlight=0;
         }else if(s.highlight!=s.candidate&&s.dwell>=o_.radialDwell)s.highlight=s.candidate;
     }
@@ -295,7 +344,7 @@ class Mapper {
             if(source==Source::dpad)return n4?pad_.up:s4?pad_.down:e4?pad_.right:w4&&pad_.left;
             const double t=was?o_.digitalOff:o_.digitalOn;
             return n4?axisY(source)>=t:s4?axisY(source)<=-t:e4?axisX(source)>=t:w4?axisX(source)<=-t:is("click")&&click;}
-        case Mode::joystickMouse:return is("click")&&click;
+        case Mode::joystickMouse:case Mode::joystickMove:return is("click")&&click;
         case Mode::radialMenu:{
             const int k=entry(i);if(!k||k!=s.highlight)return false;
             const auto f=style(g);return f==3||(f==0&&click);}
@@ -307,14 +356,22 @@ class Mapper {
         const double t=std::min(1.0,(m-o_.deadZone)/(1.0-o_.deadZone));
         return v<0?-t*t:t*t;
     }
-    void cursor(const Group& g,Source source,double dt){
-        const double k=o_.mouseSpeed*dt*static_cast<double>(std::clamp<std::int64_t>(settingInt(g.settings,"sensitivity").value_or(100),1,1000))/100.0;
+    void cursor(const Group& g,const AnalogAction* analog,Source source,double dt){
+        const double k=analog&&analog->speed>0?analog->speed*dt:
+            o_.mouseSpeed*dt*static_cast<double>(std::clamp<std::int64_t>(settingInt(g.settings,"sensitivity").value_or(100),1,1000))/100.0;
         const auto scale=[&](const char* key){return static_cast<double>(std::clamp<std::int64_t>(settingInt(g.settings,key).value_or(100),0,1000))/100.0;};
         restX_+=curve(axisX(source))*k*scale("sensitivity_horiz_scale");
         restY_-=curve(axisY(source))*k*scale("sensitivity_vert_scale");
         const int dx=static_cast<int>(restX_),dy=static_cast<int>(restY_);
         restX_-=dx;restY_-=dy;
         if(dx||dy)out_.move(dx,dy);
+    }
+    void directions(SourceState& s,Source source){
+        const double v[4]={axisY(source),-axisY(source),-axisX(source),axisX(source)};
+        for(int pass=0;pass<2;++pass)for(std::size_t i=0;i<4;++i){
+            const bool now=v[i]>=(s.direction[i]?o_.digitalOff:o_.digitalOn);
+            if(now!=s.direction[i]&&now==(pass==1)){s.direction[i]=now;press(s.analog->keys[i],now);}
+        }
     }
     const Slot* effective(Source source) const noexcept {
         const ActionSet& set=profile_->sets()[set_];
@@ -326,42 +383,46 @@ class Mapper {
         const Slot* slot=effective(source);const std::size_t group=slot?slot->group:npos;
         if(group!=s.group){
             leave(source,true);s.group=group;
-            if(group!=npos)s.inputs.resize(profile_->groups()[group].inputs.size());
+            if(group!=npos){
+                const Group& g=profile_->groups()[group];s.inputs.resize(g.inputs.size());
+                for(std::size_t i=0;i<g.inputs.size();++i)s.inputs[i].activators.resize(g.inputs[i].activators.size());
+                const AnalogAction* a=analogOf(g,profile_->sets()[set_]);
+                if(a&&(a->cursor||g.mode==Mode::joystickMove))s.analog=a;
+            }
         }
         if(group==npos)return;
         const Group& g=profile_->groups()[group];
-        if(!modeSupported(source,g.mode))return;
+        if(!modeSupported(source,g,s.analog)&&!(g.mode==Mode::joystickMove&&stick(source)))return;
         if(g.mode==Mode::radialMenu){
             const bool click=source==Source::leftJoystick?pad_.ls:pad_.rs;
-            if(s.clicked&&!click&&style(g)==1)tap(g,s.highlight,source);
+            if(s.clicked&&!click&&style(g)==1)tap(g,s,s.highlight,source);
             s.clicked=click;radial(g,s,source,dt);
-        }else if(g.mode==Mode::joystickMouse)cursor(g,source,dt);
+        }else if(g.mode==Mode::joystickMouse||(s.analog&&s.analog->cursor))cursor(g,s.analog,source,dt);
+        else if(s.analog)directions(s,source);
         for(int pass=0;pass<2;++pass)for(std::size_t i=0;i<g.inputs.size();++i){   // releases first
             const Input& input=g.inputs[i];InputState& state=s.inputs[i];
             bool now=pressed(g,input,s,source,state.on);
             const auto held=std::find_if(latched_.begin(),latched_.end(),[&](const auto& l){return l.first==source&&detail::sameKey(l.second,input.name);});
             if(held!=latched_.end()&&!state.on){if(now)now=false;else if(nextSet_==npos)latched_.erase(held);}
-            if(pass==0){if(state.on&&!now){state.on=false;fire(input,false,source);}continue;}
-            if(now&&!state.on){state.on=true;state.repeat=0;fire(input,true,source);}
-            else if(now){
-                const double every=repeatOf(input,o_.repeat);
-                if(every>0&&(state.repeat+=dt)>=every){state.repeat=0;repeat(input,source);}
-            }
+            step(input,state,now,source,dt,pass==0);
         }
     }
+    void finish(const Tap& t){fire(*t.input,*t.activator,t.which,false,Source::unknown);}
 public:
-    Mapper(std::shared_ptr<const Profile> profile,Output& out,const MapperOptions& options=MapperOptions{}):profile_(std::move(profile)),out_(out),o_(options){
+    Mapper(std::shared_ptr<const Profile> profile,Output& out,const MapperOptions& options=MapperOptions{},ActionMap actions=ActionMap{})
+        :profile_(std::move(profile)),out_(out),o_(options),actions_(std::move(actions)){
         while(set_<profile_->sets().size()&&profile_->sets()[set_].layer)++set_;
         if(set_==profile_->sets().size())set_=0;
         survey();
     }
     Mapper(const Mapper&)=delete;Mapper& operator=(const Mapper&)=delete;
     const std::vector<Unsupported>& unsupported() const noexcept {return gaps_;}
+    std::size_t performable() const noexcept {return performable_;}   // bindings and stick movements that work
     std::size_t actionSet() const noexcept {return set_;}
     void tick(const PadState& pad,double dt){
         pad_=pad;dt=std::clamp(dt,0.0,0.05);
-        for(auto t=taps_.begin();t!=taps_.end();){
-            if((t->left-=dt)<=0){const Input* i=t->input;t=taps_.erase(t);fire(*i,false,Source::unknown);}else ++t;
+        for(std::size_t i=0;i<taps_.size();){
+            if((taps_[i].left-=dt)<=0){const Tap t=taps_[i];taps_.erase(taps_.begin()+static_cast<std::ptrdiff_t>(i));finish(t);}else ++i;
         }
         // Buttons first, so that a mode shift applies to the sticks at once.
         static constexpr Source order[]={Source::switches,Source::buttonDiamond,Source::dpad,Source::leftTrigger,Source::rightTrigger,Source::leftJoystick,Source::rightJoystick};
@@ -371,7 +432,7 @@ public:
     // Pad lost, focus lost, end of use: nothing stays held.
     void releaseAll(){
         for(std::size_t s=0;s<sourceCount;++s)leave(static_cast<Source>(s),false);
-        while(!taps_.empty()){const Input* i=taps_.back().input;taps_.pop_back();fire(*i,false,Source::unknown);}
+        while(!taps_.empty()){const Tap t=taps_.back();taps_.pop_back();finish(t);}
         shifts_.clear();restX_=restY_=0;
     }
 };

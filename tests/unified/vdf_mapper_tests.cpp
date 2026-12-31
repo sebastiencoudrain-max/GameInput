@@ -128,13 +128,71 @@ int main(){
     {   // Unsupported active content is listed, never replaced.
         Recorder r;
         const auto q=build("actions { One { Button { jump x } } Two { } Three { } } "
-            +group(1,"four_buttons",in("button_a",bind("key_press A"),"","Long_Press")+in("button_b",bind("game_action One jump"))+in("button_x",bind("key_press HYPER"))
+            +group(1,"four_buttons",in("button_a",bind("key_press A"),"","chord")+in("button_b",bind("game_action One jump"))+in("button_x",bind("key_press HYPER"))
                 +in("button_y",bind("xinput_button a"))+in("other",bind("controller_action CHANGE_PRESET 32766 1 1")))
             +group(2,"flickstick",in("click",bind("key_press A")))+group(3,"dpad",in("dpad_north",bind("mouse_wheel SIDEWAYS")+bind("mouse_button NINE"))+in("dpad_south",""))
             +preset(0,"One","1 \"button_diamond active\" 2 \"right_joystick active\" 3 \"dpad active\" 3 \"left_trackpad active\"")+preset(1,"Two","")+preset(2,"Three",""));
         Mapper m(q,r);std::map<Gap,int> n;for(const auto& u:m.unsupported()){++n[u.gap];CHECK(u.line&&u.group&&describe(u.gap)[0]);}
-        CHECK(n[Gap::press]==1&&n[Gap::nativeAction]==1&&n[Gap::key]==3&&n[Gap::command]==1&&n[Gap::actionSet]==1&&n[Gap::mode]==2&&m.unsupported().size()==9);
+        CHECK(n[Gap::press]==1&&n[Gap::nativeAction]==1&&n[Gap::key]==3&&n[Gap::command]==1&&n[Gap::actionSet]==1&&n[Gap::mode]==1&&n[Gap::source]==1&&m.unsupported().size()==9&&m.performable()==0);
         PadState p;p.a=p.b=p.x=p.y=p.up=p.rs=true;run(m,p,1);CHECK(r.take().empty());
+    }
+    {   // Equivalents file: valid lines kept, refused lines numbered.
+        ActionMap a;
+        CHECK(parseActions("\xEF\xBB\xBF; comment\r\n[NativeActions]\r\njump = key_press SPACE\r\nmap=key_press LEFT_SHIFT + key_press F4\nzoom = mouse_wheel SCROLL_UP hold_repeats\nnone =\nPan = keys W S A D\nPoint=cursor 900\nPoint2 = cursor\n",a).empty());
+        CHECK(a.digital.size()==3&&a.analog.size()==3&&a.findDigital("MAP")->bindings.size()==2&&a.findDigital("zoom")->repeat&&!a.findDigital("jump")->repeat);
+        CHECK(!a.findDigital("none")&&a.findAnalog("pan")->keys[2].vk=='A'&&a.findAnalog("Point")->speed==900&&a.findAnalog("Point2")->cursor&&!a.findAnalog("jump"));
+        const auto bad=parseActions("no equal sign\n=key_press A\na=key_press HYPER\nb=key_press\nc=key_press A +\nd=key_press A key_press B\ne=keys W S A\nf=cursor 5\ng=mode_shift joystick 3\nh=key_press A\nh=key_press B\ni=mouse_wheel UP\nj=+\nk=keys W S A NOPE\n",a);
+        CHECK(bad.size()==13&&a.digital.size()==1&&a.digital[0].bindings[0].args[0]=="A"&&a.analog.empty());
+        CHECK(parseActions(std::string(70000,' '),a).size()==1&&parseActions("",a).empty());
+    }
+    const auto acts=[](const std::string& text){ActionMap a;CHECK(parseActions(text,a).empty());return a;};
+    {   // Native actions, digital and analog, with and without equivalents.
+        const auto q=build("actions { Play { Button { jump x zoom x map x } StickPadGyro { Pan { } Point { } } } } "
+            +group(1,"four_buttons",in("button_a",bind("game_action Play jump, , "))+in("button_b",bind("game_action Play map"))+in("button_x",bind("game_action Play zoom")))
+            +"group { id 2 mode joystick_move inputs { "+in("click",bind("game_action Play jump"))+" } gameactions { Play Pan } } "
+            +"group { id 3 mode joystick_mouse gameactions { Play Point } settings { sensitivity 10 } } "
+            +group(4,"switches",in("button_back_left",bind("game_action Play jump"))+in("button_menu",bind("game_action Play jump")))
+            +preset(0,"Play","1 \"button_diamond active\" 2 \"right_joystick active\" 3 \"joystick active\" 4 \"switch active\""));
+        Recorder r;Mapper m(q,r,MapperOptions{},acts("jump=key_press SPACE\nmap=key_press LEFT_SHIFT + key_press F4\nzoom=mouse_wheel SCROLL_UP hold_repeats\nPan=keys W S A D\nPoint=cursor 1000\n"));
+        CHECK(m.unsupported().size()==1&&m.unsupported()[0].gap==Gap::source&&m.performable()==7);
+        PadState p;p.b=true;run(m,p,0.05);p.b=false;run(m,p,0.05);CHECK(r.take()=="+160 +115 -115 -160");
+        p.a=true;run(m,p,0.05);p.rs=true;run(m,p,0.05);p.a=false;run(m,p,0.05);p.rs=false;run(m,p,0.05);CHECK(r.take()=="+32 -32");
+        p.x=true;run(m,p,1);p.x=false;run(m,p,0.05);const std::string w=r.take();CHECK(std::count(w.begin(),w.end(),'w')>=7);
+        p.ry=1;run(m,p,0.05);p.ry=0;p.rx=-1;run(m,p,0.05);p.rx=0;run(m,p,0.05);CHECK(r.take()=="+87 -87 +65 -65");
+        p.lx=1;run(m,p,1);CHECK(r.x>950&&r.x<1050);p.lx=0;p.rx=1;run(m,p,0.05);r.take();m.releaseAll();CHECK(r.take()=="-68"&&r.idle());
+        Recorder n;Mapper none(q,n);std::map<Gap,int> g;for(const auto& u:none.unsupported())++g[u.gap];
+        CHECK(g[Gap::nativeAction]==6&&g[Gap::source]==1&&none.performable()==1);    // only the stick used as a mouse
+        PadState all;all.a=all.b=all.x=all.back=all.rs=true;all.ry=1;run(none,all,1);CHECK(n.take().empty());
+    }
+    const std::string one=preset(0,"One","1 \"button_diamond active\"");
+    const auto several=[&](const std::string& activators,const std::string& other=""){return build("actions { One { } } "+group(1,"four_buttons","button_a { activators { "+activators+" } } "+other)+one);};
+    const auto activator=[](const std::string& kind,const std::string& key,const std::string& settings=""){return kind+" { bindings { "+bind("key_press "+key)+" } settings { "+settings+" } } ";};
+    {   // Long press: the normal press waits, one of the two only.
+        const auto q=several(activator("Full_Press","A")+activator("Long_Press","B"));Recorder r;Mapper m(q,r);CHECK(m.unsupported().empty());PadState p;
+        p.a=true;run(m,p,0.2);CHECK(r.take().empty());p.a=false;run(m,p,0.1);CHECK(r.take()=="+65 -65");
+        p.a=true;run(m,p,0.6);CHECK(r.take()=="+66");p.a=false;run(m,p,0.1);CHECK(r.take()=="-66"&&r.idle());
+        const auto t=several(activator("Full_Press","A","interruptable 0")+activator("Long_Press","B","long_press_time 100"));Mapper n(t,r);
+        p.a=true;run(n,p,0.05);CHECK(r.take()=="+65");run(n,p,0.1);CHECK(r.take()=="+66");p.a=false;run(n,p,0.05);CHECK(r.take()=="-66 -65");
+    }
+    {   // Double press, alone with a normal press, then with a long one.
+        const auto q=several(activator("Full_Press","A")+activator("Double_Press","B"));Recorder r;Mapper m(q,r);PadState p;
+        const auto tapA=[&](double down,double up){p.a=true;run(m,p,down);p.a=false;run(m,p,up);};
+        tapA(0.1,0.1);p.a=true;run(m,p,0.1);CHECK(r.take()=="+66");p.a=false;run(m,p,0.5);CHECK(r.take()=="-66");
+        tapA(0.1,0.5);CHECK(r.take()=="+65 -65");
+        p.a=true;run(m,p,0.4);CHECK(r.take()=="+65");p.a=false;run(m,p,0.5);CHECK(r.take()=="-65"&&r.idle());
+        const auto t=several(activator("Full_Press","A")+activator("Double_Press","B")+activator("Long_Press","C"));Mapper n(t,r);
+        p.a=true;run(n,p,0.7);p.a=false;run(n,p,0.5);CHECK(r.take()=="+67 -67");
+        p.a=true;run(n,p,0.1);p.a=false;run(n,p,0.5);CHECK(r.take()=="+65 -65");
+        p.a=true;run(n,p,0.1);p.a=false;run(n,p,0.1);p.a=true;run(n,p,0.7);p.a=false;run(n,p,0.5);CHECK(r.take()=="+66 -66");
+    }
+    {   // Start and release presses are short; soft press acts as a normal one.
+        const auto q=several(activator("Start_Press","A")+activator("release","B")+activator("Soft_Press","C"));Recorder r;Mapper m(q,r);CHECK(m.unsupported().empty());PadState p;
+        p.a=true;run(m,p,0.3);CHECK(r.take()=="+65 +67 -65");p.a=false;run(m,p,0.2);CHECK(r.take()=="-67 +66 -66"&&r.idle());
+    }
+    {   // Cycle: one binding per press, in turn.
+        const auto q=several("Full_Press { bindings { "+bind("key_press A")+bind("key_press B")+bind("key_press C")+" } settings { cycle 1 } } ");Recorder r;Mapper m(q,r);PadState p;std::string all;
+        for(int i=0;i<4;++i){p.a=true;run(m,p,0.05);p.a=false;run(m,p,0.05);all+=r.take()+" ";}
+        CHECK(all=="+65 -65 +66 -66 +67 -67 +65 -65 ");
     }
     {   // Random pads: presses and releases always pair up, nothing left held.
         std::uint64_t x=0x9E3779B97F4A7C15ull;
@@ -153,6 +211,28 @@ int main(){
             }
             m.releaseAll();CHECK(r.idle()&&changes>50&&r.largest<=60);
         }
+    }
+    {   // Same check with every activator type, cycles and native actions.
+        std::uint64_t x=0xD1B54A32D192ED03ull;
+        const auto next=[&]{x^=x<<13;x^=x>>7;x^=x<<17;return x;};
+        const auto q=build("actions { Play { Button { jump x } } Two { } } "
+            +group(1,"four_buttons","button_a { activators { "+activator("Full_Press","A")+activator("Long_Press","B")+activator("Double_Press","C")+activator("Start_Press","D")+activator("release","E")+" } } "
+                +in("button_b",bind("key_press A")+bind("key_press B")+bind("game_action Play jump"),"cycle 1 hold_repeats 1 repeat_rate 20")+in("button_x",bind("mode_shift joystick 3"),"","Double_Press")+in("button_y",bind("controller_action CHANGE_PRESET 32766 1 1"),"","Long_Press"))
+            +"group { id 2 mode joystick_move gameactions { Play Pan } } "+group(3,"radial_menu",in("touch_menu_button_1",bind("game_action Play jump"))+in("touch_menu_button_2",bind("key_press A")),"touchmenu_button_fire_type 2")
+            +preset(0,"Play","1 \"button_diamond active\" 2 \"joystick active\" 3 \"joystick active modeshift\"")+preset(1,"Two","1 \"button_diamond active\""));
+        Recorder r;MapperOptions o;o.longPress=0.1;o.doublePress=0.1;Mapper m(q,r,o,acts("jump=key_press A + key_press LEFT_SHIFT hold_repeats\nPan=keys W A A D\n"));PadState p;std::size_t changes=0,last=0;
+        for(unsigned i=0;i<200000;++i){
+            bool* b[]={&p.a,&p.b,&p.x,&p.y};
+            if(next()%6==0){bool& t=*b[next()%4];t=!t;}
+            if(next()%6==0)p.lx=static_cast<double>(next()%2001)/1000.0-1.0;
+            if(next()%6==0)p.ly=static_cast<double>(next()%2001)/1000.0-1.0;
+            m.tick(p,static_cast<double>(next()%20)/1000.0);
+            if(m.actionSet()!=last){last=m.actionSet();++changes;}
+            if(next()%997==0){m.releaseAll();CHECK(r.idle());}
+            if(r.log.size()>4096)r.log.clear();
+        }
+        m.releaseAll();CHECK(r.idle()&&changes>50);
+        p=PadState{};run(m,p,1);r.take();run(m,p,1);CHECK(r.take().empty()&&r.idle());
     }
     {   // Hostile numbers do not break the arithmetic.
         Recorder r;Mapper m(profile,r);PadState p;p.lx=1e300;p.ly=-1e300;p.rx=p.ry=0;p.rb=true;
