@@ -6,7 +6,7 @@
 
 ```
 pad ──► Wine's XInput ──► keyB-mapping ──► keyboard and mouse (SendInput) ──► game
-                               ▲      └──► remapped pad (xinput name) ──────► game
+                               ▲      └──► remapped pad (XInput) ───────────► game
                          .vdf profile
 ```
 
@@ -14,19 +14,15 @@ Everything happens inside the game process. Nothing runs outside it, and everyth
 
 ## 1. Being loaded by the game
 
-A Windows game asks for some DLLs by name, for example `version.dll`. Windows and Wine look in the game folder first. By carrying that name, keyB-mapping is loaded without changing the game.
+A Windows game asks for some DLLs by name. `version.dll`, which reads the version number of files, is one of the most requested, by the game itself or by its engine. By carrying that name, keyB-mapping is loaded without changing the game.
 
-Wine however prefers its own DLLs for system names. `WINEDLLOVERRIDES="version=n,b"` reverses that preference for this one name.
+Windows takes the DLL of the game folder first. Wine prefers its own for this name; `WINEDLLOVERRIDES="version=n,b"` reverses that preference, for this name only.
+
+`version.dll` also has the advantage of being small: about twenty functions to relay, unrelated to the picture, the sound or the controls of the game.
 
 ## 2. Relaying the real DLL
 
-The game still needs the original functions. When loaded, keyB-mapping:
-
-1. checks the name it was loaded under;
-2. loads the DLL of the same name from Wine's system folder;
-3. passes every call to the original function, without touching its parameters.
-
-One file holds the 333 functions of the nine possible DLLs, so renaming it is enough. A function missing from the system answers with a clean error instead of crashing the game.
+The game still needs the original functions. When loaded, keyB-mapping loads the real `version.dll` from the system folder and passes every call to the original function, without touching its parameters. A function missing from the system answers with a clean error instead of crashing the game.
 
 The list is in `src/exports.txt`; `tools/generate_exports.py` turns it into the relay table.
 
@@ -51,7 +47,7 @@ The key names of a profile mean the **letter**, not the position on the keyboard
 
 ## 5. Virtual or hidden pad
 
-Under an `xinput` name, keyB-mapping answers by itself when the game asks for the state of the pad:
+When loaded, keyB-mapping redirects in memory the XInput functions that the game uses to read the pad (`src/xinput_hook.hpp`). No file is changed and the code of the game is not rewritten: only the tables of function addresses change, in this process. The game then gets the answer of keyB-mapping:
 
 | The profile… | The game sees… | Journal |
 |---|---|---|
@@ -62,9 +58,7 @@ Under an `xinput` name, keyB-mapping answers by itself when the game asks for th
 
 Rumble is passed to the real pad. Only the first pad found is translated; the others are passed through unchanged.
 
-Under another name (`version`, `winmm`…), the game always sees the real pad. If it handles the pad by itself, a control may act twice.
-
-**Several copies.** A game may load the DLL under several names. The first copy does the mapping; the others relay and read the same state.
+**Limits.** The redirection only covers XInput: a game reading the pad through DirectInput, SDL, HID or GameInput still sees the real one. So does a game that prepares XInput **before** loading `version.dll`, or that brings its own XInput DLL. Keyboard and mouse work in all these cases, but a control may act twice.
 
 ## 6. Safety
 
@@ -78,5 +72,5 @@ Under another name (`version`, `winmm`…), the game always sees the real pad. I
 ## What is tested
 
 - **Engine:** portable tests with AddressSanitizer and UndefinedBehaviorSanitizer, including damaged files and hundreds of thousands of random pad states.
-- **DLL:** 22 scenarios under Wine, 32 and 64-bit, under seven names (`version`, `winmm`, `winhttp`, `dinput8`, `xinput1_3`, `xinput1_4`, `xinput9_1_0`), with a test program and a scripted pad. `xinput1_1` and `xinput1_2` are not covered.
+- **DLL:** 30 scenarios under Wine, 32 and 64-bit, with a test program and a scripted pad: `xinput1_3`, `xinput1_4` and `xinput9_1_0`, linked to the game or loaded later, pad remapped, hidden or left visible, `version.dll` loaded late, no profile, no Wine setting. `xinput1_1` and `xinput1_2` are not covered.
 - **Not tested automatically:** real pads, real games, Proton, Windows.

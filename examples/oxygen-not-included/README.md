@@ -21,7 +21,7 @@ The profiles are not included here: they belong to their authors.
 
 ```
 OxygenNotIncluded.exe
-version.dll              ← x64/keyb-mapping.dll, renamed
+version.dll              ← from the x64 folder
 <profile>.vdf            ← downloaded, any name
 keyb-mapping.ini         ← optional, from this folder
 native-actions.ini       ← official profile only, from this folder
@@ -71,9 +71,9 @@ Five controls of the official profile use back buttons that an Xbox pad does not
 
 ### What was checked
 
-- On Batocera 44, by the maintainer: the prototypes 0.1 (fixed controls) and 0.2 (ONIsuff) under the name `version.dll`, with a French keyboard. Cursor, clicks, radial menus and the switch between sets behaved as expected. Zoom with LT / RT was not tried.
+- On Batocera 44, by the maintainer: the prototypes 0.1 (fixed controls) and 0.2 (ONIsuff), with a French keyboard. Cursor, clicks, radial menus and the switch between sets behaved as expected. Zoom with LT / RT was not tried.
 - Under Wine 9.0 with a simulated pad: the official profile with `native-actions.ini`.
-- **Not yet played:** version 0.4.0, and the official profile.
+- **Not yet played:** version 0.5.0, and the official profile.
 
 `native-actions.ini` uses the [default keys listed by DefKey](https://defkey.com/oxygen-not-included-shortcuts). If you changed the keys in the game, change them there too.
 
@@ -96,7 +96,7 @@ Les profils ne sont pas fournis ici : ils appartiennent à leurs auteurs.
 
 ```
 OxygenNotIncluded.exe
-version.dll              ← x64/keyb-mapping.dll, renommée
+version.dll              ← du dossier x64
 <profil>.vdf             ← téléchargé, nom libre
 keyb-mapping.ini         ← facultatif, dans ce dossier
 native-actions.ini       ← profil officiel seulement, dans ce dossier
@@ -146,8 +146,8 @@ Cinq commandes du profil officiel utilisent des boutons arrière qu'une manette 
 
 ### Ce qui a été vérifié
 
-- Sur Batocera 44, par le mainteneur : les prototypes 0.1 (commandes fixes) et 0.2 (ONIsuff) sous le nom `version.dll`, avec un clavier français. Curseur, clics, menus radiaux et bascule entre les jeux de commandes se sont comportés comme prévu. Le zoom avec LT / RT n'a pas été essayé.
+- Sur Batocera 44, par le mainteneur : les prototypes 0.1 (commandes fixes) et 0.2 (ONIsuff), avec un clavier français. Curseur, clics, menus radiaux et bascule entre les jeux de commandes se sont comportés comme prévu. Le zoom avec LT / RT n'a pas été essayé.
 - Sous Wine 9.0 avec une manette simulée : le profil officiel avec `native-actions.ini`.
-- **Pas encore joué :** la version 0.4.0, et le profil officiel.
+- **Pas encore joué :** la version 0.5.0, et le profil officiel.
 
 `native-actions.ini` reprend les [touches par défaut listées par DefKey](https://defkey.com/oxygen-not-included-shortcuts). Si vous avez changé les touches dans le jeu, changez-les aussi dans ce fichier.

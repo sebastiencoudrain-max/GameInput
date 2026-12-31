@@ -7,22 +7,22 @@
 
 ## English
 
-keyB-mapping is a single DLL placed in the game folder. It reads your pad, applies a Steam Input profile (`.vdf`) and sends the game keyboard and mouse input, or a remapped pad. It was made for Batocera and Proton, and uses nothing specific to them, so it can be used in other Wine environments.
+keyB-mapping is a `version.dll` placed in the game folder. It reads your pad, applies a Steam Input profile (`.vdf`) and sends the game keyboard and mouse input, or a remapped pad. It was made for Batocera and Proton, and uses nothing specific to them, so it can be used in other Wine environments.
 
 - **General:** nothing in the DLL is specific to a game. The profile decides everything.
+- **Always the same installation:** one file name, one line in `autorun.cmd`, for every game. 32 and 64-bit.
 - **Independent:** no Steam, no service, no driver, no change to the system. It is not part of the GameInput DLL.
-- **32 and 64-bit games**, through the DLL name of your choice: `xinput1_1` to `xinput1_4`, `xinput9_1_0`, `version`, `winmm`, `winhttp`, `dinput8`.
-- **No double input:** under an `xinput` name, the game sees the remapped pad, or no pad when the profile is keyboard and mouse only.
+- **No double input:** the game sees the remapped pad, or no pad when the profile is keyboard and mouse only.
 
 **Quick start on Batocera**
 
-1. `sh find-dll-name.sh "/userdata/roms/windows/My Game.pc"` gives the architecture and the usable names.
-2. Copy `x64/keyb-mapping.dll` or `x86/keyb-mapping.dll` next to the game executable, renamed, for example `xinput1_4.dll`.
+1. `sh check-game.sh "/userdata/roms/windows/My Game.pc"` tells whether the game is `x64` or `x86`, and whether it uses `version.dll`.
+2. Copy `x64/version.dll` or `x86/version.dll` next to the game executable.
 3. Put a Steam Input `.vdf` next to it.
 4. In `autorun.cmd`, one single `ENV=` line:
 
    ```
-   ENV=env WINEDLLOVERRIDES="${WINEDLLOVERRIDES};xinput1_4=n,b"
+   ENV=env WINEDLLOVERRIDES="${WINEDLLOVERRIDES};version=n,b"
    ```
 
 | Guide | Content |
@@ -33,28 +33,28 @@ keyB-mapping is a single DLL placed in the game folder. It reads your pad, appli
 | [Troubleshooting](docs/en/TROUBLESHOOTING.md) | Reading the journal, common problems |
 | [Example: Oxygen Not Included](examples/oxygen-not-included/README.md) | A complete setup with the profile download links |
 
-**Status: experimental, 0.4.0.** Automated tests cover the engine, and 22 scenarios under Wine 9.0 with a scripted pad. Versions 0.1 and 0.2 were confirmed in one game on Batocera 44 by the maintainer; 0.4.0 has not been played yet. Native Windows is untested. No release is published: CI builds are attached to each run of the *keyB-mapping* workflow.
+**Status: experimental, 0.5.0.** Automated tests cover the engine, and 30 scenarios under Wine 9.0 with a scripted pad. Prototypes 0.1 and 0.2 were confirmed in one game on Batocera 44 by the maintainer; 0.5.0 has not been played yet. Native Windows is untested. No release is published: CI builds are attached to each run of the *keyB-mapping* workflow.
 
 **Do not use it with online games protected by anti-cheat:** a replaced DLL and simulated input can be taken for cheating.
 
 ## Français
 
-keyB-mapping est une DLL unique, placée dans le dossier du jeu. Elle lit votre manette, applique un profil Steam Input (`.vdf`) et envoie au jeu du clavier et de la souris, ou une manette remappée. Elle a été faite pour Batocera et Proton, sans rien utiliser qui leur soit propre : elle est donc utilisable dans d'autres environnements Wine.
+keyB-mapping est une `version.dll` placée dans le dossier du jeu. Elle lit votre manette, applique un profil Steam Input (`.vdf`) et envoie au jeu du clavier et de la souris, ou une manette remappée. Elle a été faite pour Batocera et Proton, sans rien utiliser qui leur soit propre : elle est donc utilisable dans d'autres environnements Wine.
 
 - **Générale :** rien dans la DLL n'est propre à un jeu. C'est le profil qui décide de tout.
+- **Toujours la même installation :** un seul nom de fichier et une seule ligne dans `autorun.cmd`, pour tous les jeux. 32 et 64 bits.
 - **Indépendante :** ni Steam, ni service, ni pilote, ni modification du système. Elle ne fait pas partie de la DLL GameInput.
-- **Jeux 32 et 64 bits**, sous le nom de DLL de votre choix : `xinput1_1` à `xinput1_4`, `xinput9_1_0`, `version`, `winmm`, `winhttp`, `dinput8`.
-- **Pas de double commande :** sous un nom `xinput`, le jeu voit la manette remappée, ou aucune manette si le profil n'utilise que le clavier et la souris.
+- **Pas de double commande :** le jeu voit la manette remappée, ou aucune manette si le profil n'utilise que le clavier et la souris.
 
 **Démarrage rapide sur Batocera**
 
-1. `sh find-dll-name.sh "/userdata/roms/windows/Mon Jeu.pc"` donne l'architecture et les noms utilisables.
-2. Copiez `x64/keyb-mapping.dll` ou `x86/keyb-mapping.dll` à côté de l'exécutable du jeu, en la renommant, par exemple `xinput1_4.dll`.
+1. `sh check-game.sh "/userdata/roms/windows/Mon Jeu.pc"` indique si le jeu est en `x64` ou `x86`, et s'il utilise `version.dll`.
+2. Copiez `x64/version.dll` ou `x86/version.dll` à côté de l'exécutable du jeu.
 3. Placez un `.vdf` de Steam Input à côté.
 4. Dans `autorun.cmd`, une seule ligne `ENV=` :
 
    ```
-   ENV=env WINEDLLOVERRIDES="${WINEDLLOVERRIDES};xinput1_4=n,b"
+   ENV=env WINEDLLOVERRIDES="${WINEDLLOVERRIDES};version=n,b"
    ```
 
 | Guide | Contenu |
@@ -65,7 +65,7 @@ keyB-mapping est une DLL unique, placée dans le dossier du jeu. Elle lit votre 
 | [Dépannage](docs/fr/DEPANNAGE.md) | Lire le journal, problèmes courants |
 | [Exemple : Oxygen Not Included](examples/oxygen-not-included/README.md) | Une installation complète avec les liens de téléchargement du profil |
 
-**État : expérimental, 0.4.0.** Des tests automatiques couvrent le moteur, ainsi que 22 scénarios sous Wine 9.0 avec une manette simulée. Les versions 0.1 et 0.2 ont été confirmées dans un jeu sur Batocera 44 par le mainteneur ; la 0.4.0 n'a pas encore été jouée. Windows natif n'est pas testé. Aucune release n'est publiée : les compilations de la CI sont jointes à chaque exécution du workflow *keyB-mapping*.
+**État : expérimental, 0.5.0.** Des tests automatiques couvrent le moteur, ainsi que 30 scénarios sous Wine 9.0 avec une manette simulée. Les prototypes 0.1 et 0.2 ont été confirmés dans un jeu sur Batocera 44 par le mainteneur ; la 0.5.0 n'a pas encore été jouée. Windows natif n'est pas testé. Aucune release n'est publiée : les compilations de la CI sont jointes à chaque exécution du workflow *keyB-mapping*.
 
 **Ne l'utilisez pas avec un jeu en ligne protégé par un anti-triche :** une DLL remplacée et des entrées simulées peuvent être prises pour de la triche.
 

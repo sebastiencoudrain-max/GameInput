@@ -12,39 +12,25 @@
 
 Type the commands over SSH, or in a Batocera terminal.
 
-### 1. Find the architecture and the name
+### 1. Check the game
 
 ```
-sh find-dll-name.sh "/userdata/roms/windows/My Game.pc"
+sh check-game.sh "/userdata/roms/windows/My Game.pc"
 ```
 
 The tool reads the game files; it runs nothing and changes nothing. It shows:
 
 - the architecture of each executable: `x64` or `x86`;
-- the system DLL names the game uses;
-- DLLs of that name **already present** in the folder.
+- the game files that use `version.dll`;
+- a `version.dll` **already present**, if any.
 
-Choose the first available name in this order:
+`version.dll` is a Windows DLL that reads the version number of files. Many games and engines use it, but not all: if no file is found, try anyway, then see whether the journal appears.
 
-| Order | Name | Effect |
-|---|---|---|
-| 1 | `xinput1_4`, `xinput1_3`, `xinput9_1_0`, `xinput1_2`, `xinput1_1` | The game reads the pad through this DLL. keyB-mapping can show it the remapped pad, or hide it. **Best choice.** |
-| 2 | `version` | Many games load it. Keyboard and mouse only; the game still sees the real pad. |
-| 3 | `winmm`, `winhttp`, `dinput8` | Same effect as `version`. |
-
-If the game uses several `xinput` names, install a copy under each: one does the mapping, the others follow it. You can also combine `version` with an `xinput` name.
-
-> **Never overwrite a DLL that is already present** in the game folder: it belongs to the game or to another mod. Use another name.
-
-To check what a game really loads, start it, then type, with the name of its executable:
-
-```
-for p in $(pgrep -f MyGame.exe); do grep -o -i -E '[^/]*(xinput[0-9_]+|version|winmm|winhttp|dinput8)\.dll' /proc/$p/maps; done | sort -u
-```
+> **Is there already a `version.dll` in the folder?** It belongs to the game or to another mod. Do not overwrite it: the two cannot be used together.
 
 ### 2. Copy the DLL
 
-Take `x64/keyb-mapping.dll` or `x86/keyb-mapping.dll` according to the architecture of the executable, copy it **next to that executable** and rename it with the chosen name, for example `xinput1_4.dll`.
+Copy `x64/version.dll` or `x86/version.dll`, according to the architecture of the executable, **next to that executable**. Do not rename it.
 
 ### 3. Add the profile
 
@@ -52,17 +38,17 @@ Put the `.vdf` file in the same folder. Its name does not matter.
 
 ### 4. Edit `autorun.cmd`
 
-Wine prefers its own DLLs. It must be told to use yours first:
+For `version.dll`, Wine prefers its own to the one of the game folder. Without this line, keyB-mapping is not loaded:
 
 ```
 CMD="MyGame.exe"
-ENV=env WINEDLLOVERRIDES="${WINEDLLOVERRIDES};xinput1_4=n,b"
+ENV=env WINEDLLOVERRIDES="${WINEDLLOVERRIDES};version=n,b"
 ```
 
 - `n,b` means "native, then builtin": the DLL of the folder first, then Wine's.
 - Keep `${WINEDLLOVERRIDES};` so that Batocera's own settings are not lost.
 - **One single `ENV=` line.** In our tests a second `ENV=` line had no effect. Put every variable on the same line.
-- For several names: `version,xinput1_4=n,b`.
+- This line is the same for every game.
 - Save the file with Linux line endings (LF).
 
 ### 5. Start and check
@@ -73,13 +59,13 @@ Start the game. A file `keyb-mapping-<number>.log` appears next to the DLL. The 
 
 The DLL and the profile go to the same place. Only the way to declare the DLL changes. Menu names may vary between versions.
 
-| Environment | Where to declare `xinput1_4=n,b` |
+| Environment | Where to declare `version=n,b` |
 |---|---|
-| Wine on the command line | `WINEDLLOVERRIDES="xinput1_4=n,b" wine MyGame.exe` |
-| `winecfg` | Libraries tab → new override `xinput1_4` → "Native then Builtin" |
-| Lutris | Configure the game → Runner options → DLL overrides: key `xinput1_4`, value `n,b` |
-| Heroic | Game settings → environment variables: `WINEDLLOVERRIDES` = `xinput1_4=n,b` |
-| Proton started by Steam | Launch options: `WINEDLLOVERRIDES="xinput1_4=n,b" %command%` |
+| Wine on the command line | `WINEDLLOVERRIDES="version=n,b" wine MyGame.exe` |
+| `winecfg` | Libraries tab → new override `version` → "Native then Builtin" |
+| Lutris | Configure the game → Runner options → DLL overrides: key `version`, value `n,b` |
+| Heroic | Game settings → environment variables: `WINEDLLOVERRIDES` = `version=n,b` |
+| Proton started by Steam | Launch options: `WINEDLLOVERRIDES="version=n,b" %command%` |
 
 With Steam, Steam Input already does this work: keyB-mapping is mainly useful for games started **without** Steam. If you use it anyway, disable Steam Input for that game, or the pad would be translated twice.
 
@@ -87,4 +73,4 @@ On Windows the principle is the same and no setting is needed, but this case is 
 
 ## Remove
 
-Delete the renamed DLL and take its name out of the `ENV=` line. You may also delete the `.vdf`, `keyb-mapping.ini`, `native-actions.ini`, `native-actions.template.ini` and the `keyb-mapping-*.log` files. Nothing else is changed.
+Delete `version.dll` and take `;version=n,b` out of the `ENV=` line. You may also delete the `.vdf`, `keyb-mapping.ini`, `native-actions.ini`, `native-actions.template.ini` and the `keyb-mapping-*.log` files. Nothing else is changed.

@@ -12,7 +12,7 @@ find /userdata/roms/windows -name 'keyb-mapping-*.log' -mmin -60
 
 | Line | Meaning |
 |---|---|
-| `keyB-mapping 0.4.0 64-bit exe=… loaded_as=version.dll relay=16` | The DLL is loaded, under this name, and relays 16 functions |
+| `keyB-mapping 0.5.0 64-bit exe=… relay=16/19 xinput_hooks=14` | The DLL is loaded, relays 16 of the 19 functions (the others do not exist in this Wine) and has redirected XInput |
 | `profile x.vdf sets=2 bindings=79 usable=81` | Profile read; `usable` counts the controls and stick movements performed |
 | `not performed: … x5` | Five elements of this kind are not performed |
 | `profile x.vdf refused: …, line 12` | Damaged file, or not a Steam Input profile |
@@ -27,28 +27,34 @@ find /userdata/roms/windows -name 'keyb-mapping-*.log' -mmin -60
 The DLL is not loaded, or its folder is not writable.
 
 1. Is it next to the **right executable**? Some games have a launcher, and a main executable in a subfolder.
-2. Is the name in `WINEDLLOVERRIDES` that of the file, without `.dll`?
+2. Does the `ENV=` line contain `version=n,b`?
 3. Does `autorun.cmd` hold **one single** `ENV=` line, with Linux line endings?
-4. Does the architecture match (`x64` or `x86`)? Run `find-dll-name.sh` again.
-5. Does the game load that name? Try `version`, or the check command of the [installation guide](INSTALLATION.md#1-find-the-architecture-and-the-name).
+4. Does the architecture match (`x64` or `x86`)? Run `check-game.sh` again.
+5. Does the game use `version.dll`? Start it, then type, with the name of its executable:
+
+   ```
+   for p in $(pgrep -f MyGame.exe); do grep -o -i '[^ ]*version\.dll' /proc/$p/maps; done | sort -u
+   ```
+
+   No result: this game does not load it, and keyB-mapping cannot work with it. A single path, in `system32` or in the Wine folder: Wine's own DLL is used, check the `ENV=` line.
 
 ## The game no longer starts
 
-Remove the DLL and its name from the `ENV=` line. If the game starts again, try another name or the other architecture. Check that you did not overwrite a DLL of the game.
+Remove `version.dll` and `;version=n,b`. If the game starts again, check the architecture, and that you did not overwrite a `version.dll` of the game or of another mod.
 
 ## The journal is there, but nothing reacts
 
 - **`mapper idle`**: the profile offers nothing usable. Read the `not performed` lines before it.
 - **`native Steam Input action`**: the profile uses the game's own actions. Complete [`native-actions.ini`](CONFIGURATION.md#native-actions-native-actionsini).
-- **`XInput output (needs an xinput DLL name)`**: the profile drives a pad. Install the DLL under an `xinput` name.
+- **`XInput output`** and `xinput_hooks=0`: the profile drives a pad, but XInput could not be redirected.
 - **No `pad … found`**: Wine does not see the pad through XInput. Check it in another game.
 - **`foreground=0`**: another window is in front of the game.
 
 ## A control acts twice
 
-The game reads the pad too. Install the DLL under the `xinput` name that the game uses: with a keyboard and mouse profile, the pad will be hidden from it. You can also disable the pad in the options of the game.
+The game also reads the pad through a path that keyB-mapping does not redirect: DirectInput, SDL, HID or GameInput (see the [limits](HOW_IT_WORKS.md#5-virtual-or-hidden-pad)). Disable the pad in the options of the game, if they allow it.
 
-If the game reads it another way (DirectInput, SDL, GameInput), keyB-mapping cannot hide it.
+Also check that `keyb-mapping.ini` does not contain `HidePad=0`.
 
 ## The game no longer sees the pad
 
@@ -69,4 +75,4 @@ There is no on-screen display yet. The first entry is at the top, then the other
 
 ## Reporting a problem
 
-Give: the game, the version of Batocera or Wine, the pad, the name given to the DLL, the link or number of the profile, the `ENV=` line and the journal. Read the journal before publishing it: it holds the name of the executable and those of the profiles.
+Give: the game, the version of Batocera or Wine, the pad, the link or number of the profile, the `ENV=` line and the journal. Read the journal before publishing it: it holds the name of the executable and those of the profiles.

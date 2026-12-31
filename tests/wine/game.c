@@ -1,48 +1,50 @@
-#define DIRECTINPUT_VERSION 0x0800
+// Test program: uses version.dll and XInput the way a game does, and prints
+// what it receives. Compile-time variants:
+//   (none)     version.dll imported, XInput loaded at run time
+//   T_STATIC   both imported (link with -lxinput...)
+//   T_LATE     XInput obtained first, version.dll loaded afterwards
 #include <windows.h>
 #include <stdio.h>
-#ifdef T_winmm
-#include <mmsystem.h>
-#endif
-#ifdef T_winhttp
-#include <winhttp.h>
-#endif
-#ifdef T_dinput8
-#include <initguid.h>
-#include <dinput.h>
-#endif
 typedef struct {DWORD packet;WORD b;BYTE lt,rt;SHORT lx,ly,rx,ry;} S;
 typedef DWORD (WINAPI *G)(DWORD,S*);
-#ifdef T_xinput
+typedef DWORD (WINAPI *V)(const char*,DWORD*);
+#ifdef T_STATIC
 DWORD WINAPI XInputGetState(DWORD,S*);
 #endif
-static int relay(void){
-#if defined T_version
- DWORD z;return GetFileVersionInfoSizeA("kernel32.dll",&z)>0;
-#elif defined T_winmm
- TIMECAPS c;DWORD a=timeGetTime();return timeGetDevCaps(&c,sizeof c)==0&&timeBeginPeriod(1)==0&&timeEndPeriod(1)==0&&timeGetTime()>=a;
-#elif defined T_winhttp
- HINTERNET h=WinHttpOpen(L"t",1,0,0,0);int ok=h!=0;if(h)ok=WinHttpCloseHandle(h);return ok;
-#elif defined T_dinput8
- IDirectInput8A* d=0;HRESULT r=DirectInput8Create(GetModuleHandleA(0),0x0800,&IID_IDirectInput8A,(void**)&d,0);if(d)IDirectInput8_Release(d);return r==0;
-#else
- S s;DWORD r=XInputGetState(3,&s);return r==1167;
-#endif
-}
+static V size;
+static int relay(void){DWORD z;return size&&size("kernel32.dll",&z)>0;}
 static LRESULT CALLBACK proc(HWND w,UINT m,WPARAM a,LPARAM b){
- if(m==WM_KEYDOWN)printf("[key %02x]",(int)a);else if(m==WM_LBUTTONDOWN)printf("[click]");else if(m==WM_TIMER&&a==1)PostQuitMessage(0);
- return DefWindowProcA(w,m,a,b);}
-int main(void){setvbuf(stdout,0,_IONBF,0);int before=relay();
- WNDCLASSA c={0};c.lpfnWndProc=proc;c.hInstance=GetModuleHandleA(0);c.lpszClassName="g";RegisterClassA(&c);
- HWND w=CreateWindowA("g","g",WS_OVERLAPPEDWINDOW|WS_VISIBLE,0,0,400,300,0,0,c.hInstance,0);SetForegroundWindow(w);SetCursorPos(150,150);SetTimer(w,1,4200,0);
- G get=0;
-#ifdef T_xinput
- get=XInputGetState;
+    if(m==WM_KEYDOWN)printf("[key %02x]",(int)a);
+    else if(m==WM_LBUTTONDOWN)printf("[click]");
+    else if(m==WM_TIMER&&a==1)PostQuitMessage(0);
+    return DefWindowProcA(w,m,a,b);
+}
+int main(void){
+    G get=0;S last={0};int seen=-1,before;MSG m;
+    setvbuf(stdout,0,_IONBF,0);
+#ifdef T_LATE
+    get=(G)(void*)GetProcAddress(LoadLibraryA("xinput1_4.dll"),"XInputGetState");
+    size=(V)(void*)GetProcAddress(LoadLibraryA("version.dll"),"GetFileVersionInfoSizeA");
 #else
- HMODULE x=LoadLibraryA("xinput1_4.dll");if(x)get=(G)(void*)GetProcAddress(x,"XInputGetState");
+    size=GetFileVersionInfoSizeA;
 #endif
- S last={0};int seen=-1;MSG m;
- for(;;){while(PeekMessageA(&m,0,0,0,PM_REMOVE)){if(m.message==WM_QUIT)goto end;TranslateMessage(&m);DispatchMessageA(&m);}
-  S s={0};int on=get&&get(0,&s)==0;if(on!=seen){seen=on;printf(on?"{pad on}":"{pad off}");}
-  if(on&&(s.b!=last.b||s.lt!=last.lt||(s.lx!=last.lx)))printf("{b=%04x lt=%d lx=%d}",s.b,s.lt,s.lx);if(on)last=s;Sleep(4);}
-end:printf(" relay=%d/%d\n",before,relay());return 0;}
+    before=relay();
+    WNDCLASSA c={0};c.lpfnWndProc=proc;c.hInstance=GetModuleHandleA(0);c.lpszClassName="g";RegisterClassA(&c);
+    HWND w=CreateWindowA("g","g",WS_OVERLAPPEDWINDOW|WS_VISIBLE,0,0,400,300,0,0,c.hInstance,0);
+    SetForegroundWindow(w);SetCursorPos(150,150);SetTimer(w,1,4200,0);
+#ifdef T_STATIC
+    get=XInputGetState;
+#elif !defined T_LATE
+    HMODULE x=LoadLibraryA("xinput1_4.dll");if(x)get=(G)(void*)GetProcAddress(x,"XInputGetState");
+#endif
+    for(;;){
+        while(PeekMessageA(&m,0,0,0,PM_REMOVE)){if(m.message==WM_QUIT)goto end;TranslateMessage(&m);DispatchMessageA(&m);}
+        S s={0};const int on=get&&get(0,&s)==0;
+        if(on!=seen){seen=on;printf(on?"{pad on}":"{pad off}");}
+        if(on&&(s.b!=last.b||s.lt!=last.lt||s.lx!=last.lx))printf("{b=%04x lt=%d lx=%d}",s.b,s.lt,s.lx);
+        if(on)last=s;
+        Sleep(4);
+    }
+end:
+    printf(" relay=%d/%d\n",before,relay());return 0;
+}

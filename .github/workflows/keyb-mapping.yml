@@ -39,7 +39,7 @@ jobs:
       - name: Integration tests under Wine
         run: tests/wine/run.sh dist
       - name: Checksums
-        run: cd dist && sha256sum x64/keyb-mapping.dll x86/keyb-mapping.dll | tee SHA256SUMS.txt
+        run: cd dist && sha256sum x64/version.dll x86/version.dll | tee SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: keyB-mapping

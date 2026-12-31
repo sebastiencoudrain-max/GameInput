@@ -89,7 +89,7 @@ inline const char* describe(Gap g) noexcept {
     case Gap::nativeAction:return "native Steam Input action";
     case Gap::actionSet:return "action set change target";
     case Gap::source:return "input absent from an XInput pad";
-    case Gap::pad:return "XInput output (needs an xinput DLL name)";
+    case Gap::pad:return "XInput output";
     }
     return "unknown";
 }

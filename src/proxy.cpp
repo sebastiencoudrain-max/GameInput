@@ -1,19 +1,19 @@
-// keyB-mapping: Steam Input profile mapper loaded in place of a system DLL.
+// keyB-mapping: Steam Input profile mapper loaded as version.dll.
 // Copyright (C) 2026 the keyB-mapping contributors. GPL-3.0-or-later.
 //
-// One file for every game: copy it next to the game executable under the name
-// of a DLL that the game loads (version, winmm, winhttp, dinput8, xinput1_1 to
-// xinput1_4, xinput9_1_0). It relays every call to the system DLL of that
-// name. A worker thread reads the pad through the system XInput, applies the
-// .vdf profile found next to this file and sends keyboard and mouse input,
-// only while the game is in front. Under an xinput name the game also gets a
-// virtual pad, or no pad at all when the profile only uses keys and mouse, so
-// that nothing acts twice.
+// Copied next to the game executable, this file is loaded by any game that
+// uses version.dll. It relays every call to the system version.dll. A worker
+// thread reads the pad through the system XInput, applies the .vdf profile
+// found next to this file and sends keyboard and mouse input, only while the
+// game is in front. The XInput functions seen by the game are redirected in
+// memory (xinput_hook.hpp): it gets the remapped pad, or no pad at all when
+// the profile only uses keys and mouse, so that nothing acts twice.
 //
 // The journal holds states, counts and line numbers: no key, label or title.
 #include "mapper.hpp"
-#include <windows.h>
+#include "xinput_hook.hpp"
 #include "relay_table.inc"
+#include <windows.h>
 #include <cstdarg>
 #include <cstdio>
 #include <cstring>
@@ -25,46 +25,38 @@
 #ifndef KEYB_VERSION
 #define KEYB_VERSION "dev"
 #endif
-#ifdef __x86_64__
-#define KEYB_SYMBOL(name) __asm__(name)
-#else
-#define KEYB_SYMBOL(name) __asm__("_" name)
-#endif
-
 namespace {
 using namespace keyb;
 constexpr const char* version=KEYB_VERSION;
 struct RawPad {WORD buttons;BYTE lt,rt;SHORT lx,ly,rx,ry;};
 struct RawState {DWORD packet;RawPad pad;};
 using GetState=DWORD (WINAPI*)(DWORD,RawState*);
-using GetCapabilities=DWORD (WINAPI*)(DWORD,DWORD,void*);
-using GetKeystroke=DWORD (WINAPI*)(DWORD,DWORD,void*);
-GetState realState=nullptr,realStateEx=nullptr;GetCapabilities realCapabilities=nullptr;GetKeystroke realKeystroke=nullptr;
+using ThreeArguments=DWORD (WINAPI*)(DWORD,DWORD,void*);
+GetState realState=nullptr,realStateEx=nullptr;ThreeArguments realCapabilities=nullptr,realKeystroke=nullptr;
 
-// Shared by every copy of this file in one process (a game may load several
-// of the names above): the first copy maps, the others relay and read this.
-enum Mode_:LONG {undecided=0,passThrough=1,virtualPad=2,hidden=3};
-struct Shared {volatile LONG mode,slot,sequence;DWORD packet;RawPad pad;};
-Shared* shared=nullptr;
-bool isXInput=false;
+// Written by the worker thread, read by the game through the hooks.
+enum View:LONG {undecided=0,passThrough=1,virtualPad=2,hidden=3};
+struct Presented {volatile LONG mode=undecided,slot=-1,sequence=0;DWORD packet=0;RawPad pad{};};
+Presented presented;
+int hooked=0;                               // XInput entry points redirected
 void barrier() noexcept {__sync_synchronize();}
 RawState snapshot(){
     RawState s{};
     for(;;){
-        const LONG a=shared->sequence;barrier();s.packet=shared->packet;s.pad=shared->pad;barrier();
-        if(!(a&1)&&a==shared->sequence)return s;
+        const LONG a=presented.sequence;barrier();s.packet=presented.packet;s.pad=presented.pad;barrier();
+        if(!(a&1)&&a==presented.sequence)return s;
         Sleep(0);
     }
 }
 void publish(const RawPad& p){
-    if(!std::memcmp(&p,&shared->pad,sizeof p))return;
-    InterlockedIncrement(&shared->sequence);shared->pad=p;++shared->packet;InterlockedIncrement(&shared->sequence);
+    if(!std::memcmp(&p,&presented.pad,sizeof p))return;
+    InterlockedIncrement(&presented.sequence);presented.pad=p;++presented.packet;InterlockedIncrement(&presented.sequence);
 }
 // What the game may see at an index: the real pad, the virtual one or none.
 LONG viewOf(DWORD index){
-    if(!shared||shared->mode==passThrough)return passThrough;
-    if(shared->mode==undecided||shared->slot<0)return hidden;
-    return static_cast<LONG>(index)==shared->slot?static_cast<LONG>(shared->mode):static_cast<LONG>(passThrough);
+    if(presented.mode==passThrough)return passThrough;
+    if(presented.mode==undecided||presented.slot<0)return hidden;
+    return static_cast<LONG>(index)==presented.slot?static_cast<LONG>(presented.mode):static_cast<LONG>(passThrough);
 }
 DWORD stateFor(GetState real,DWORD index,RawState* out){
     const LONG v=viewOf(index);
@@ -120,7 +112,6 @@ public:
         }
     }
     void pad(const VirtualPad& v) override {
-        if(!shared)return;
         static constexpr WORD bits[]={0x1000,0x2000,0x4000,0x8000,0x10,0x20,0x100,0x200,0x40,0x80,0x1,0x2,0x4,0x8,0,0};
         RawPad p{};for(std::size_t i=0;i<padButtonCount;++i)if(v.buttons[i])p.buttons=static_cast<WORD>(p.buttons|bits[i]);
         const auto axis=[](double a){return static_cast<SHORT>(a<0?a*32768.0:a*32767.0);};
@@ -199,24 +190,17 @@ void work(){
         note("native-actions.ini digital=%zu analog=%zu refused=%zu",actions.digital.size(),actions.analog.size(),refused.size());
         for(std::size_t i=0;i<refused.size()&&i<10;++i)note("  line %zu refused",refused[i]);
     }
-    // The virtual pad needs a copy of this file that the game uses as XInput.
-    bool padOutput=isXInput;
-    for(const wchar_t* n:{L"xinput1_4.dll",L"xinput1_3.dll",L"xinput1_2.dll",L"xinput1_1.dll",L"xinput9_1_0.dll"})
-        if(GetFileAttributesW((*directory+n).c_str())!=INVALID_FILE_ATTRIBUTES){
-            // Before any system XInput: the game then finds this copy by name.
-            const HMODULE x=LoadLibraryW((*directory+n).c_str());
-            padOutput=padOutput||(x&&GetProcAddress(x,"keybMapping"));
-        }
+    const bool padOutput=hooked>0;
     const Candidate chosen=choose(ini,actions,padOutput);
     if(!chosen.missing.empty()){
         const HANDLE f=CreateFileW((*directory+L"native-actions.template.ini").c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
         if(f!=INVALID_HANDLE_VALUE){DWORD w=0;WriteFile(f,chosen.missing.data(),static_cast<DWORD>(chosen.missing.size()),&w,nullptr);CloseHandle(f);note("native-actions.template.ini written: complete it to use the missing actions");}
     }
-    if(!chosen.profile||!chosen.usable){note("mapper idle: no usable profile");shared->mode=passThrough;return;}
+    if(!chosen.profile||!chosen.usable){note("mapper idle: no usable profile");presented.mode=passThrough;return;}
     MapperOptions options;options.padOutput=padOutput&&chosen.pad;
     const auto setting=[&](const wchar_t* key,int fallback,int low,int high){const int v=static_cast<int>(GetPrivateProfileIntW(L"KeyBMapping",key,fallback,ini.c_str()));return v<low||v>high?fallback:v;};
     options.mouseSpeed=setting(L"CursorSpeed",1100,50,10000);options.deadZone=setting(L"DeadZonePercent",24,0,90)/100.0;
-    GetState get=realState;             // under an xinput name, the system DLL is already loaded
+    GetState get=realState;             // taken before the redirection
     wchar_t system[MAX_PATH]{};GetSystemDirectoryW(system,MAX_PATH-32);
     for(const wchar_t* n:{L"\\xinput1_4.dll",L"\\xinput1_3.dll",L"\\xinput9_1_0.dll"})if(!get)
         if(const HMODULE x=LoadLibraryW((std::wstring(system)+n).c_str()))get=reinterpret_cast<GetState>(reinterpret_cast<void*>(GetProcAddress(x,"XInputGetState")));
@@ -225,7 +209,7 @@ void work(){
     note("mapper active profile=%s xinput=%d layout=%08lx cursor=%.0f deadzone=%.2f game_pad=%s",utf8(chosen.name).c_str(),get!=nullptr,
         static_cast<unsigned long>(reinterpret_cast<ULONG_PTR>(GetKeyboardLayout(0))),options.mouseSpeed,options.deadZone,
         !padOutput?"real":mode==virtualPad?"virtual":mode==hidden?"hidden":"real");
-    shared->mode=get?mode:passThrough;
+    presented.mode=get?mode:passThrough;
     if(!get)return;
     Win32Output output;Mapper mapper(chosen.profile,output,options,std::move(actions));
     LARGE_INTEGER frequency{},last{},now{};QueryPerformanceFrequency(&frequency);QueryPerformanceCounter(&last);
@@ -237,12 +221,12 @@ void work(){
         if(beat>=10){beat=0;note("alive pad=%d foreground=%d set=%zu keys=%lu buttons=%lu wheel=%lu moves=%lu refused=%lu",slot,front,set,output.keys,output.buttons,output.wheels,output.moves,output.refused);}
         const int f=foreground();if(f!=front){front=f;note("foreground=%d",f);}
         RawState raw{};
-        if(slot>=0&&get(static_cast<DWORD>(slot),&raw)!=ERROR_SUCCESS){note("pad %d gone",slot);slot=-1;shared->slot=-1;scan=0;mapper.releaseAll();}
+        if(slot>=0&&get(static_cast<DWORD>(slot),&raw)!=ERROR_SUCCESS){note("pad %d gone",slot);slot=-1;presented.slot=-1;scan=0;mapper.releaseAll();}
         if(slot<0){
             if(++scan<60)continue;       // twice a second
             scan=0;for(DWORD i=0;i<4&&slot<0;++i)if(get(i,&raw)==ERROR_SUCCESS)slot=static_cast<int>(i);
             if(slot<0)continue;
-            shared->slot=slot;note("pad %d found",slot);
+            presented.slot=slot;note("pad %d found",slot);
         }
         if(!f){mapper.releaseAll();continue;}
         mapper.tick(convert(raw.pad),dt);
@@ -250,59 +234,45 @@ void work(){
     }
 }
 DWORD WINAPI thread(void*){
-    try{work();}catch(...){note("mapper stopped: out of memory or internal error");shared->mode=passThrough;}
+    try{work();}catch(...){note("mapper stopped: out of memory or internal error");presented.mode=passThrough;}
     return 0;
 }
 LONG_PTR WINAPI missing(){SetLastError(ERROR_CALL_NOT_IMPLEMENTED);return 0;}
 }
 
-extern "C" {
-__declspec(dllexport) extern const int keybMapping;
-const int keybMapping=1;                 // marks a copy of this file
-DWORD WINAPI hookState(DWORD index,RawState* out) KEYB_SYMBOL("h_XInputGetState");
-DWORD WINAPI hookStateEx(DWORD index,RawState* out) KEYB_SYMBOL("h_XInputGetStateEx");
-DWORD WINAPI hookCapabilities(DWORD index,DWORD flags,void* out) KEYB_SYMBOL("h_XInputGetCapabilities");
-DWORD WINAPI hookKeystroke(DWORD index,DWORD reserved,void* out) KEYB_SYMBOL("h_XInputGetKeystroke");
+namespace {
 DWORD WINAPI hookState(DWORD index,RawState* out){return stateFor(realState,index,out);}
 DWORD WINAPI hookStateEx(DWORD index,RawState* out){return stateFor(realStateEx?realStateEx:realState,index,out);}
 DWORD WINAPI hookCapabilities(DWORD index,DWORD flags,void* out){return viewOf(index)==hidden||!realCapabilities?ERROR_DEVICE_NOT_CONNECTED:realCapabilities(index,flags,out);}
 DWORD WINAPI hookKeystroke(DWORD index,DWORD reserved,void* out){
-    if((shared&&shared->mode!=passThrough)||!realKeystroke)return ERROR_EMPTY;   // would describe the real pad
+    if(presented.mode!=passThrough||!realKeystroke)return ERROR_EMPTY;   // would describe the real pad
     return realKeystroke(index,reserved,out);
 }
+}
 
-BOOL WINAPI DllMain(HINSTANCE self,DWORD why,LPVOID){
+extern "C" BOOL WINAPI DllMain(HINSTANCE self,DWORD why,LPVOID){
     if(why!=DLL_PROCESS_ATTACH)return TRUE;
     DisableThreadLibraryCalls(self);
     wchar_t path[MAX_PATH]{},exe[MAX_PATH]{},real[MAX_PATH]{};
-    GetModuleFileNameW(self,path,MAX_PATH);GetModuleFileNameW(nullptr,exe,MAX_PATH);
-    std::wstring dir=path;const std::size_t cut=dir.rfind(L'\\');std::wstring name=dir.substr(cut+1);dir.resize(cut+1);
-    for(wchar_t& c:name)if(c>=L'A'&&c<=L'Z')c=static_cast<wchar_t>(c-L'A'+L'a');
     GetSystemDirectoryW(real,MAX_PATH);
-    const HMODULE m=LoadLibraryW((std::wstring(real)+L"\\"+name).c_str());
-    if(m==self)return FALSE;                  // would relay to itself
+    const HMODULE system=LoadLibraryW((std::wstring(real)+L"\\version.dll").c_str());
+    if(!system||system==self)return FALSE;    // would relay to itself
     int relayed=0;
     for(int i=0;i<relayCount;++i){
-        void* p=m?reinterpret_cast<void*>(GetProcAddress(m,relayNames[i].name)):nullptr;
-        if(!p&&m&&relayNames[i].ordinal>=100&&name.rfind(L"xinput",0)==0)p=reinterpret_cast<void*>(GetProcAddress(m,reinterpret_cast<LPCSTR>(static_cast<ULONG_PTR>(relayNames[i].ordinal))));
+        void* p=reinterpret_cast<void*>(GetProcAddress(system,relayNames[i]));
         relayed+=p!=nullptr;keyb_relay[i]=p?p:reinterpret_cast<void*>(missing);
-        if(!p)continue;
-        if(!std::strcmp(relayNames[i].name,"XInputGetState"))realState=reinterpret_cast<GetState>(p);
-        else if(!std::strcmp(relayNames[i].name,"XInputGetStateEx"))realStateEx=reinterpret_cast<GetState>(p);
-        else if(!std::strcmp(relayNames[i].name,"XInputGetCapabilities"))realCapabilities=reinterpret_cast<GetCapabilities>(p);
-        else if(!std::strcmp(relayNames[i].name,"XInputGetKeystroke"))realKeystroke=reinterpret_cast<GetKeystroke>(p);
     }
-    isXInput=name.rfind(L"xinput",0)==0;
+    GetModuleFileNameW(self,path,MAX_PATH);GetModuleFileNameW(nullptr,exe,MAX_PATH);
     const wchar_t* slash=std::wcsrchr(exe,L'\\');const std::wstring base=slash?slash+1:exe;
     if(base.find(L"CrashHandler")!=std::wstring::npos)return TRUE;   // relay only
-    const HANDLE map=CreateFileMappingW(INVALID_HANDLE_VALUE,nullptr,PAGE_READWRITE,0,sizeof(Shared),(L"Local\\keyb-mapping-"+std::to_wstring(GetCurrentProcessId())).c_str());
-    const bool first=map&&GetLastError()!=ERROR_ALREADY_EXISTS;
-    shared=map?static_cast<Shared*>(MapViewOfFile(map,FILE_MAP_ALL_ACCESS,0,0,sizeof(Shared))):nullptr;
-    if(!shared||!first)return TRUE;           // another copy maps, this one relays
-    shared->slot=-1;directory=new std::wstring(dir);   // kept for the worker thread
+    std::wstring dir=path;dir.resize(dir.rfind(L'\\')+1);directory=new std::wstring(dir);   // kept for the worker thread
+    hooked=redirectXInput(self,{
+        {"XInputGetState",0,reinterpret_cast<void*>(hookState),reinterpret_cast<void**>(&realState)},
+        {nullptr,100,reinterpret_cast<void*>(hookStateEx),reinterpret_cast<void**>(&realStateEx)},   // XInputGetStateEx
+        {"XInputGetCapabilities",0,reinterpret_cast<void*>(hookCapabilities),reinterpret_cast<void**>(&realCapabilities)},
+        {"XInputGetKeystroke",0,reinterpret_cast<void*>(hookKeystroke),reinterpret_cast<void**>(&realKeystroke)}});
     journal=CreateFileW((dir+L"keyb-mapping-"+std::to_wstring(GetCurrentProcessId())+L".log").c_str(),GENERIC_WRITE,FILE_SHARE_READ,nullptr,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
-    note("keyB-mapping %s %d-bit exe=%s loaded_as=%s relay=%d",version,static_cast<int>(sizeof(void*)*8),utf8(base).c_str(),utf8(name).c_str(),relayed);
-    if(const HANDLE t=CreateThread(nullptr,0,thread,nullptr,0,nullptr))CloseHandle(t);else shared->mode=passThrough;
+    note("keyB-mapping %s %d-bit exe=%s relay=%d/%d xinput_hooks=%d",version,static_cast<int>(sizeof(void*)*8),utf8(base).c_str(),relayed,relayCount,hooked);
+    if(const HANDLE t=CreateThread(nullptr,0,thread,nullptr,0,nullptr))CloseHandle(t);else presented.mode=passThrough;
     return TRUE;
-}
 }

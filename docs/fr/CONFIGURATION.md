@@ -20,7 +20,7 @@ Pour bien choisir :
 
 - Prenez un profil pour manette **Xbox 360, Xbox One ou générique**. Ceux du Steam Deck, du Steam Controller ou de la DualSense utilisent des pavés tactiles, un gyroscope ou des boutons arrière qu'une manette XInput n'a pas.
 - Les profils « Keyboard Inputs » et « Mouse Inputs » conviennent aux jeux sans prise en charge de la manette.
-- Les profils « Gamepad » demandent d'installer la DLL sous un nom `xinput`.
+- Les profils « Gamepad » conviennent aux jeux qui lisent la manette par XInput.
 - Les profils **officiels** utilisent souvent des actions propres au jeu : voir plus bas.
 
 Un profil appartient à son auteur : ne le redistribuez pas sans son accord.
@@ -43,8 +43,8 @@ Le journal indique le choix et, pour chaque fichier, ce qui n'est pas exécuté.
 CursorSpeed=1100
 ; Zone morte du stick utilisé comme souris, en pour cent (0 à 90)
 DeadZonePercent=24
-; Sous un nom xinput : 1 cache la vraie manette quand le profil n'utilise que
-; le clavier et la souris, 0 la laisse visible
+; 1 cache la vraie manette au jeu quand le profil n'utilise que le clavier et
+; la souris, 0 la laisse visible
 HidePad=1
 ```
 
@@ -88,7 +88,7 @@ Une action sans équivalent reste inactive. Rien n'est deviné.
 | Appuis normal, léger, long, double, au début, au relâchement ; répétition ; cycle | Oui |
 | Mode shifts, changement de jeu de commandes (action set), groupes de référence | Oui |
 | Menus radiaux sur un stick, quatre styles d'activation | Oui, **sans affichage à l'écran** |
-| Boutons, sticks et gâchettes de manette (`xinput_button`…) | Oui, sous un nom `xinput` |
+| Boutons, sticks et gâchettes de manette (`xinput_button`…) | Oui, si le jeu lit la manette par XInput |
 | Actions natives du jeu | Oui, avec `native-actions.ini` |
 | Fichiers de version 2 et 3 | Oui |
 | Couches d'actions (action layers), accords (chords) | Pas encore |

@@ -20,7 +20,7 @@ How to choose:
 
 - Take a profile for an **Xbox 360, Xbox One or generic** pad. Those made for the Steam Deck, the Steam Controller or the DualSense use trackpads, a gyroscope or back buttons that an XInput pad does not have.
 - "Keyboard Inputs" and "Mouse Inputs" profiles suit games without pad support.
-- "Gamepad" profiles require the DLL to be installed under an `xinput` name.
+- "Gamepad" profiles suit games that read the pad through XInput.
 - **Official** profiles often use the game's own actions: see below.
 
 A profile belongs to its author: do not redistribute it without permission.
@@ -43,8 +43,8 @@ The journal states the choice and, for each file, what is not performed.
 CursorSpeed=1100
 ; Dead zone of the stick used as a mouse, in percent (0 to 90)
 DeadZonePercent=24
-; Under an xinput name: 1 hides the real pad when the profile only uses
-; keyboard and mouse, 0 leaves it visible
+; 1 hides the real pad from the game when the profile only uses keyboard and
+; mouse, 0 leaves it visible
 HidePad=1
 ```
 
@@ -88,7 +88,7 @@ An action without an equivalent stays inactive. Nothing is guessed.
 | Normal, soft, long, double, start and release presses; repeat; cycle | Yes |
 | Mode shifts, action set change, reference groups | Yes |
 | Radial menus on a stick, four activation styles | Yes, **without on-screen display** |
-| Pad buttons, sticks and triggers (`xinput_button`…) | Yes, under an `xinput` name |
+| Pad buttons, sticks and triggers (`xinput_button`…) | Yes, if the game reads the pad through XInput |
 | The game's native actions | Yes, with `native-actions.ini` |
 | Files of version 2 and 3 | Yes |
 | Action layers, chords | Not yet |

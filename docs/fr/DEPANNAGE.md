@@ -12,7 +12,7 @@ find /userdata/roms/windows -name 'keyb-mapping-*.log' -mmin -60
 
 | Ligne | Signification |
 |---|---|
-| `keyB-mapping 0.4.0 64-bit exe=… loaded_as=version.dll relay=16` | La DLL est chargée, sous ce nom, et relaie 16 fonctions |
+| `keyB-mapping 0.5.0 64-bit exe=… relay=16/19 xinput_hooks=14` | La DLL est chargée, relaie 16 des 19 fonctions (les autres n'existent pas dans ce Wine) et a redirigé XInput |
 | `profile x.vdf sets=2 bindings=79 usable=81` | Profil lu ; `usable` compte les commandes et les mouvements de stick exécutés |
 | `not performed: … x5` | Cinq éléments de ce type ne sont pas exécutés |
 | `profile x.vdf refused: …, line 12` | Fichier abîmé ou qui n'est pas un profil Steam Input |
@@ -27,28 +27,34 @@ find /userdata/roms/windows -name 'keyb-mapping-*.log' -mmin -60
 La DLL n'est pas chargée, ou son dossier n'est pas modifiable.
 
 1. Est-elle à côté du **bon exécutable** ? Certains jeux ont un lanceur et un exécutable principal dans un sous-dossier.
-2. Le nom dans `WINEDLLOVERRIDES` est-il celui du fichier, sans `.dll` ?
+2. La ligne `ENV=` contient-elle `version=n,b` ?
 3. `autorun.cmd` contient-il **une seule** ligne `ENV=`, avec des fins de ligne Linux ?
-4. L'architecture correspond-elle (`x64` ou `x86`) ? Relancez `find-dll-name.sh`.
-5. Le jeu charge-t-il ce nom ? Essayez `version`, ou la commande de vérification du [guide d'installation](INSTALLATION.md#1-trouver-larchitecture-et-le-nom).
+4. L'architecture correspond-elle (`x64` ou `x86`) ? Relancez `check-game.sh`.
+5. Le jeu utilise-t-il `version.dll` ? Lancez-le, puis tapez, avec le nom de son exécutable :
+
+   ```
+   for p in $(pgrep -f MonJeu.exe); do grep -o -i '[^ ]*version\.dll' /proc/$p/maps; done | sort -u
+   ```
+
+   Aucun résultat : ce jeu ne la charge pas, et keyB-mapping ne peut pas fonctionner avec lui. Un seul chemin, dans `system32` ou dans le dossier de Wine : c'est la DLL de Wine qui est utilisée, vérifiez la ligne `ENV=`.
 
 ## Le jeu ne démarre plus
 
-Retirez la DLL et son nom de la ligne `ENV=`. Si le jeu redémarre, essayez un autre nom ou l'autre architecture. Vérifiez que vous n'avez pas écrasé une DLL du jeu.
+Retirez `version.dll` et `;version=n,b`. Si le jeu redémarre, vérifiez l'architecture, et que vous n'avez pas écrasé une `version.dll` du jeu ou d'un autre mod.
 
 ## Le journal est là, mais rien ne réagit
 
 - **`mapper idle`** : le profil n'offre rien d'utilisable. Lisez les lignes `not performed` qui le précèdent.
 - **`native Steam Input action`** : le profil utilise les actions du jeu. Complétez [`native-actions.ini`](CONFIGURATION.md#actions-natives--native-actionsini).
-- **`XInput output (needs an xinput DLL name)`** : le profil commande une manette. Installez la DLL sous un nom `xinput`.
+- **`XInput output`** et `xinput_hooks=0` : le profil commande une manette, mais XInput n'a pas pu être redirigé.
 - **Pas de `pad … found`** : Wine ne voit pas la manette en XInput. Vérifiez-la dans un autre jeu.
 - **`foreground=0`** : une autre fenêtre est devant le jeu.
 
 ## Une commande agit deux fois
 
-Le jeu lit aussi la manette. Installez la DLL sous le nom `xinput` que le jeu utilise : avec un profil clavier et souris, la manette lui sera cachée. Vous pouvez aussi désactiver la manette dans les options du jeu.
+Le jeu lit aussi la manette, par un chemin que keyB-mapping ne redirige pas : DirectInput, SDL, HID ou GameInput (voir les [limites](FONCTIONNEMENT.md#5-manette-virtuelle-ou-cachée)). Désactivez la manette dans les options du jeu, si elles le permettent.
 
-Si le jeu la lit autrement (DirectInput, SDL, GameInput), keyB-mapping ne peut pas la cacher.
+Vérifiez aussi que `keyb-mapping.ini` ne contient pas `HidePad=0`.
 
 ## Le jeu ne voit plus la manette
 
@@ -69,4 +75,4 @@ L'affichage à l'écran n'existe pas encore. La première entrée est en haut, p
 
 ## Signaler un problème
 
-Indiquez : le jeu, la version de Batocera ou de Wine, la manette, le nom donné à la DLL, le lien ou le numéro du profil, la ligne `ENV=` et le journal. Relisez le journal avant de le publier : il contient le nom de l'exécutable et celui des profils.
+Indiquez : le jeu, la version de Batocera ou de Wine, la manette, le lien ou le numéro du profil, la ligne `ENV=` et le journal. Relisez le journal avant de le publier : il contient le nom de l'exécutable et celui des profils.

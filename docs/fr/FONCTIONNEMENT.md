@@ -6,7 +6,7 @@
 
 ```
 manette ──► XInput de Wine ──► keyB-mapping ──► clavier et souris (SendInput) ──► jeu
-                                    ▲      └──► manette remappée (nom xinput) ──► jeu
+                                    ▲      └──► manette remappée (XInput) ─────► jeu
                               profil .vdf
 ```
 
@@ -14,19 +14,15 @@ Tout se passe dans le processus du jeu. Rien ne tourne en dehors, et tout s'arr�
 
 ## 1. Être chargée par le jeu
 
-Un jeu Windows demande certaines DLL par leur nom, par exemple `version.dll`. Windows et Wine cherchent d'abord dans le dossier du jeu. En portant ce nom, keyB-mapping est chargée sans modifier le jeu.
+Un jeu Windows demande certaines DLL par leur nom. `version.dll`, qui lit le numéro de version des fichiers, est l'une des plus demandées, directement par le jeu ou par son moteur. En portant ce nom, keyB-mapping est chargée sans modifier le jeu.
 
-Wine préfère toutefois ses propres DLL pour les noms système. La variable `WINEDLLOVERRIDES="version=n,b"` inverse cette préférence pour ce seul nom.
+Windows prend d'abord la DLL du dossier du jeu. Wine préfère la sienne pour ce nom ; la variable `WINEDLLOVERRIDES="version=n,b"` inverse cette préférence, pour ce seul nom.
+
+`version.dll` a aussi l'avantage d'être petite : une vingtaine de fonctions à relayer, sans rapport avec l'image, le son ou les commandes du jeu.
 
 ## 2. Relayer la vraie DLL
 
-Le jeu a toujours besoin des fonctions d'origine. Au chargement, keyB-mapping :
-
-1. regarde sous quel nom elle a été chargée ;
-2. charge la DLL du même nom depuis le dossier système de Wine ;
-3. transmet chaque appel à la fonction d'origine, sans toucher à ses paramètres.
-
-Un même fichier contient les 333 fonctions des neuf DLL possibles. Il suffit donc de le renommer. Une fonction absente du système répond par une erreur propre au lieu de faire planter le jeu.
+Le jeu a toujours besoin des fonctions d'origine. Au chargement, keyB-mapping charge la vraie `version.dll` depuis le dossier système et transmet chaque appel à la fonction d'origine, sans toucher à ses paramètres. Une fonction absente du système répond par une erreur propre au lieu de faire planter le jeu.
 
 La liste est dans `src/exports.txt` ; `tools/generate_exports.py` en tire la table de relais.
 
@@ -51,7 +47,7 @@ Les noms de touches du profil désignent la **lettre**, pas la position sur le c
 
 ## 5. Manette virtuelle ou cachée
 
-Sous un nom `xinput`, keyB-mapping répond elle-même quand le jeu demande l'état de la manette :
+Au chargement, keyB-mapping redirige en mémoire les fonctions XInput que le jeu utilise pour lire la manette (`src/xinput_hook.hpp`). Aucun fichier n'est modifié et le code du jeu n'est pas réécrit : seules les tables d'adresses des fonctions changent, dans ce processus. Le jeu reçoit alors la réponse de keyB-mapping :
 
 | Le profil… | Le jeu voit… | Journal |
 |---|---|---|
@@ -62,9 +58,7 @@ Sous un nom `xinput`, keyB-mapping répond elle-même quand le jeu demande l'ét
 
 Les vibrations sont transmises à la vraie manette. Seule la première manette trouvée est traduite ; les autres sont transmises telles quelles.
 
-Sous un autre nom (`version`, `winmm`…), le jeu voit toujours la vraie manette. S'il la gère lui-même, une commande peut agir deux fois.
-
-**Plusieurs copies.** Un jeu peut charger la DLL sous plusieurs noms. La première copie fait le mappage ; les autres relaient et lisent le même état.
+**Limites.** La redirection ne concerne que XInput : un jeu qui lit la manette par DirectInput, SDL, HID ou GameInput voit toujours la vraie. C'est aussi le cas d'un jeu qui prépare XInput **avant** de charger `version.dll`, ou qui apporte sa propre DLL XInput. Le clavier et la souris fonctionnent dans tous ces cas, mais une commande peut agir deux fois.
 
 ## 6. Sécurité
 
@@ -78,5 +72,5 @@ Sous un autre nom (`version`, `winmm`…), le jeu voit toujours la vraie manette
 ## Ce qui est testé
 
 - **Moteur :** tests portables avec AddressSanitizer et UndefinedBehaviorSanitizer, dont des fichiers abîmés et des centaines de milliers d'états de manette aléatoires.
-- **DLL :** 22 scénarios sous Wine, en 32 et 64 bits, sous sept noms (`version`, `winmm`, `winhttp`, `dinput8`, `xinput1_3`, `xinput1_4`, `xinput9_1_0`), avec un programme de test et une manette simulée. `xinput1_1` et `xinput1_2` ne sont pas couverts.
+- **DLL :** 30 scénarios sous Wine, en 32 et 64 bits, avec un programme de test et une manette simulée : `xinput1_3`, `xinput1_4` et `xinput9_1_0`, liées au jeu ou chargées plus tard, manette remappée, cachée ou laissée visible, `version.dll` chargée tardivement, absence de profil, absence de réglage Wine. `xinput1_1` et `xinput1_2` ne sont pas couvertes.
 - **Non testé automatiquement :** les vraies manettes, les vrais jeux, Proton, Windows.
