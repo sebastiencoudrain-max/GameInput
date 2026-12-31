@@ -25,6 +25,7 @@ version.dll              ← from the x64 folder
 <profile>.vdf            ← downloaded, any name
 keyb-mapping.ini         ← optional, from this folder
 native-actions.ini       ← official profile only, from this folder
+menu-labels.ini          ← ONIsuff: menu-labels.en.ini or menu-labels.fr.ini, renamed
 ```
 
 Check first that the folder has no `version.dll` of its own.
@@ -71,9 +72,9 @@ Five controls of the official profile use back buttons that an Xbox pad does not
 
 ### What was checked
 
-- On Batocera 44, by the maintainer: the prototypes 0.1 (fixed controls) and 0.2 (ONIsuff), with a French keyboard. Cursor, clicks, radial menus and the switch between sets behaved as expected. Zoom with LT / RT was not tried.
-- Under Wine 9.0 with a simulated pad: the official profile with `native-actions.ini`.
-- **Not yet played:** version 0.5.0, and the official profile.
+- On Batocera, by the maintainer: version 0.5.0 with ONIsuff and a French keyboard. Cursor, clicks, zoom, radial menus and the switch between sets behaved as expected.
+- Under Wine 9.0 with a simulated pad: the menus of ONIsuff on screen, and the official profile with `native-actions.ini`.
+- **Not yet played:** version 0.6.0 (menus on screen), and the official profile.
 
 `native-actions.ini` uses the [default keys listed by DefKey](https://defkey.com/oxygen-not-included-shortcuts). If you changed the keys in the game, change them there too.
 
@@ -100,6 +101,7 @@ version.dll              ← du dossier x64
 <profil>.vdf             ← téléchargé, nom libre
 keyb-mapping.ini         ← facultatif, dans ce dossier
 native-actions.ini       ← profil officiel seulement, dans ce dossier
+menu-labels.ini          ← ONIsuff : menu-labels.fr.ini ou menu-labels.en.ini, à renommer
 ```
 
 Vérifiez d'abord que le dossier ne contient pas déjà un `version.dll`.
@@ -146,8 +148,8 @@ Cinq commandes du profil officiel utilisent des boutons arrière qu'une manette 
 
 ### Ce qui a été vérifié
 
-- Sur Batocera 44, par le mainteneur : les prototypes 0.1 (commandes fixes) et 0.2 (ONIsuff), avec un clavier français. Curseur, clics, menus radiaux et bascule entre les jeux de commandes se sont comportés comme prévu. Le zoom avec LT / RT n'a pas été essayé.
-- Sous Wine 9.0 avec une manette simulée : le profil officiel avec `native-actions.ini`.
-- **Pas encore joué :** la version 0.5.0, et le profil officiel.
+- Sur Batocera, par le mainteneur : la version 0.5.0 avec ONIsuff et un clavier français. Curseur, clics, zoom, menus radiaux et bascule entre les jeux de commandes se sont comportés comme prévu.
+- Sous Wine 9.0 avec une manette simulée : les menus d'ONIsuff à l'écran, et le profil officiel avec `native-actions.ini`.
+- **Pas encore joué :** la version 0.6.0 (menus à l'écran), et le profil officiel.
 
 `native-actions.ini` reprend les [touches par défaut listées par DefKey](https://defkey.com/oxygen-not-included-shortcuts). Si vous avez changé les touches dans le jeu, changez-les aussi dans ce fichier.

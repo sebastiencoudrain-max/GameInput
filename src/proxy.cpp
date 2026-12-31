@@ -11,6 +11,7 @@
 //
 // The journal holds states, counts and line numbers: no key, label or title.
 #include "mapper.hpp"
+#include "overlay.hpp"
 #include "xinput_hook.hpp"
 #include "relay_table.inc"
 #include <windows.h>
@@ -18,6 +19,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cwchar>
+#include <map>
 #include <memory>
 #include <string>
 #include <vector>
@@ -66,6 +68,7 @@ DWORD stateFor(GetState real,DWORD index,RawState* out){
 }
 
 HANDLE journal=INVALID_HANDLE_VALUE;
+HINSTANCE module_=nullptr;
 std::wstring* directory=nullptr;
 
 void note(const char* format,...){
@@ -74,6 +77,26 @@ void note(const char* format,...){
     if(n<0)return;
     if(n>static_cast<int>(sizeof b)-3)n=static_cast<int>(sizeof b)-3;
     b[n++]='\n';DWORD w=0;WriteFile(journal,b,static_cast<DWORD>(n),&w,nullptr);
+}
+std::wstring wide(const std::string& s){
+    const int n=MultiByteToWideChar(CP_UTF8,0,s.data(),static_cast<int>(s.size()),nullptr,0);
+    std::wstring w(static_cast<std::size_t>(n>0?n:0),L'\0');
+    if(n>0)MultiByteToWideChar(CP_UTF8,0,s.data(),static_cast<int>(s.size()),w.data(),n);
+    return w;
+}
+// Steam's name of the system language, for the titles of a profile.
+const char* language() noexcept {
+    switch(PRIMARYLANGID(GetUserDefaultUILanguage())){
+    case LANG_FRENCH:return "french";
+    case LANG_GERMAN:return "german";
+    case LANG_SPANISH:return "spanish";
+    case LANG_ITALIAN:return "italian";
+    case LANG_PORTUGUESE:return SUBLANGID(GetUserDefaultUILanguage())==SUBLANG_PORTUGUESE_BRAZILIAN?"brazilian":"portuguese";
+    case LANG_DUTCH:return "dutch";
+    case LANG_POLISH:return "polish";
+    case LANG_RUSSIAN:return "russian";
+    default:return "english";
+    }
 }
 std::string utf8(const std::wstring& w){
     const int n=WideCharToMultiByte(CP_UTF8,0,w.data(),static_cast<int>(w.size()),nullptr,0,nullptr,nullptr);
@@ -130,8 +153,8 @@ bool read(const std::wstring& path,std::string& out){
     if(ok){DWORD got=0;out.resize(static_cast<std::size_t>(size.QuadPart));ok=ReadFile(f,out.data(),static_cast<DWORD>(out.size()),&got,nullptr)&&got==out.size();}
     CloseHandle(f);return ok;
 }
-struct Candidate {std::wstring name;std::shared_ptr<const Profile> profile;std::size_t usable=0;bool pad=false;std::string missing;};
-Candidate load(const std::wstring& name,const ActionMap& actions,bool padOutput){
+struct Candidate {std::wstring name;std::shared_ptr<const Profile> profile;std::size_t usable=0;bool pad=false;std::string missing;std::map<const Input*,std::wstring> labels;std::string unnamed;};
+Candidate load(const std::wstring& name,const ActionMap& actions,const LabelFile& labels,bool padOutput){
     Candidate c;c.name=name;const std::string shown=utf8(name);std::string text;
     if(!read(*directory+name,text)){note("profile %s unreadable or larger than 4 MiB",shown.c_str());return c;}
     Document document;ParseError error;
@@ -143,6 +166,8 @@ Candidate load(const std::wstring& name,const ActionMap& actions,bool padOutput)
     MapperOptions options;options.padOutput=padOutput;const Mapper probe(c.profile,silent,options,actions);std::size_t gaps[gapCount]{};
     for(const auto& g:probe.unsupported())++gaps[static_cast<std::size_t>(g.gap)];
     c.usable=probe.performable();c.pad=probe.usesPad();c.missing=actionTemplate(document,*c.profile,actions);
+    MenuLabels names=menuLabels(document,*c.profile,labels,language());for(auto& n:names.text)c.labels.emplace(n.first,wide(n.second));
+    c.unnamed=std::move(names.missing);
     const auto& s=c.profile->summary();
     note("profile %s sets=%zu bindings=%zu usable=%zu native=%zu remarks=%zu",shown.c_str(),c.profile->sets().size(),s.bindings,c.usable,s.nativeAction,blocking);
     for(std::size_t i=0;i<gapCount;++i)if(gaps[i])note("  not performed: %s x%zu",describe(static_cast<Gap>(i)),gaps[i]);
@@ -150,13 +175,13 @@ Candidate load(const std::wstring& name,const ActionMap& actions,bool padOutput)
 }
 // keyb-mapping.ini Profile=, then keyb-mapping.vdf, then the .vdf next to the
 // DLL that offers the most usable bindings (name order when equal).
-Candidate choose(const std::wstring& ini,const ActionMap& actions,bool padOutput){
+Candidate choose(const std::wstring& ini,const ActionMap& actions,const LabelFile& labels,bool padOutput){
     wchar_t wanted[MAX_PATH]{};GetPrivateProfileStringW(L"KeyBMapping",L"Profile",L"",wanted,MAX_PATH,ini.c_str());
     if(wanted[0]){
         if(std::wcspbrk(wanted,L"\\/:")){note("Profile= must be a plain file name");return {};}
-        return load(wanted,actions,padOutput);
+        return load(wanted,actions,labels,padOutput);
     }
-    if(GetFileAttributesW((*directory+L"keyb-mapping.vdf").c_str())!=INVALID_FILE_ATTRIBUTES)return load(L"keyb-mapping.vdf",actions,padOutput);
+    if(GetFileAttributesW((*directory+L"keyb-mapping.vdf").c_str())!=INVALID_FILE_ATTRIBUTES)return load(L"keyb-mapping.vdf",actions,labels,padOutput);
     std::vector<std::wstring> names;WIN32_FIND_DATAW d{};
     const HANDLE h=FindFirstFileW((*directory+L"*.vdf").c_str(),&d);
     if(h!=INVALID_HANDLE_VALUE){
@@ -165,7 +190,7 @@ Candidate choose(const std::wstring& ini,const ActionMap& actions,bool padOutput
     }
     std::sort(names.begin(),names.end());
     Candidate best;
-    for(const auto& n:names){Candidate c=load(n,actions,padOutput);if(c.usable>best.usable)best=std::move(c);}
+    for(const auto& n:names){Candidate c=load(n,actions,labels,padOutput);if(c.usable>best.usable)best=std::move(c);}
     if(names.empty())note("no .vdf file next to the DLL");
     return best;
 }
@@ -182,6 +207,15 @@ PadState convert(const RawPad& r){
     p.lt=r.lt/255.0;p.rt=r.rt/255.0;p.lx=axis(r.lx);p.ly=axis(r.ly);p.rx=axis(r.rx);p.ry=axis(r.ry);
     return p;
 }
+void present(Overlay* overlay,const Mapper& mapper,const Candidate& chosen,unsigned& drawn){
+    if(!overlay||mapper.menuVersion()==drawn)return;
+    drawn=mapper.menuVersion();std::array<OverlayMenu,2> menus;
+    for(std::size_t i=0;i<2;++i){
+        const MenuView& v=mapper.menus()[i];menus[i].open=v.open;menus[i].highlight=v.highlight;
+        for(const Input* e:v.entries){const auto l=e?chosen.labels.find(e):chosen.labels.end();menus[i].labels.push_back(l==chosen.labels.end()?std::wstring():l->second);}
+    }
+    overlay->update(std::move(menus));
+}
 void work(){
     const std::wstring ini=*directory+L"keyb-mapping.ini";
     ActionMap actions;std::string text;
@@ -190,12 +224,21 @@ void work(){
         note("native-actions.ini digital=%zu analog=%zu refused=%zu",actions.digital.size(),actions.analog.size(),refused.size());
         for(std::size_t i=0;i<refused.size()&&i<10;++i)note("  line %zu refused",refused[i]);
     }
-    const bool padOutput=hooked>0;
-    const Candidate chosen=choose(ini,actions,padOutput);
-    if(!chosen.missing.empty()){
-        const HANDLE f=CreateFileW((*directory+L"native-actions.template.ini").c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
-        if(f!=INVALID_HANDLE_VALUE){DWORD w=0;WriteFile(f,chosen.missing.data(),static_cast<DWORD>(chosen.missing.size()),&w,nullptr);CloseHandle(f);note("native-actions.template.ini written: complete it to use the missing actions");}
+    LabelFile labels;
+    if(read(*directory+L"menu-labels.ini",text)){
+        const auto refused=parseLabels(text,labels);note("menu-labels.ini names=%zu refused=%zu",labels.size(),refused.size());
+        for(std::size_t i=0;i<refused.size()&&i<10;++i)note("  line %zu refused",refused[i]);
     }
+    const bool padOutput=hooked>0;
+    const Candidate chosen=choose(ini,actions,labels,padOutput);
+    const auto offer=[](const wchar_t* name,const std::string& content,const char* why){
+        if(content.empty())return;
+        const HANDLE f=CreateFileW((*directory+name).c_str(),GENERIC_WRITE,0,nullptr,CREATE_NEW,FILE_ATTRIBUTE_NORMAL,nullptr);
+        if(f==INVALID_HANDLE_VALUE)return;       // already there: never overwritten
+        DWORD w=0;WriteFile(f,content.data(),static_cast<DWORD>(content.size()),&w,nullptr);CloseHandle(f);note("%s written: %s",utf8(name).c_str(),why);
+    };
+    offer(L"native-actions.template.ini",chosen.missing,"complete it to use the missing actions");
+    offer(L"menu-labels.template.ini",chosen.unnamed,"complete it to name the entries of the radial menus");
     if(!chosen.profile||!chosen.usable){note("mapper idle: no usable profile");presented.mode=passThrough;return;}
     MapperOptions options;options.padOutput=padOutput&&chosen.pad;
     const auto setting=[&](const wchar_t* key,int fallback,int low,int high){const int v=static_cast<int>(GetPrivateProfileIntW(L"KeyBMapping",key,fallback,ini.c_str()));return v<low||v>high?fallback:v;};
@@ -211,6 +254,8 @@ void work(){
         !padOutput?"real":mode==virtualPad?"virtual":mode==hidden?"hidden":"real");
     presented.mode=get?mode:passThrough;
     if(!get)return;
+    Overlay* overlay=setting(L"MenuOverlay",1,0,1)?new Overlay(module_,setting(L"MenuSize",50,20,90)):nullptr;   // never freed: its thread uses it
+    unsigned drawn=0;
     Win32Output output;Mapper mapper(chosen.profile,output,options,std::move(actions));
     LARGE_INTEGER frequency{},last{},now{};QueryPerformanceFrequency(&frequency);QueryPerformanceCounter(&last);
     int slot=-1,front=-1,scan=0;double beat=0;std::size_t set=mapper.actionSet();
@@ -218,18 +263,19 @@ void work(){
         Sleep(8);QueryPerformanceCounter(&now);
         const double dt=static_cast<double>(now.QuadPart-last.QuadPart)/static_cast<double>(frequency.QuadPart);last=now;
         beat+=dt;
-        if(beat>=10){beat=0;note("alive pad=%d foreground=%d set=%zu keys=%lu buttons=%lu wheel=%lu moves=%lu refused=%lu",slot,front,set,output.keys,output.buttons,output.wheels,output.moves,output.refused);}
+        if(beat>=10){beat=0;note("alive pad=%d foreground=%d set=%zu layers=%zu keys=%lu buttons=%lu wheel=%lu moves=%lu refused=%lu menus=%ld menu_failures=%ld",slot,front,set,mapper.layers(),output.keys,output.buttons,output.wheels,output.moves,output.refused,overlay?overlay->shown():0L,overlay?overlay->failures():0L);}
         const int f=foreground();if(f!=front){front=f;note("foreground=%d",f);}
         RawState raw{};
-        if(slot>=0&&get(static_cast<DWORD>(slot),&raw)!=ERROR_SUCCESS){note("pad %d gone",slot);slot=-1;presented.slot=-1;scan=0;mapper.releaseAll();}
+        if(slot>=0&&get(static_cast<DWORD>(slot),&raw)!=ERROR_SUCCESS){note("pad %d gone",slot);slot=-1;presented.slot=-1;scan=0;mapper.releaseAll();present(overlay,mapper,chosen,drawn);}
         if(slot<0){
             if(++scan<60)continue;       // twice a second
             scan=0;for(DWORD i=0;i<4&&slot<0;++i)if(get(i,&raw)==ERROR_SUCCESS)slot=static_cast<int>(i);
             if(slot<0)continue;
             presented.slot=slot;note("pad %d found",slot);
         }
-        if(!f){mapper.releaseAll();continue;}
+        if(!f){mapper.releaseAll();present(overlay,mapper,chosen,drawn);continue;}
         mapper.tick(convert(raw.pad),dt);
+        present(overlay,mapper,chosen,drawn);
         if(mapper.actionSet()!=set){set=mapper.actionSet();note("action set %zu",set);}
     }
 }
@@ -252,6 +298,7 @@ DWORD WINAPI hookKeystroke(DWORD index,DWORD reserved,void* out){
 
 extern "C" BOOL WINAPI DllMain(HINSTANCE self,DWORD why,LPVOID){
     if(why!=DLL_PROCESS_ATTACH)return TRUE;
+    module_=self;
     DisableThreadLibraryCalls(self);
     wchar_t path[MAX_PATH]{},exe[MAX_PATH]{},real[MAX_PATH]{};
     GetSystemDirectoryW(real,MAX_PATH);

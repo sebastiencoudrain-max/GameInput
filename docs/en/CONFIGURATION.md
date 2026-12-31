@@ -2,13 +2,14 @@
 
 [Français](../fr/CONFIGURATION.md) · [Home](../../README.md)
 
-Three files, all next to the DLL. Only the first one is required.
+Four files, all next to the DLL. Only the first one is required.
 
 | File | Role |
 |---|---|
 | `*.vdf` | The Steam Input profile: it defines the controls |
 | `keyb-mapping.ini` | Options (optional) |
 | `native-actions.ini` | Keys equivalent to the game's own actions (only if the profile uses them) |
+| `menu-labels.ini` | Names shown in the radial menus (optional) |
 
 ## Finding a profile
 
@@ -46,6 +47,10 @@ DeadZonePercent=24
 ; 1 hides the real pad from the game when the profile only uses keyboard and
 ; mouse, 0 leaves it visible
 HidePad=1
+; Radial menus on screen: 1 yes, 0 no
+MenuOverlay=1
+; Size of a menu, in percent of the height of the game (20 to 90)
+MenuSize=50
 ```
 
 `CursorSpeed` is multiplied by the sensitivity written in the profile (100 = unchanged).
@@ -78,6 +83,26 @@ An action without an equivalent stays inactive. Nothing is guessed.
 
 **Key names:** `A` to `Z`, `0` to `9`, `F1` to `F12`, `SPACE`, `RETURN`, `ESCAPE`, `TAB`, `BACKSPACE`, `INSERT`, `DELETE`, `HOME`, `END`, `PAGE_UP`, `PAGE_DOWN`, `UP_ARROW`, `DOWN_ARROW`, `LEFT_ARROW`, `RIGHT_ARROW`, `LEFT_SHIFT`, `RIGHT_SHIFT`, `LEFT_CONTROL`, `RIGHT_CONTROL`, `LEFT_ALT`, `RIGHT_ALT`, `DASH`, `EQUALS`, `COMMA`, `PERIOD`, `SEMICOLON`, `FORWARD_SLASH`, `BACKSLASH`, `LEFT_BRACKET`, `RIGHT_BRACKET`, `SINGLE_QUOTE`, `BACK_TICK`, `KEYPAD_0` to `KEYPAD_9`, `KEYPAD_PLUS`, `KEYPAD_DASH`, `KEYPAD_ENTER`. **Mouse:** `LEFT`, `RIGHT`, `MIDDLE`, `BACK`, `FORWARD`. **Wheel:** `SCROLL_UP`, `SCROLL_DOWN`, `SCROLL_LEFT`, `SCROLL_RIGHT`.
 
+## Radial menus: `menu-labels.ini`
+
+A menu is shown as long as you hold the button that opens it. The entry you aim at is coloured, and its name is repeated in the centre. A menu placed directly on a stick is shown once you push the stick. When both sticks have a menu, they are shown side by side.
+
+The names come, in this order:
+
+1. from `menu-labels.ini`;
+2. from the label written in the profile;
+3. from the title of the native action, in the language of Wine if the profile contains it;
+4. otherwise, from the key that is sent.
+
+Many profiles have no labels. The DLL then writes `menu-labels.template.ini`: change the names on the right of the equal sign, then save it as `menu-labels.ini`, in UTF-8.
+
+```ini
+; number of the group in the profile
+[19]
+1 = Base
+2 = Oxygen
+```
+
 ## What is supported
 
 | Profile element | State |
@@ -87,11 +112,12 @@ An action without an equivalent stays inactive. Nothing is guessed.
 | Stick as mouse, stick as D-pad | Yes |
 | Normal, soft, long, double, start and release presses; repeat; cycle | Yes |
 | Mode shifts, action set change, reference groups | Yes |
-| Radial menus on a stick, four activation styles | Yes, **without on-screen display** |
+| Action layers: apply, hold, remove | Yes |
+| Radial menus on a stick, four activation styles, on-screen display | Yes |
 | Pad buttons, sticks and triggers (`xinput_button`…) | Yes, if the game reads the pad through XInput |
 | The game's native actions | Yes, with `native-actions.ini` |
 | Files of version 2 and 3 | Yes |
-| Action layers, chords | Not yet |
+| Chords, touch menus | Not yet |
 | Trackpads, gyroscope, back buttons | No: absent from an XInput pad |
 | Steam's own commands (screenshot, on-screen keyboard…) | No |
 
@@ -103,6 +129,8 @@ Valve does not document the whole format. These rules come from observing profil
 
 - the entries of a radial menu run clockwise, the first one at the top;
 - menu activation styles are numbered 0 to 3 in the order of Valve's documentation;
+- in a layer, a group marked `layer` only replaces the controls it defines; without that mark, it replaces the whole group;
+- a control already held when a layer applies keeps its action until it is released;
 - `CHANGE_PRESET 32766` means the other action set when there are exactly two;
 - a normal press waits for a possible long or double press to be ruled out, unless the profile says it is not interruptable; default times: 0.5 s and 0.3 s.
 

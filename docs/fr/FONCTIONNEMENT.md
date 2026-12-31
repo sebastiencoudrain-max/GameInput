@@ -31,7 +31,7 @@ La liste est dans `src/exports.txt` ; `tools/generate_exports.py` en tire la tab
 Le fichier `.vdf` est au format texte KeyValues de Valve. La lecture se fait en trois étapes :
 
 1. **Analyse** (`src/vdf.hpp`) : le texte devient un arbre. Taille, profondeur et nombre d'éléments sont limités. Les directives `#include` ne sont jamais suivies.
-2. **Compilation** (`src/profile.hpp`) : un fichier Steam garde d'anciens groupes désactivés. Seuls les groupes actifs sont retenus, avec leurs références et leurs mode shifts. Ce qui ne peut pas être résolu est signalé.
+2. **Compilation** (`src/profile.hpp`) : un fichier Steam garde d'anciens groupes désactivés. Seuls les groupes actifs sont retenus, avec leurs références, leurs mode shifts et leurs couches. Ce qui ne peut pas être résolu est signalé.
 3. **Exécution** (`src/mapper.hpp`) : le moteur applique le profil à l'état de la manette.
 
 ## 4. Traduire la manette
@@ -41,6 +41,7 @@ Un thread de travail lit la manette toutes les 8 ms environ, par la DLL XInput d
 - **Touches et souris** sont envoyées avec `SendInput`. Chaque touche est comptée : si deux boutons tiennent la même touche, le jeu reçoit un seul appui et un seul relâchement.
 - **Clavier :** le code de touche virtuel et le code matériel sont envoyés ensemble. Avec le code matériel seul, Wine 9.0 transmettait une touche inconnue dans nos essais.
 - **Souris :** les mouvements sont découpés en petits pas, pour rester sous le seuil d'accélération du pointeur.
+- **Couches d'actions :** la dernière couche appliquée l'emporte. Appliquer une couche déjà active ne change pas sa place. Changer de jeu de commandes retire toutes les couches. Une couche maintenue par deux boutons reste active tant que l'un des deux est tenu.
 - **Menus radiaux :** une direction doit être tenue environ 40 ms. Un balayage rapide ne déclenche pas les entrées traversées.
 
 Les noms de touches du profil désignent la **lettre**, pas la position sur le clavier : `W` reste W en AZERTY.
@@ -60,11 +61,17 @@ Les vibrations sont transmises à la vraie manette. Seule la première manette t
 
 **Limites.** La redirection ne concerne que XInput : un jeu qui lit la manette par DirectInput, SDL, HID ou GameInput voit toujours la vraie. C'est aussi le cas d'un jeu qui prépare XInput **avant** de charger `version.dll`, ou qui apporte sa propre DLL XInput. Le clavier et la souris fonctionnent dans tous ces cas, mais une commande peut agir deux fois.
 
-## 6. Sécurité
+## 6. Menus à l'écran
+
+Les menus sont dessinés dans des fenêtres à part, posées au-dessus du jeu (`src/overlay.hpp`). Elles sont créées à la première ouverture d'un menu, ne prennent jamais le clavier ni la souris, et laissent passer les clics. L'extérieur du disque est découpé, sans transparence progressive : aucun compositeur n'est nécessaire.
+
+Les fonctions d'affichage du jeu (Direct3D, Vulkan, OpenGL) ne sont pas touchées. En contrepartie, un jeu en plein écran **exclusif** peut recouvrir les menus : utilisez alors le mode fenêtré sans bordure.
+
+## 7. Sécurité
 
 - Les entrées ne sont envoyées que lorsque le jeu est **au premier plan**.
 - Tout est relâché quand le jeu quitte le premier plan, quand la manette se déconnecte et quand le jeu de commandes change.
-- La DLL n'accède pas au réseau et n'écrit que dans son dossier : le journal et le modèle d'actions.
+- La DLL n'accède pas au réseau et n'écrit que dans son dossier : le journal et les deux modèles à compléter, jamais écrasés s'ils existent.
 - Le journal contient des états, des compteurs, des numéros de ligne, le nom de l'exécutable et ceux des profils. Il ne contient ni touche, ni libellé.
 - Dans un gestionnaire de plantage (`…CrashHandler…`), la DLL se contente de relayer.
 - Il n'y a aucun contournement d'anti-triche ni de protection. N'utilisez pas keyB-mapping avec un jeu en ligne protégé.
@@ -72,5 +79,5 @@ Les vibrations sont transmises à la vraie manette. Seule la première manette t
 ## Ce qui est testé
 
 - **Moteur :** tests portables avec AddressSanitizer et UndefinedBehaviorSanitizer, dont des fichiers abîmés et des centaines de milliers d'états de manette aléatoires.
-- **DLL :** 30 scénarios sous Wine, en 32 et 64 bits, avec un programme de test et une manette simulée : `xinput1_3`, `xinput1_4` et `xinput9_1_0`, liées au jeu ou chargées plus tard, manette remappée, cachée ou laissée visible, `version.dll` chargée tardivement, absence de profil, absence de réglage Wine. `xinput1_1` et `xinput1_2` ne sont pas couvertes.
+- **DLL :** 34 scénarios sous Wine, en 32 et 64 bits, avec un programme de test et une manette simulée : `xinput1_3`, `xinput1_4` et `xinput9_1_0`, liées au jeu ou chargées plus tard, manette remappée, cachée ou laissée visible, `version.dll` chargée tardivement, menu ouvert par une couche, absence de profil, absence de réglage Wine. `xinput1_1` et `xinput1_2` ne sont pas couvertes.
 - **Non testé automatiquement :** les vraies manettes, les vrais jeux, Proton, Windows.

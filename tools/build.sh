@@ -11,7 +11,7 @@ for pair in x86_64:x64 i686:x86; do
     mkdir -p "$dir"
     "$cc-w64-mingw32-g++" -std=c++17 -O2 -Wall -Wextra -Werror -Wno-cast-function-type \
         -DNOMINMAX -DKEYB_VERSION="\"$version\"" -shared -static -s \
-        "$root/src/proxy.cpp" "$root/src/version.def" -o "$dir/version.dll" -luser32
+        "$root/src/proxy.cpp" "$root/src/version.def" -o "$dir/version.dll" -luser32 -lgdi32
     echo "$dir/version.dll"
 done
 cp "$root/LICENSE" "$root/README.md" "$root/CHANGELOG.md" "$root/tools/check-game.sh" "$out/"

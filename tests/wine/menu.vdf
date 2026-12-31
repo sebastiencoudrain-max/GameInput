@@ -1,0 +1,10 @@
+"controller_mappings" { "version" "3"
+ "action_layers" { "Tools" { "parent_set_name" "Default" } }
+ "group" { "id" "0" "mode" "switches" "inputs" { "left_bumper" { "activators" { "Full_Press" { "bindings" { "binding" "controller_action hold_layer 2 0 0" } } } } } }
+ "group" { "id" "1" "mode" "radial_menu" "settings" { "touchmenu_button_fire_type" "3" } "inputs" {
+  "touch_menu_button_1" { "activators" { "Full_Press" { "bindings" { "binding" "key_press 1" } } } }
+  "touch_menu_button_2" { "activators" { "Full_Press" { "bindings" { "binding" "key_press 2, Second, , " } } } }
+  "touch_menu_button_3" { "activators" { "Full_Press" { "bindings" { "binding" "key_press 3" } } } }
+  "touch_menu_button_4" { "activators" { "Full_Press" { "bindings" { "binding" "key_press 4" } } } } } }
+ "preset" { "id" "0" "name" "Default" "group_source_bindings" { "0" "switch active" } }
+ "preset" { "id" "1" "name" "Tools" "group_source_bindings" { "1" "right_joystick active" } } }

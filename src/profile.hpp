@@ -303,6 +303,9 @@ class Compiler {
         case Command::controllerAction:{
             if(b.args.empty())return malformed();
             const Command verb=lookup(verbs,b.args[0],Command::controllerAction);
+            if(sameKey(b.args[0],"empty_binding")||sameKey(b.args[0],"empty_sub_command")){   // unbinds an input in a layer
+                b.command=Command::empty;b.route=Route::none;b.args.clear();return b;
+            }
             if(verb==Command::controllerAction){block(Issue::steamCommand,n.line,group);break;}   // camera_reset, system_key_1...: kept, unresolved
             b.command=verb;b.args.erase(b.args.begin());
             target(b,group);break;}

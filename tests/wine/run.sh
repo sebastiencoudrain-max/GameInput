@@ -14,9 +14,9 @@ for arch in x64 x86; do
     [ $arch = x64 ] && cc=x86_64-w64-mingw32-gcc def=fake64.def || { cc=i686-w64-mingw32-gcc; def=fake32.def; }
     mkdir -p "$work/$arch"
     $cc -O1 -shared -static "$here/fake.c" "$here/$def" -o "$work/$arch/fake.dll"
-    $cc -w -O1 -static "$here/game.c" -o "$work/$arch/dynamic.exe" -luser32 -lversion
-    $cc -w -O1 -static -DT_LATE "$here/game.c" -o "$work/$arch/late.exe" -luser32
-    for lib in xinput1_3 xinput1_4 xinput9_1_0; do $cc -w -O1 -static -DT_STATIC "$here/game.c" -o "$work/$arch/$lib.exe" -luser32 -lversion -l$lib; done
+    $cc -w -O1 -static "$here/game.c" -o "$work/$arch/dynamic.exe" -luser32 -lgdi32 -lversion
+    $cc -w -O1 -static -DT_LATE "$here/game.c" -o "$work/$arch/late.exe" -luser32 -lgdi32
+    for lib in xinput1_3 xinput1_4 xinput9_1_0; do $cc -w -O1 -static -DT_STATIC "$here/game.c" -o "$work/$arch/$lib.exe" -luser32 -lgdi32 -lversion -l$lib; done
 done
 timeout 300 xvfb-run -a wine wineboot -i >/dev/null 2>&1 || true
 [ -d "$WINEPREFIX/drive_c/windows/syswow64" ] || { echo "no 32-bit Wine support"; exit 1; }
@@ -54,8 +54,12 @@ for arch in x64 x86; do
     want '[key 47]'; never '[click]'; want 'native-actions.template.ini written'
     grep -q '^fire =' "$dir/native-actions.template.ini" && ! grep -q jump "$dir/native-actions.template.ini" || bad="$bad template"
     verdict
+    play menu dynamic game "$both" menu.vdf menu-labels.ini   # layer held by LB, menu on the right stick
+    want '{menus 1}'; want '[key 32]'; want '{menus 0}'; want 'names=4 refused=0'; never 'menu-labels.template.ini'; never 'menu_failures=1'; verdict
+    play menu-off dynamic game "$both" menu.vdf no-menu/keyb-mapping.ini
+    never '{menus'; want '[key 32]'; want 'menu-labels.template.ini written'; grep -q '^2 = Second' "$dir/menu-labels.template.ini" || bad="$bad template"; verdict
     play no-profile dynamic game "$both"
-    want 'idle'; want 'b=1000'; never '[key'; never '[click]'; verdict
+    want 'idle'; never '{menus'; want 'b=1000'; never '[key'; never '[click]'; verdict
     play late late game "$both" keys.vdf                  # documented limit: this game keeps the real pad
     want '[key 47]'; want '[click]'; want 'b=1000'; verdict
     play crash-handler dynamic UnityCrashHandler "$both" keys.vdf

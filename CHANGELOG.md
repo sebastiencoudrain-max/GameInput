@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.0 — experimental / expérimental
+
+- **EN:** action layers (apply, hold, remove), following the rules published by Valve. Radial menus are drawn over the game; names come from the profile or from `menu-labels.ini`, and a template is written for any profile. New options `MenuOverlay` and `MenuSize`. An input held while a layer or a mode shift changes it keeps its first binding until released.
+- **FR :** couches d'actions (appliquer, maintenir, retirer), selon les règles publiées par Valve. Les menus radiaux s'affichent par-dessus le jeu ; les noms viennent du profil ou de `menu-labels.ini`, et un modèle est écrit pour n'importe quel profil. Nouvelles options `MenuOverlay` et `MenuSize`. Une commande tenue pendant qu'une couche ou un mode shift la modifie garde sa première action jusqu'au relâchement.
+
 ## 0.5.0 — experimental / expérimental
 
 - **EN:** one single name, `version.dll`, delivered ready to copy; the eight other names of 0.4.0 are gone. The remapped or hidden pad now works under this name: the XInput functions seen by the game are redirected in memory. `check-game.sh` replaces `find-dll-name.sh`. If you used 0.4.0 under another name, delete that file and use `version=n,b`.

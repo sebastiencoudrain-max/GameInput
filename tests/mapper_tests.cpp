@@ -279,6 +279,115 @@ int main(){
         m.releaseAll();CHECK(r.idle()&&changes>50);
         p=PadState{};run(m,p,1);r.take();run(m,p,1);CHECK(r.take().empty()&&r.idle());
     }
+    // ---- Action layers. One base set, layers 2, 3 and 4 (preset id + 1), and one layer of another set.
+    const std::string layerSets="actions { Base { } Other { } } action_layers { L1 { parent_set_name Base } L2 { parent_set_name Base } L3 { parent_set_name Base } O1 { parent_set_name Other } } ";
+    const auto over=[](const std::string& more=""){return "layer 1 "+more;};
+    const std::string layered=layerSets
+        +group(1,"four_buttons",in("button_a",bind("key_press A"))+in("button_b",bind("key_press B"))+in("button_x",bind("key_press X"))+in("button_y",bind("key_press Y")))
+        +group(2,"switches",in("left_bumper",bind("controller_action hold_layer 2 0 0"))+in("right_bumper",bind("controller_action hold_layer 3 0 0"))
+            +in("button_menu",bind("controller_action add_layer 3 1 1"))+in("button_escape",bind("controller_action remove_layer 3 1 1")))
+        +group(3,"trigger",in("click",bind("controller_action hold_layer 2 0 0")))+group(4,"trigger",in("click",bind("controller_action add_layer 2 1 1")+bind("key_press T")))
+        +group(5,"joystick_mouse",in("click",bind("controller_action hold_layer 4 0 0")),"sensitivity 100")
+        +group(6,"dpad",in("dpad_up",bind("key_press 9"))+in("dpad_north",bind("controller_action CHANGE_PRESET 32766 1 1"))+in("dpad_south",bind("controller_action hold_layer 6 0 0")+bind("key_press 8")))
+        // L1: A replaced, X unbound, trigger and switches inherited as they are.
+        +group(11,"four_buttons",in("button_a",bind("key_press C"))+in("button_x",bind("controller_action empty_binding, , ")),over())
+        +group(12,"trigger","",over())+group(13,"switches","",over())
+        // L2: A and B replaced.
+        +group(21,"four_buttons",in("button_a",bind("key_press D"))+in("button_b",bind("key_press E")),over())
+        // L3: the left stick becomes a menu, with a mode shift of its own on the right stick.
+        +group(31,"radial_menu",in("touch_menu_button_1",bind("key_press 1"))+in("touch_menu_button_2",bind("key_press 2")),"touchmenu_button_fire_type 3")
+        +group(32,"four_buttons",in("button_b",bind("mode_shift right_joystick 33")),over())+group(33,"dpad",in("dpad_north",bind("key_press 5")))
+        +preset(0,"Base","1 \"button_diamond active\" 2 \"switch active\" 3 \"left_trigger active\" 4 \"right_trigger active\" 5 \"joystick active\" 6 \"dpad active\"")
+        +preset(1,"L1","11 \"button_diamond active\" 12 \"left_trigger active\" 13 \"switch active\"")+preset(2,"L2","21 \"button_diamond active\"")
+        +preset(3,"L3","31 \"joystick active\" 32 \"button_diamond active\" 33 \"right_joystick active modeshift\"")+group(41,"dpad",in("dpad_north",bind("controller_action CHANGE_PRESET 1 1 1"))+in("dpad_south",bind("controller_action hold_layer 6 0 0")))+group(42,"four_buttons",in("button_a",bind("key_press Q")))
+        +group(51,"four_buttons",in("button_a",bind("key_press R")),over())
+        +preset(4,"Other","41 \"dpad active\" 42 \"button_diamond active\"")+preset(5,"O1","51 \"button_diamond active\"");
+    const auto lp=build(layered);
+    {   // Held layer: replaced, unbound and inherited inputs; only what the profile can do is counted.
+        Recorder r;Mapper m(lp,r);PadState p;CHECK(m.unsupported().size()==1&&m.unsupported()[0].gap==Gap::actionSet);   // layer of the other set
+        p.lb=true;run(m,p,0.02);CHECK(m.layers()==1);
+        p.a=true;run(m,p,0.02);CHECK(r.take()=="+67");p.a=false;run(m,p,0.02);CHECK(r.take()=="-67");
+        p.x=p.y=true;run(m,p,0.02);CHECK(r.take()=="+89");p.x=p.y=false;run(m,p,0.02);CHECK(r.take()=="-89");
+        p.lb=false;run(m,p,0.02);CHECK(m.layers()==0);p.x=true;run(m,p,0.02);p.x=false;run(m,p,0.02);CHECK(r.take()=="+88 -88");
+    }
+    {   // An input already held finishes with the binding it started with.
+        Recorder r;Mapper m(lp,r);PadState p;
+        p.a=true;run(m,p,0.02);p.lb=true;run(m,p,0.05);CHECK(r.take()=="+65");
+        p.a=false;run(m,p,0.02);p.a=true;run(m,p,0.02);CHECK(r.take()=="-65 +67");
+        p.lb=false;run(m,p,0.05);CHECK(r.take().empty());p.a=false;run(m,p,0.02);p.a=true;run(m,p,0.02);CHECK(r.take()=="-67 +65");
+        m.releaseAll();CHECK(r.take()=="-65"&&r.idle());
+    }
+    {   // The trigger holding the layer keeps it, although the layer contains its source.
+        Recorder r;Mapper m(lp,r);PadState p;p.lt=1;run(m,p,0.5);CHECK(m.layers()==1);p.a=true;run(m,p,0.02);CHECK(r.take()=="+67");
+        p.lt=0;p.a=false;run(m,p,0.05);CHECK(m.layers()==0&&r.take()=="-67");
+    }
+    {   // Stack: last applied wins, applying again changes nothing, two holders of one layer.
+        Recorder r;Mapper m(lp,r);PadState p;const auto tapOf=[&](bool PadState::*b){p.*b=true;run(m,p,0.02);p.*b=false;run(m,p,0.02);return r.take();};
+        tapOf(&PadState::back);CHECK(m.layers()==1&&tapOf(&PadState::a)=="+68 -68"&&tapOf(&PadState::b)=="+69 -69"&&tapOf(&PadState::x)=="+88 -88");
+        p.lb=true;run(m,p,0.02);CHECK(m.layers()==2&&tapOf(&PadState::a)=="+67 -67"&&tapOf(&PadState::b)=="+69 -69"&&tapOf(&PadState::x).empty());
+        tapOf(&PadState::back);CHECK(tapOf(&PadState::a)=="+67 -67");                        // already active: keeps its place
+        p.lt=1;run(m,p,0.02);p.lb=false;run(m,p,0.02);CHECK(m.layers()==2&&tapOf(&PadState::a)=="+67 -67");   // still held by the trigger
+        p.lt=0;run(m,p,0.02);CHECK(m.layers()==1&&tapOf(&PadState::a)=="+68 -68");
+        m.releaseAll();CHECK(m.layers()==1);tapOf(&PadState::start);CHECK(m.layers()==0&&tapOf(&PadState::a)=="+65 -65");
+        p.rt=1;run(m,p,0.02);CHECK(m.layers()==1&&r.take()=="+84");p.rt=0;run(m,p,0.02);CHECK(m.layers()==1&&r.take()=="-84");   // applied, not held
+        p.rb=true;run(m,p,0.02);CHECK(m.layers()==2);m.releaseAll();CHECK(m.layers()==1);
+    }
+    {   // Changing action set clears every layer.
+        Recorder r;Mapper m(lp,r);PadState p;p.back=true;run(m,p,0.02);p.back=false;p.lb=true;run(m,p,0.02);CHECK(m.layers()==2);
+        p.up=true;run(m,p,0.05);CHECK(m.actionSet()==4&&m.layers()==0);
+        p=PadState{};run(m,p,0.02);r.take();p.down=true;run(m,p,0.02);p.a=true;run(m,p,0.02);CHECK(m.layers()==1&&r.take()=="+82");   // layer of this set
+    }
+    {   // A stick click holding a layer that turns this same stick into a menu.
+        Recorder r;Mapper m(lp,r);PadState p;
+        p.ls=true;run(m,p,0.3);CHECK(m.layers()==1&&m.menus()[0].open&&!m.menus()[1].open);
+        p.ly=1;run(m,p,0.1);CHECK(r.take()=="+49"&&r.moves==0&&m.menus()[0].highlight==1);p.ly=0;run(m,p,0.05);CHECK(r.take()=="-49"&&m.menus()[0].open);
+        p.b=true;run(m,p,0.02);p.ry=1;run(m,p,0.05);CHECK(r.take()=="+53");p.b=false;run(m,p,0.02);CHECK(r.take()=="-53");      // mode shift defined by the layer
+        p.ry=0;p.ls=false;run(m,p,0.05);CHECK(m.layers()==0&&!m.menus()[0].open);p.lx=1;run(m,p,0.1);CHECK(r.moves>0&&r.idle());
+    }
+    {   // What a drawing host sees.
+        Recorder r;Mapper m(profile,r);PadState p;run(m,p,0.05);const unsigned v=m.menuVersion();CHECK(!m.menus()[0].open&&!m.menus()[1].open);
+        p.lb=true;m.tick(p,dt);CHECK(m.menus()[0].open&&m.menus()[1].open&&m.menus()[0].entries.size()==2&&m.menus()[1].entries.size()==4&&m.menuVersion()>v);
+        CHECK(m.menus()[1].entries[2]&&m.menus()[1].entries[2]->name=="touch_menu_button_3"&&m.menus()[1].highlight==0);
+        p.rx=1;run(m,p,0.1);CHECK(m.menus()[1].highlight==2);const unsigned w=m.menuVersion();run(m,p,0.5);CHECK(m.menuVersion()==w);
+        m.releaseAll();CHECK(!m.menus()[0].open&&!m.menus()[1].open&&m.menuVersion()>w&&r.idle());
+        const auto q=build("actions { One { } } "+group(1,"radial_menu",in("touch_menu_button_2",bind("key_press 2"))+in("touch_menu_button_0",bind("key_press 7")),"touchmenu_button_fire_type 3")+preset(0,"One","1 \"joystick active\""));
+        Mapper n(q,r);PadState o;CHECK(n.unsupported().size()==1&&n.unsupported()[0].gap==Gap::source);   // centre entry: not on a stick
+        run(n,o,0.05);CHECK(!n.menus()[0].open);o.lx=0.4;run(n,o,0.05);CHECK(n.menus()[0].open&&n.menus()[0].entries.size()==2&&!n.menus()[0].entries[0]&&n.menus()[0].highlight==0);   // own menu: once pushed
+    }
+    {   // Names of the entries: user, profile, native action title, key.
+        const std::string text="controller_mappings { version 3 actions { Play { Button { jump \"#j\" duck_low \"\" } } } localization { english { j Jump lab Labelled } french { j Sauter } } "
+            +group(7,"radial_menu",in("touch_menu_button_1",bind("key_press DASH"))+"touch_menu_button_2 { activators { Full_Press { bindings { "+bind("key_press LEFT_SHIFT")+"} } Full_Press { bindings { "+bind("key_press F4")+"} } Long_Press { bindings { "+bind("key_press Z")+"} } } } "+in("touch_menu_button_3",bind("key_press A, #lab, , "))
+                +in("touch_menu_button_4",bind("game_action Play jump"))+in("touch_menu_button_5",bind("game_action Play duck_low"))+in("touch_menu_button_6",bind("key_press B, Mine, , "))+in("touch_menu_button_7","")+in("click",bind("key_press C")))
+            +group(8,"radial_menu",in("touch_menu_button_1",bind("key_press PAGE_UP, Named, , ")))
+            +preset(0,"Play","7 \"joystick active\" 8 \"right_joystick active\"")+" }";
+        Document doc;ParseError e;std::vector<Diagnostic> d;CHECK(parse(text,doc,e));const auto q=compile(doc,d);CHECK(q);
+        LabelFile file;CHECK(parseLabels("\xEF\xBB\xBF; names\r\n[7]\r\n6 = \xC3\x89nergie\r\n1=\n",file).empty()&&file.size()==1);
+        const MenuLabels l=menuLabels(doc,*q,file,"french");const auto& in7=q->active(0,Source::leftJoystick)->inputs;
+        const char* expected[]={"-","Shift + F4","Labelled","Sauter","Duck low","\xC3\x89nergie","7"};
+        CHECK(l.text.size()==8);for(std::size_t i=0;i<7;++i)CHECK(l.text.at(&in7[i])==expected[i]);
+        CHECK(l.missing.find("; Play, left stick\n[7]\n1 = -\n2 = Shift + F4\n3 = Labelled\n")!=std::string::npos&&l.missing.find("[8]")==std::string::npos);
+        LabelFile again;CHECK(parseLabels(l.missing,again).empty()&&again.size()==7);             // itself a valid file
+        CHECK(menuLabels(doc,*q,again,"").missing.empty()&&menuLabels(doc,*q,file,"german").text.at(&in7[3])=="Jump");
+        CHECK(parseLabels("1 = early\n[x]\n1 = lost\n[7\n[7]\n0 = a\n65 = a\nz = a\n1\n1 = a\n1 = b\n2 = "+std::string(121,'x')+"\n",file).size()==10&&file.size()==1);
+        CHECK(parseLabels(std::string(70000,' '),file).size()==1);
+    }
+    {   // Random pads with layers: nothing left held, no runaway stack.
+        std::uint64_t x=0xA0761D6478BD642Full;
+        const auto next=[&]{x^=x<<13;x^=x>>7;x^=x<<17;return x;};
+        Recorder r;Mapper m(lp,r);PadState p;std::size_t most=0,sets=0,last=m.actionSet();
+        for(unsigned i=0;i<200000;++i){
+            bool* b[]={&p.a,&p.b,&p.x,&p.y,&p.start,&p.back,&p.lb,&p.rb,&p.ls,&p.rs,&p.up,&p.down};
+            double* f[]={&p.lx,&p.ly,&p.rx,&p.ry,&p.lt,&p.rt};
+            if(next()%3==0){bool& t=*b[next()%12];t=!t;}
+            if(next()%3==0)*f[next()%6]=static_cast<double>(next()%2001)/1000.0-1.0;
+            m.tick(p,static_cast<double>(next()%20)/1000.0);CHECK(m.layers()<=3);most=std::max(most,m.layers());
+            if(m.actionSet()!=last){last=m.actionSet();++sets;}
+            if(next()%997==0){m.releaseAll();CHECK(r.idle());}
+            if(r.log.size()>4096)r.log.clear();
+        }
+        m.releaseAll();CHECK(r.idle()&&most==3&&sets>500);
+        p=PadState{};run(m,p,1);r.take();run(m,p,1);CHECK(r.take().empty()&&r.idle());
+    }
     {   // Hostile numbers do not break the arithmetic.
         Recorder r;Mapper m(profile,r);PadState p;p.lx=1e300;p.ly=-1e300;p.rx=p.ry=0;p.rb=true;
         run(m,p,0.1);m.tick(p,-5);m.tick(p,1e9);p.lx=std::nan("");p.ly=std::nan("");p.rx=std::nan("");run(m,p,0.1);

@@ -2,13 +2,14 @@
 
 [English](../en/CONFIGURATION.md) · [Accueil](../../README.md)
 
-Trois fichiers, tous placés à côté de la DLL. Seul le premier est nécessaire.
+Quatre fichiers, tous placés à côté de la DLL. Seul le premier est nécessaire.
 
 | Fichier | Rôle |
 |---|---|
 | `*.vdf` | Le profil Steam Input : c'est lui qui définit les commandes |
 | `keyb-mapping.ini` | Options (facultatif) |
 | `native-actions.ini` | Touches équivalentes aux actions propres au jeu (seulement si le profil en utilise) |
+| `menu-labels.ini` | Noms affichés dans les menus radiaux (facultatif) |
 
 ## Trouver un profil
 
@@ -46,6 +47,10 @@ DeadZonePercent=24
 ; 1 cache la vraie manette au jeu quand le profil n'utilise que le clavier et
 ; la souris, 0 la laisse visible
 HidePad=1
+; Menus radiaux à l'écran : 1 oui, 0 non
+MenuOverlay=1
+; Taille d'un menu, en pour cent de la hauteur du jeu (20 à 90)
+MenuSize=50
 ```
 
 `CursorSpeed` est multiplié par la sensibilité écrite dans le profil (100 = inchangé).
@@ -78,6 +83,26 @@ Une action sans équivalent reste inactive. Rien n'est deviné.
 
 **Noms des touches :** `A` à `Z`, `0` à `9`, `F1` à `F12`, `SPACE`, `RETURN`, `ESCAPE`, `TAB`, `BACKSPACE`, `INSERT`, `DELETE`, `HOME`, `END`, `PAGE_UP`, `PAGE_DOWN`, `UP_ARROW`, `DOWN_ARROW`, `LEFT_ARROW`, `RIGHT_ARROW`, `LEFT_SHIFT`, `RIGHT_SHIFT`, `LEFT_CONTROL`, `RIGHT_CONTROL`, `LEFT_ALT`, `RIGHT_ALT`, `DASH`, `EQUALS`, `COMMA`, `PERIOD`, `SEMICOLON`, `FORWARD_SLASH`, `BACKSLASH`, `LEFT_BRACKET`, `RIGHT_BRACKET`, `SINGLE_QUOTE`, `BACK_TICK`, `KEYPAD_0` à `KEYPAD_9`, `KEYPAD_PLUS`, `KEYPAD_DASH`, `KEYPAD_ENTER`. **Souris :** `LEFT`, `RIGHT`, `MIDDLE`, `BACK`, `FORWARD`. **Molette :** `SCROLL_UP`, `SCROLL_DOWN`, `SCROLL_LEFT`, `SCROLL_RIGHT`.
 
+## Menus radiaux : `menu-labels.ini`
+
+Un menu s'affiche tant que vous tenez le bouton qui l'ouvre. L'entrée visée est en couleur, et son nom est repris au centre. Un menu placé directement sur un stick s'affiche dès que vous poussez le stick. Quand les deux sticks ont un menu, ils s'affichent côte à côte.
+
+Les noms viennent, dans l'ordre :
+
+1. de `menu-labels.ini` ;
+2. du libellé écrit dans le profil ;
+3. du titre de l'action native, dans la langue de Wine si le profil la contient ;
+4. à défaut, de la touche envoyée.
+
+Beaucoup de profils n'ont pas de libellés. Dans ce cas, la DLL écrit `menu-labels.template.ini` : changez les noms à droite du signe égal, puis enregistrez-le sous le nom `menu-labels.ini`, en UTF-8.
+
+```ini
+; numéro du groupe dans le profil
+[19]
+1 = Base
+2 = Oxygène
+```
+
 ## Ce qui est pris en charge
 
 | Élément du profil | État |
@@ -87,11 +112,12 @@ Une action sans équivalent reste inactive. Rien n'est deviné.
 | Stick en souris, stick en croix | Oui |
 | Appuis normal, léger, long, double, au début, au relâchement ; répétition ; cycle | Oui |
 | Mode shifts, changement de jeu de commandes (action set), groupes de référence | Oui |
-| Menus radiaux sur un stick, quatre styles d'activation | Oui, **sans affichage à l'écran** |
+| Couches d'actions : appliquer, maintenir, retirer | Oui |
+| Menus radiaux sur un stick, quatre styles d'activation, affichage à l'écran | Oui |
 | Boutons, sticks et gâchettes de manette (`xinput_button`…) | Oui, si le jeu lit la manette par XInput |
 | Actions natives du jeu | Oui, avec `native-actions.ini` |
 | Fichiers de version 2 et 3 | Oui |
-| Couches d'actions (action layers), accords (chords) | Pas encore |
+| Accords (chords), menus tactiles | Pas encore |
 | Pavés tactiles, gyroscope, boutons arrière | Non : absents d'une manette XInput |
 | Commandes propres à Steam (capture, clavier virtuel…) | Non |
 
@@ -103,6 +129,8 @@ Valve ne documente pas tout le format. Ces règles viennent de l'observation de 
 
 - les entrées d'un menu radial tournent dans le sens horaire, la première en haut ;
 - les styles d'activation des menus sont numérotés de 0 à 3 dans l'ordre de la documentation de Valve ;
+- dans une couche, un groupe marqué `layer` ne remplace que les commandes qu'il définit ; sans cette marque, il remplace tout le groupe ;
+- une commande déjà tenue quand une couche s'applique garde son action jusqu'au relâchement ;
 - `CHANGE_PRESET 32766` désigne l'autre jeu de commandes quand il y en a exactement deux ;
 - l'appui normal attend la fin d'un appui long ou double possible, sauf si le profil le déclare non interruptible ; durées par défaut : 0,5 s et 0,3 s.
 
