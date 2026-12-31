@@ -12,7 +12,7 @@ find /userdata/roms/windows -name 'keyb-mapping-*.log' -mmin -60
 
 | Ligne | Signification |
 |---|---|
-| `keyB-mapping 0.6.1 64-bit exe=… relay=16/19 xinput_hooks=14` | La DLL est chargée, relaie 16 des 19 fonctions (les autres n'existent pas dans ce Wine) et a redirigé XInput |
+| `keyB-mapping 0.7.0 64-bit exe=… relay=16/19 xinput_hooks=14` | La DLL est chargée, relaie 16 des 19 fonctions (les autres n'existent pas dans ce Wine) et a redirigé XInput |
 | `profile x.vdf sets=2 bindings=79 usable=81` | Profil lu ; `usable` compte les commandes et les mouvements de stick exécutés |
 | `not performed: … x5` | Cinq éléments de ce type ne sont pas exécutés |
 | `profile x.vdf refused: …, line 12` | Fichier abîmé ou qui n'est pas un profil Steam Input |
@@ -20,7 +20,7 @@ find /userdata/roms/windows -name 'keyb-mapping-*.log' -mmin -60
 | `mapper idle: no usable profile` | Aucune commande utilisable : la DLL ne fait que relayer |
 | `pad 0 found` / `pad 0 gone` | Manette vue / perdue |
 | `foreground=1` / `foreground=0` | Le jeu est au premier plan ou non |
-| `alive … keys=… refused=0 menus=3` | Compteurs toutes les 10 secondes ; `refused` et `menu_failures` doivent rester à 0 ; `menus` compte les menus affichés |
+| `alive … keys=… refused=0 menus=3` | Compteurs toutes les 10 secondes ; `refused` et `menu_failures` doivent rester à 0 ; `menus` compte les menus affichés ; `menu_slowest_us` est le dessin le plus long, en microsecondes |
 | `menu names: … game_actions=36 … keys_only=1` | Origine des noms des menus ; `keys_only` compte les entrées sans nom connu |
 
 ## Aucun journal
@@ -75,6 +75,7 @@ Réglez `CursorSpeed` dans `keyb-mapping.ini`. Si le curseur bouge seul, augment
 - **`menus=0` dans le journal :** aucun menu n'a été ouvert, ou `MenuOverlay=0` dans `keyb-mapping.ini`. Vérifiez que le profil contient un menu radial sur un stick.
 - **`menus` augmente, mais rien à l'écran :** le jeu recouvre le menu. Passez-le en fenêtré sans bordure plutôt qu'en plein écran exclusif.
 - **`menu_failures` augmente :** la fenêtre n'a pas pu être créée. Signalez-le.
+- **Une trace reste un instant derrière une part qui bouge :** le jeu n'a pas encore redessiné cet endroit. Si cela vous gêne, mettez `MenuAnimation=0`.
 
 Les commandes du menu fonctionnent même sans affichage : la première entrée est en haut, les suivantes dans le sens horaire.
 

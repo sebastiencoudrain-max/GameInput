@@ -65,6 +65,8 @@ Rumble is passed to the real pad. Only the first pad found is translated; the ot
 
 The menus are drawn in separate windows placed above the game (`src/overlay.hpp`). They are created the first time a menu opens, never take the keyboard nor the mouse, and let clicks through. The outside of the disc is cut out, without gradual transparency: no compositor is needed.
 
+The wheel itself is computed in `src/wheel.hpp`, which contains no Windows call and is tested separately. The names are drawn once per menu, then reused. An image is computed only while something moves: a menu at rest costs nothing. If three images in a row take more than 25 ms, the motion is skipped.
+
 The display functions of the game (Direct3D, Vulkan, OpenGL) are not touched. In return, a game in **exclusive** full screen may cover the menus: use the borderless window mode then.
 
 ## 7. Safety
@@ -79,5 +81,5 @@ The display functions of the game (Direct3D, Vulkan, OpenGL) are not touched. In
 ## What is tested
 
 - **Engine:** portable tests with AddressSanitizer and UndefinedBehaviorSanitizer, including damaged files and hundreds of thousands of random pad states.
-- **DLL:** 36 scenarios under Wine, 32 and 64-bit, with a test program and a scripted pad: `xinput1_3`, `xinput1_4` and `xinput9_1_0`, linked to the game or loaded later, pad remapped, hidden or left visible, `version.dll` loaded late, menu opened by a layer, no profile, no Wine setting. `xinput1_1` and `xinput1_2` are not covered.
+- **DLL:** 38 scenarios under Wine, 32 and 64-bit, with a test program and a scripted pad: `xinput1_3`, `xinput1_4` and `xinput9_1_0`, linked to the game or loaded later, pad remapped, hidden or left visible, `version.dll` loaded late, menu opened by a layer, no profile, no Wine setting. `xinput1_1` and `xinput1_2` are not covered.
 - **Not tested automatically:** real pads, real games, Proton, Windows.

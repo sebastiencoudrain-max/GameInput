@@ -51,6 +51,10 @@ HidePad=1
 MenuOverlay=1
 ; Taille d'un menu, en pour cent de la hauteur du jeu (20 à 90)
 MenuSize=50
+; Couleur de l'entrée visée, comme sur le web (rouge, vert, bleu)
+MenuColor=FFB938
+; 1 : les parts bougent, 0 : elles changent d'un coup
+MenuAnimation=1
 ```
 
 `CursorSpeed` est multiplié par la sensibilité écrite dans le profil (100 = inchangé).
@@ -87,7 +91,7 @@ Vous pouvez ajouter des lignes pour des touches que le profil n'appelle pas par 
 
 ## Menus radiaux
 
-Un menu s'affiche tant que vous tenez le bouton qui l'ouvre. L'entrée visée est en couleur, et son nom est repris au centre. Un menu placé directement sur un stick s'affiche dès que vous poussez le stick. Quand les deux sticks ont un menu, ils s'affichent côte à côte.
+Un menu s'affiche tant que vous tenez le bouton qui l'ouvre. L'entrée visée se détache de la roue et s'éclaire ; son nom est repris au centre. Un menu placé directement sur un stick s'affiche dès que vous poussez le stick. Quand les deux sticks ont un menu, ils s'affichent côte à côte.
 
 ### Les noms sont trouvés automatiquement
 

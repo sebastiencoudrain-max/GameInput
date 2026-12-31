@@ -51,6 +51,10 @@ HidePad=1
 MenuOverlay=1
 ; Size of a menu, in percent of the height of the game (20 to 90)
 MenuSize=50
+; Colour of the entry you aim at, as on the web (red, green, blue)
+MenuColor=FFB938
+; 1: the pieces move, 0: they change at once
+MenuAnimation=1
 ```
 
 `CursorSpeed` is multiplied by the sensitivity written in the profile (100 = unchanged).
@@ -87,7 +91,7 @@ You can add lines for keys that the profile does not call by an action, for exam
 
 ## Radial menus
 
-A menu is shown as long as you hold the button that opens it. The entry you aim at is coloured, and its name is repeated in the centre. A menu placed directly on a stick is shown once you push the stick. When both sticks have a menu, they are shown side by side.
+A menu is shown as long as you hold the button that opens it. The entry you aim at slides out of the wheel and lights up; its name is repeated in the centre. A menu placed directly on a stick is shown once you push the stick. When both sticks have a menu, they are shown side by side.
 
 ### Names are found automatically
 

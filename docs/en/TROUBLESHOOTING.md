@@ -12,7 +12,7 @@ find /userdata/roms/windows -name 'keyb-mapping-*.log' -mmin -60
 
 | Line | Meaning |
 |---|---|
-| `keyB-mapping 0.6.1 64-bit exe=… relay=16/19 xinput_hooks=14` | The DLL is loaded, relays 16 of the 19 functions (the others do not exist in this Wine) and has redirected XInput |
+| `keyB-mapping 0.7.0 64-bit exe=… relay=16/19 xinput_hooks=14` | The DLL is loaded, relays 16 of the 19 functions (the others do not exist in this Wine) and has redirected XInput |
 | `profile x.vdf sets=2 bindings=79 usable=81` | Profile read; `usable` counts the controls and stick movements performed |
 | `not performed: … x5` | Five elements of this kind are not performed |
 | `profile x.vdf refused: …, line 12` | Damaged file, or not a Steam Input profile |
@@ -20,7 +20,7 @@ find /userdata/roms/windows -name 'keyb-mapping-*.log' -mmin -60
 | `mapper idle: no usable profile` | No usable control: the DLL only relays |
 | `pad 0 found` / `pad 0 gone` | Pad seen / lost |
 | `foreground=1` / `foreground=0` | The game is in front or not |
-| `alive … keys=… refused=0 menus=3` | Counters every 10 seconds; `refused` and `menu_failures` must stay at 0; `menus` counts the menus shown |
+| `alive … keys=… refused=0 menus=3` | Counters every 10 seconds; `refused` and `menu_failures` must stay at 0; `menus` counts the menus shown; `menu_slowest_us` is the longest drawing, in microseconds |
 | `menu names: … game_actions=36 … keys_only=1` | Where the names of the menus come from; `keys_only` counts the entries without a known name |
 
 ## No journal
@@ -75,6 +75,7 @@ Set `CursorSpeed` in `keyb-mapping.ini`. If the cursor moves by itself, raise `D
 - **`menus=0` in the journal:** no menu was opened, or `MenuOverlay=0` in `keyb-mapping.ini`. Check that the profile has a radial menu on a stick.
 - **`menus` increases, but nothing on screen:** the game covers the menu. Use the borderless window mode rather than exclusive full screen.
 - **`menu_failures` increases:** the window could not be created. Report it.
+- **A trace stays for an instant behind a moving piece:** the game has not redrawn that spot yet. If it bothers you, set `MenuAnimation=0`.
 
 The controls of the menu work even without display: the first entry is at the top, the others follow clockwise.
 

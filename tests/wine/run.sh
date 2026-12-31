@@ -60,6 +60,8 @@ for arch in x64 x86; do
     want '{menus 1}'; want 'menu names: given=0 profile=1 game_actions=3 other_profiles=0 keys_only=0'; never 'menu-labels.template.ini'; verdict
     play menu-off dynamic game "$both" menu.vdf no-menu/keyb-mapping.ini
     never '{menus'; want '[key 32]'; never 'menu names'; verdict
+    play menu-still dynamic game "$both" menu.vdf still-menu/keyb-mapping.ini
+    want '{menus 1}'; want '[key 32]'; want '{menus 0}'; want 'MenuColor refused'; verdict
     play no-profile dynamic game "$both"
     want 'idle'; never '{menus'; want 'b=1000'; never '[key'; never '[click]'; verdict
     play late late game "$both" keys.vdf                  # documented limit: this game keeps the real pad

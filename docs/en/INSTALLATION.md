@@ -4,7 +4,7 @@
 
 ## What you need
 
-- The [keyB-mapping](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/keyb-mapping-0.6.1) archive, unpacked.
+- The [keyB-mapping](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/keyb-mapping-0.7.0) archive, unpacked.
 - A pad that Wine presents through XInput. The journal says `pad 0 found` when it is seen.
 - The game folder, writable. For a packed game (`.wsquashfs`), add the files to the `.pc` folder before packing; this case is untested.
 - A Steam Input profile (`.vdf`): see [Configuration](CONFIGURATION.md).

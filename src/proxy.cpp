@@ -272,7 +272,14 @@ void work(){
         !padOutput?"real":mode==virtualPad?"virtual":mode==hidden?"hidden":"real");
     presented.mode=get?mode:passThrough;
     if(!get)return;
-    Overlay* overlay=setting(L"MenuOverlay",1,0,1)?new Overlay(module_,setting(L"MenuSize",50,20,90)):nullptr;   // never freed: its thread uses it
+    OverlayStyle style;style.percent=setting(L"MenuSize",50,20,90);style.animated=setting(L"MenuAnimation",1,0,1)!=0;
+    wchar_t colour[16]{};GetPrivateProfileStringW(L"KeyBMapping",L"MenuColor",L"",colour,16,ini.c_str());
+    if(*colour){
+        const wchar_t* digits=*colour==L'#'?colour+1:colour;
+        if(std::wcslen(digits)==6&&std::wcsspn(digits,L"0123456789abcdefABCDEF")==6)style.colour=static_cast<std::uint32_t>(std::wcstoul(digits,nullptr,16));
+        else note("MenuColor refused: six hexadecimal digits expected, for example FFB938");
+    }
+    Overlay* overlay=setting(L"MenuOverlay",1,0,1)?new Overlay(module_,style):nullptr;   // never freed: its thread uses it
     unsigned drawn=0;
     Win32Output output;Mapper mapper(chosen.profile,output,options,std::move(actions));
     LARGE_INTEGER frequency{},last{},now{};QueryPerformanceFrequency(&frequency);QueryPerformanceCounter(&last);
@@ -281,7 +288,7 @@ void work(){
         Sleep(8);QueryPerformanceCounter(&now);
         const double dt=static_cast<double>(now.QuadPart-last.QuadPart)/static_cast<double>(frequency.QuadPart);last=now;
         beat+=dt;
-        if(beat>=10){beat=0;note("alive pad=%d foreground=%d set=%zu layers=%zu keys=%lu buttons=%lu wheel=%lu moves=%lu refused=%lu menus=%ld menu_failures=%ld",slot,front,set,mapper.layers(),output.keys,output.buttons,output.wheels,output.moves,output.refused,overlay?overlay->shown():0L,overlay?overlay->failures():0L);}
+        if(beat>=10){beat=0;note("alive pad=%d foreground=%d set=%zu layers=%zu keys=%lu buttons=%lu wheel=%lu moves=%lu refused=%lu menus=%ld menu_failures=%ld menu_frames=%ld menu_slowest_us=%ld",slot,front,set,mapper.layers(),output.keys,output.buttons,output.wheels,output.moves,output.refused,overlay?overlay->shown():0L,overlay?overlay->failures():0L,overlay?overlay->frames():0L,overlay?overlay->slowest():0L);}
         const int f=foreground();if(f!=front){front=f;note("foreground=%d",f);}
         RawState raw{};
         if(slot>=0&&get(static_cast<DWORD>(slot),&raw)!=ERROR_SUCCESS){note("pad %d gone",slot);slot=-1;presented.slot=-1;scan=0;mapper.releaseAll();present(overlay,mapper,labels,drawn);}

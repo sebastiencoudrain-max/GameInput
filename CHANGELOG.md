@@ -1,6 +1,11 @@
 # Changelog
 
-## 0.6.1 — experimental / expérimental, first published version / première version publiée
+## 0.7.0 — experimental / expérimental, first published version / première version publiée
+
+- **EN:** redrawn radial menus. The entry you aim at slides out of the wheel, takes the accent colour and leaves its slot lit; an arc in the centre follows the stick. New options `MenuColor` and `MenuAnimation`. Menus already seen open at once.
+- **FR :** menus radiaux redessinés. L'entrée visée se détache de la roue, prend la couleur choisie et laisse son emplacement éclairé ; un arc au centre suit le stick. Nouvelles options `MenuColor` et `MenuAnimation`. Les menus déjà vus s'ouvrent aussitôt.
+
+## 0.6.1 — experimental / expérimental
 
 - **EN:** the names of the radial menus are found automatically: labels of the profile, actions of the game listed in `native-actions.ini`, other profiles of the folder. Nothing has to be filled in; `menu-labels.ini` remains as an option. Ready-to-use Oxygen Not Included guide.
 - **FR :** les noms des menus radiaux sont trouvés automatiquement : libellés du profil, actions du jeu listées dans `native-actions.ini`, autres profils du dossier. Rien n'est à remplir ; `menu-labels.ini` reste possible. Guide Oxygen Not Included prêt à l'emploi.

@@ -2,7 +2,7 @@
 
 [English](#english) · [Français](#français) · [keyB-mapping](../../README.md)
 
-![Radial menus of the ONIsuff profile](menus.png)
+![Radial menus of the ONIsuff profile](menus.gif)
 
 *Menus of the ONIsuff profile while LB is held, captured over a test program. / Menus du profil ONIsuff en tenant LB, capturés au-dessus d'un programme de test.*
 
@@ -14,7 +14,7 @@ Outside Steam, Oxygen Not Included does not use the pad by itself. keyB-mapping 
 
 ### 1. Download
 
-1. **keyB-mapping:** `keyb-mapping-0.6.1.zip` from the [release page](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/keyb-mapping-0.6.1).
+1. **keyB-mapping:** `keyb-mapping-0.7.0.zip` from the [release page](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/keyb-mapping-0.7.0).
 2. **The profile:** open <https://www.steaminputdb.com/config/3795487720> (ONIsuff, for Xbox 360 pads) and click **Download .vdf**. The profile belongs to its author and is not included in the archive.
 
 ### 2. Copy three files next to `OxygenNotIncluded.exe`
@@ -83,9 +83,9 @@ More in [Troubleshooting](../../docs/en/TROUBLESHOOTING.md). To remove everythin
 
 ### What was checked
 
-- **In the game, on Batocera, by the maintainer:** version 0.5.0 with ONIsuff. Cursor, clicks, zoom, radial menus (without display) and the switch between sets.
-- **Under Wine 9.0 with a simulated pad:** the menus on screen with their names, and the official profile.
-- **Not yet confirmed in the game:** the menus on screen (new since 0.6.0), and the official profile. Feedback is welcome.
+- **In the game, on Batocera, by the maintainer:** version 0.6.1 with ONIsuff. Cursor, clicks, zoom, radial menus on screen and the switch between sets.
+- **Under Wine 9.0 with a simulated pad:** the redrawn wheel of 0.7.0, and the official profile.
+- **Not yet confirmed in the game:** the redrawn wheel of 0.7.0, and the official profile. Feedback is welcome.
 
 ## Français
 
@@ -95,7 +95,7 @@ Hors de Steam, Oxygen Not Included n'utilise pas la manette par lui-même. keyB-
 
 ### 1. Télécharger
 
-1. **keyB-mapping :** `keyb-mapping-0.6.1.zip` sur la [page de la release](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/keyb-mapping-0.6.1).
+1. **keyB-mapping :** `keyb-mapping-0.7.0.zip` sur la [page de la release](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/keyb-mapping-0.7.0).
 2. **Le profil :** ouvrez <https://www.steaminputdb.com/config/3795487720> (ONIsuff, pour manettes Xbox 360) et cliquez sur **Download .vdf**. Le profil appartient à son auteur et n'est pas inclus dans l'archive.
 
 ### 2. Copier trois fichiers à côté de `OxygenNotIncluded.exe`
@@ -164,6 +164,6 @@ Plus de détails dans [Dépannage](../../docs/fr/DEPANNAGE.md). Pour tout retire
 
 ### Ce qui a été vérifié
 
-- **Dans le jeu, sur Batocera, par le mainteneur :** la version 0.5.0 avec ONIsuff. Curseur, clics, zoom, menus radiaux (sans affichage) et bascule entre les jeux de commandes.
-- **Sous Wine 9.0 avec une manette simulée :** les menus à l'écran avec leurs noms, et le profil officiel.
-- **Pas encore confirmé dans le jeu :** les menus à l'écran (nouveaux depuis la 0.6.0), et le profil officiel. Vos retours sont les bienvenus.
+- **Dans le jeu, sur Batocera, par le mainteneur :** la version 0.6.1 avec ONIsuff. Curseur, clics, zoom, menus radiaux à l'écran et bascule entre les jeux de commandes.
+- **Sous Wine 9.0 avec une manette simulée :** la roue redessinée de la 0.7.0, et le profil officiel.
+- **Pas encore confirmé dans le jeu :** la roue redessinée de la 0.7.0, et le profil officiel. Vos retours sont les bienvenus.

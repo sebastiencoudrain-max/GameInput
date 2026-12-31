@@ -21,7 +21,7 @@ jobs:
       - name: Engine tests (ASan and UBSan, GCC and Clang)
         run: |
           set -eu
-          for cxx in g++ clang++; do for test in vdf profile mapper; do
+          for cxx in g++ clang++; do for test in vdf profile mapper wheel; do
             $cxx -std=c++17 -DNDEBUG -O1 -g -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-sanitize-recover=all "tests/${test}_tests.cpp" -o "$RUNNER_TEMP/$test"
             "$RUNNER_TEMP/$test"
           done; done

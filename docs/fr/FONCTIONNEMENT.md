@@ -65,6 +65,8 @@ Les vibrations sont transmises à la vraie manette. Seule la première manette t
 
 Les menus sont dessinés dans des fenêtres à part, posées au-dessus du jeu (`src/overlay.hpp`). Elles sont créées à la première ouverture d'un menu, ne prennent jamais le clavier ni la souris, et laissent passer les clics. L'extérieur du disque est découpé, sans transparence progressive : aucun compositeur n'est nécessaire.
 
+La roue elle-même est calculée dans `src/wheel.hpp`, qui ne contient aucun appel à Windows et se teste à part. Les noms sont dessinés une fois par menu, puis réutilisés. Une image n'est calculée que si quelque chose bouge : un menu au repos ne coûte rien. Si trois images de suite prennent plus de 25 ms, le mouvement est abandonné.
+
 Les fonctions d'affichage du jeu (Direct3D, Vulkan, OpenGL) ne sont pas touchées. En contrepartie, un jeu en plein écran **exclusif** peut recouvrir les menus : utilisez alors le mode fenêtré sans bordure.
 
 ## 7. Sécurité
@@ -79,5 +81,5 @@ Les fonctions d'affichage du jeu (Direct3D, Vulkan, OpenGL) ne sont pas touchée
 ## Ce qui est testé
 
 - **Moteur :** tests portables avec AddressSanitizer et UndefinedBehaviorSanitizer, dont des fichiers abîmés et des centaines de milliers d'états de manette aléatoires.
-- **DLL :** 36 scénarios sous Wine, en 32 et 64 bits, avec un programme de test et une manette simulée : `xinput1_3`, `xinput1_4` et `xinput9_1_0`, liées au jeu ou chargées plus tard, manette remappée, cachée ou laissée visible, `version.dll` chargée tardivement, menu ouvert par une couche, absence de profil, absence de réglage Wine. `xinput1_1` et `xinput1_2` ne sont pas couvertes.
+- **DLL :** 38 scénarios sous Wine, en 32 et 64 bits, avec un programme de test et une manette simulée : `xinput1_3`, `xinput1_4` et `xinput9_1_0`, liées au jeu ou chargées plus tard, manette remappée, cachée ou laissée visible, `version.dll` chargée tardivement, menu ouvert par une couche, absence de profil, absence de réglage Wine. `xinput1_1` et `xinput1_2` ne sont pas couvertes.
 - **Non testé automatiquement :** les vraies manettes, les vrais jeux, Proton, Windows.
