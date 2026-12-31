@@ -1,0 +1,7 @@
+"controller_mappings" { "version" "3"
+ "actions" { "Play" { "Button" { "jump" "#jump" "fire" "#fire" } } }
+ "localization" { "english" { "jump" "Jump" "fire" "Fire" } }
+ "group" { "id" "0" "mode" "four_buttons" "inputs" {
+  "button_a" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Play fire" } } } }
+  "button_x" { "activators" { "Full_Press" { "bindings" { "binding" "game_action Play jump" } } } } } }
+ "preset" { "id" "0" "name" "Play" "group_source_bindings" { "0" "button_diamond active" } } }

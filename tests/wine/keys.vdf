@@ -1,0 +1,3 @@
+"controller_mappings" { "version" "2"
+ "group" { "id" "0" "mode" "four_buttons" "bindings" { "button_a" "mouse_button LEFT" "button_x" "key_press G" } }
+ "group_source_bindings" { "0" "button_diamond active" } }

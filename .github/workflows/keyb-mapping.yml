@@ -1,0 +1,47 @@
+name: keyB-mapping
+on:
+  push:
+    branches: [keyB-mapping]
+  pull_request:
+    branches: [keyB-mapping]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  engine:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Documentation and generated files
+        run: |
+          python3 -I tools/check_docs.py
+          python3 -I tools/generate_exports.py
+          git diff --exit-code
+      - name: Engine tests (ASan and UBSan, GCC and Clang)
+        run: |
+          set -eu
+          for cxx in g++ clang++; do for test in vdf profile mapper; do
+            $cxx -std=c++17 -DNDEBUG -O1 -g -Wall -Wextra -Werror -pedantic -fsanitize=address,undefined -fno-sanitize-recover=all "tests/${test}_tests.cpp" -o "$RUNNER_TEMP/$test"
+            "$RUNNER_TEMP/$test"
+          done; done
+  dll:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sudo dpkg --add-architecture i386
+          sudo apt-get update -q
+          sudo apt-get install -y -q --no-install-recommends g++-mingw-w64-x86-64 g++-mingw-w64-i686 wine wine64 wine32:i386 xvfb xauth
+      - name: Build x64 and x86
+        run: tools/build.sh dist
+      - name: Integration tests under Wine
+        run: tests/wine/run.sh dist
+      - name: Checksums
+        run: cd dist && sha256sum x64/keyb-mapping.dll x86/keyb-mapping.dll | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: keyB-mapping
+          path: dist
+          if-no-files-found: error

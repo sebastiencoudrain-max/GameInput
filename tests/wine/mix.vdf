@@ -1,0 +1,8 @@
+"controller_mappings" { "version" "3"
+ "group" { "id" "0" "mode" "four_buttons" "inputs" {
+  "button_a" { "activators" { "Full_Press" { "bindings" { "binding" "xinput_button B" } } } }
+  "button_x" { "activators" { "Full_Press" { "bindings" { "binding" "key_press G" } } } }
+  "button_b" { "activators" { "Full_Press" { "bindings" { "binding" "mouse_button LEFT" } } } } } }
+ "group" { "id" "1" "mode" "trigger" "settings" { "output_trigger" "1" } }
+ "group" { "id" "2" "mode" "joystick_move" }
+ "preset" { "id" "0" "name" "Default" "group_source_bindings" { "0" "button_diamond active" "1" "left_trigger active" "2" "joystick active" } } }
