@@ -10,7 +10,7 @@
 - **Never logged:** values must not reach the journal.
 - **Tests:** `tests/unified/vdf_tests.cpp` (synthetic fixtures only, no user profile is stored in this repository), including a deterministic 20 000-case mutation run, in the portable ASan/UBSan matrix.
 
-Not done yet: compilation to an internal immutable representation, active-group resolution, activators, outputs. Windows, Wine, Proton and physical behaviour are untested.
+Next step: the [profile compiler](VDF_PROFILE.md). Not done yet: activators, analog modes, layer stack, outputs. Windows, Wine, Proton and physical behaviour are untested.
 
 ## Français
 
@@ -22,4 +22,4 @@ Not done yet: compilation to an internal immutable representation, active-group 
 - **Jamais journalisé :** aucune valeur ne doit atteindre le journal.
 - **Tests :** `tests/unified/vdf_tests.cpp` (fixtures synthétiques uniquement, aucun profil d'utilisateur n'est stocké dans ce dépôt), dont 20 000 mutations déterministes, dans la matrice portable ASan/UBSan.
 
-Reste à faire : compilation vers une représentation interne immuable, résolution des groupes actifs, activators, sorties. Le comportement sous Windows, Wine, Proton et sur matériel n'est pas testé.
+Étape suivante : le [compilateur de profil](VDF_PROFILE.md). Reste à faire : activators, modes analogiques, pile de couches, sorties. Le comportement sous Windows, Wine, Proton et sur matériel n'est pas testé.
