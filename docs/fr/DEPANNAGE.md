@@ -12,7 +12,7 @@ find /userdata/roms/windows -name 'keyb-mapping-*.log' -mmin -60
 
 | Ligne | Signification |
 |---|---|
-| `keyB-mapping 0.6.0 64-bit exe=… relay=16/19 xinput_hooks=14` | La DLL est chargée, relaie 16 des 19 fonctions (les autres n'existent pas dans ce Wine) et a redirigé XInput |
+| `keyB-mapping 0.6.1 64-bit exe=… relay=16/19 xinput_hooks=14` | La DLL est chargée, relaie 16 des 19 fonctions (les autres n'existent pas dans ce Wine) et a redirigé XInput |
 | `profile x.vdf sets=2 bindings=79 usable=81` | Profil lu ; `usable` compte les commandes et les mouvements de stick exécutés |
 | `not performed: … x5` | Cinq éléments de ce type ne sont pas exécutés |
 | `profile x.vdf refused: …, line 12` | Fichier abîmé ou qui n'est pas un profil Steam Input |
@@ -21,7 +21,7 @@ find /userdata/roms/windows -name 'keyb-mapping-*.log' -mmin -60
 | `pad 0 found` / `pad 0 gone` | Manette vue / perdue |
 | `foreground=1` / `foreground=0` | Le jeu est au premier plan ou non |
 | `alive … keys=… refused=0 menus=3` | Compteurs toutes les 10 secondes ; `refused` et `menu_failures` doivent rester à 0 ; `menus` compte les menus affichés |
-| `menu-labels.ini names=37 refused=0` | Noms de menus lus ; `refused` compte les lignes incorrectes |
+| `menu names: … game_actions=36 … keys_only=1` | Origine des noms des menus ; `keys_only` compte les entrées sans nom connu |
 
 ## Aucun journal
 
@@ -80,7 +80,7 @@ Les commandes du menu fonctionnent même sans affichage : la première entrée e
 
 ## Le menu affiche des touches au lieu de noms
 
-Le profil n'a pas de libellés. Complétez `menu-labels.template.ini`, puis enregistrez-le sous le nom `menu-labels.ini` : voir [Menus radiaux](CONFIGURATION.md#menus-radiaux--menu-labelsini).
+Ni le profil, ni `native-actions.ini`, ni un autre profil du dossier ne disent ce que font ces touches. Ajoutez-les à `native-actions.ini`, par exemple `map = key_press M` : voir [Menus radiaux](CONFIGURATION.md#menus-radiaux).
 
 ## Signaler un problème
 

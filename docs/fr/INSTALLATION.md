@@ -4,6 +4,7 @@
 
 ## Ce qu'il faut
 
+- L'archive de [keyB-mapping](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/keyb-mapping-0.6.1), à décompresser.
 - Une manette que Wine présente en XInput. Le journal indique `pad 0 found` quand elle est vue.
 - Le dossier du jeu, modifiable. Pour un jeu compressé (`.wsquashfs`), ajoutez les fichiers au dossier `.pc` avant la compression ; ce cas n'a pas été testé.
 - Un profil Steam Input (`.vdf`) : voir [Configuration](CONFIGURATION.md).

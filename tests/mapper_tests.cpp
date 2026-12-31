@@ -362,14 +362,34 @@ int main(){
             +preset(0,"Play","7 \"joystick active\" 8 \"right_joystick active\"")+" }";
         Document doc;ParseError e;std::vector<Diagnostic> d;CHECK(parse(text,doc,e));const auto q=compile(doc,d);CHECK(q);
         LabelFile file;CHECK(parseLabels("\xEF\xBB\xBF; names\r\n[7]\r\n6 = \xC3\x89nergie\r\n1=\n",file).empty()&&file.size()==1);
-        const MenuLabels l=menuLabels(doc,*q,file,"french");const auto& in7=q->active(0,Source::leftJoystick)->inputs;
+        const NamedProfile me{&doc,q.get()};const ActionMap none;
+        const MenuLabels l=menuLabels(me,file,none,{},"french");const auto& in7=q->active(0,Source::leftJoystick)->inputs;
         const char* expected[]={"-","Shift + F4","Labelled","Sauter","Duck low","\xC3\x89nergie","7"};
-        CHECK(l.text.size()==8);for(std::size_t i=0;i<7;++i)CHECK(l.text.at(&in7[i])==expected[i]);
+        CHECK(l.text.size()==8);for(std::size_t k=0;k<7;++k)CHECK(l.text.at(&in7[k])==expected[k]);
+        CHECK(l.given==1&&l.own==4&&l.actions==0&&l.others==0&&l.keys==3);
         CHECK(l.missing.find("; Play, left stick\n[7]\n1 = -\n2 = Shift + F4\n3 = Labelled\n")!=std::string::npos&&l.missing.find("[8]")==std::string::npos);
         LabelFile again;CHECK(parseLabels(l.missing,again).empty()&&again.size()==7);             // itself a valid file
-        CHECK(menuLabels(doc,*q,again,"").missing.empty()&&menuLabels(doc,*q,file,"german").text.at(&in7[3])=="Jump");
+        CHECK(menuLabels(me,again,none,{},"").missing.empty()&&menuLabels(me,file,none,{},"german").text.at(&in7[3])=="Jump");
         CHECK(parseLabels("1 = early\n[x]\n1 = lost\n[7\n[7]\n0 = a\n65 = a\nz = a\n1\n1 = a\n1 = b\n2 = "+std::string(121,'x')+"\n",file).size()==10&&file.size()==1);
         CHECK(parseLabels(std::string(70000,' '),file).size()==1);
+    }
+    {   // Names found automatically: other uses of the key, actions of the game, other profiles.
+        const auto open=[](const std::string& text,Document& doc){ParseError e;std::vector<Diagnostic> d;CHECK(parse("controller_mappings { version 3 "+text+" }",doc,e));const auto p=compile(doc,d);CHECK(p);return p;};
+        Document mine,theirs;
+        const auto q=open(group(1,"radial_menu",in("touch_menu_button_1",bind("key_press F1"))+in("touch_menu_button_2",bind("key_press F2"))+in("touch_menu_button_3",bind("key_press F3"))
+                +"touch_menu_button_4 { activators { Full_Press { bindings { "+bind("key_press F4")+"} } Full_Press { bindings { "+bind("key_press LEFT_SHIFT")+"} } } } "
+                +in("touch_menu_button_5",bind("key_press 5"))+in("touch_menu_button_6",bind("key_press SPACE"))+in("touch_menu_button_7",bind("key_press X"))+in("touch_menu_button_8",bind("key_press B")+bind("controller_action hold_layer 9 0 0")))
+            +group(2,"four_buttons",in("button_a",bind("key_press SPACE, pause, , ")))+group(3,"four_buttons",in("button_a",bind("key_press 5, Weapon 5, , "))+in("button_b",bind("key_press X, Old, , ")))
+            +preset(0,"Default","1 \"joystick active\" 2 \"button_diamond active\" 3 \"button_diamond inactive\""),mine);
+        const auto o=open("actions { G { Button { fire_overlay \"#f\" } } } localization { english { f \"Fire Overlay\" } } "
+            +group(1,"four_buttons",in("button_a",bind("key_press 5, Fifth, , "))+in("button_b",bind("key_press F1, Wrong, , "))+in("button_x",bind("key_press 6, Six, , ")+bind("key_press 5, , ")))
+            +group(2,"four_buttons",in("button_a",bind("key_press X, Unused, , ")))+preset(0,"Default","1 \"button_diamond active\" 2 \"button_diamond inactive\""),theirs);
+        const ActionMap game=acts("ice_overlay = key_press F1\nfire_overlay=key_press F2\nmud_overlay = key_press F3\nall_overlay = key_press LEFT_SHIFT + key_press F4\nzoom = mouse_wheel SCROLL_UP\n");
+        const MenuLabels l=menuLabels({&mine,q.get()},{},game,{{&theirs,o.get()}},"english");const auto& in1=q->active(0,Source::leftJoystick)->inputs;
+        const char* expected[]={"Ice","Fire","Mud","All","Fifth","pause","X","B"};            // common word dropped, disabled groups never read
+        for(std::size_t k=0;k<8;++k)CHECK(l.text.at(&in1[k])==expected[k]);
+        CHECK(l.own==1&&l.actions==4&&l.others==1&&l.keys==2&&!l.missing.empty());
+        const MenuLabels bare=menuLabels({&mine,q.get()},{},{},{},"");CHECK(bare.keys==7&&bare.text.at(&in1[3])=="F4 + Shift");
     }
     {   // Random pads with layers: nothing left held, no runaway stack.
         std::uint64_t x=0xA0761D6478BD642Full;

@@ -33,7 +33,7 @@ for fr, en in (("INSTALLATION", "INSTALLATION"), ("CONFIGURATION", "CONFIGURATIO
     if shape[0] != shape[1]:
         errors.append(f"{fr} and {en} have different sections")
 version = (root / "VERSION").read_text().strip()
-for page in ("README.md", "CHANGELOG.md", "docs/fr/DEPANNAGE.md", "docs/en/TROUBLESHOOTING.md"):
+for page in ("README.md", "CHANGELOG.md", "docs/fr/DEPANNAGE.md", "docs/en/TROUBLESHOOTING.md", "docs/fr/INSTALLATION.md", "docs/en/INSTALLATION.md", "examples/oxygen-not-included/README.md"):
     if version not in (root / page).read_text(encoding="utf-8"):
         errors.append(f"{page}: version {version} not mentioned")
 print("\n".join(errors) or "documentation OK")

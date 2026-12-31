@@ -79,5 +79,5 @@ Les fonctions d'affichage du jeu (Direct3D, Vulkan, OpenGL) ne sont pas touchée
 ## Ce qui est testé
 
 - **Moteur :** tests portables avec AddressSanitizer et UndefinedBehaviorSanitizer, dont des fichiers abîmés et des centaines de milliers d'états de manette aléatoires.
-- **DLL :** 34 scénarios sous Wine, en 32 et 64 bits, avec un programme de test et une manette simulée : `xinput1_3`, `xinput1_4` et `xinput9_1_0`, liées au jeu ou chargées plus tard, manette remappée, cachée ou laissée visible, `version.dll` chargée tardivement, menu ouvert par une couche, absence de profil, absence de réglage Wine. `xinput1_1` et `xinput1_2` ne sont pas couvertes.
+- **DLL :** 36 scénarios sous Wine, en 32 et 64 bits, avec un programme de test et une manette simulée : `xinput1_3`, `xinput1_4` et `xinput9_1_0`, liées au jeu ou chargées plus tard, manette remappée, cachée ou laissée visible, `version.dll` chargée tardivement, menu ouvert par une couche, absence de profil, absence de réglage Wine. `xinput1_1` et `xinput1_2` ne sont pas couvertes.
 - **Non testé automatiquement :** les vraies manettes, les vrais jeux, Proton, Windows.

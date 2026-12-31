@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1 — experimental / expérimental, first published version / première version publiée
+
+- **EN:** the names of the radial menus are found automatically: labels of the profile, actions of the game listed in `native-actions.ini`, other profiles of the folder. Nothing has to be filled in; `menu-labels.ini` remains as an option. Ready-to-use Oxygen Not Included guide.
+- **FR :** les noms des menus radiaux sont trouvés automatiquement : libellés du profil, actions du jeu listées dans `native-actions.ini`, autres profils du dossier. Rien n'est à remplir ; `menu-labels.ini` reste possible. Guide Oxygen Not Included prêt à l'emploi.
+
 ## 0.6.0 — experimental / expérimental
 
 - **EN:** action layers (apply, hold, remove), following the rules published by Valve. Radial menus are drawn over the game; names come from the profile or from `menu-labels.ini`, and a template is written for any profile. New options `MenuOverlay` and `MenuSize`. An input held while a layer or a mode shift changes it keeps its first binding until released.

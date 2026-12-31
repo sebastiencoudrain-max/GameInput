@@ -79,5 +79,5 @@ The display functions of the game (Direct3D, Vulkan, OpenGL) are not touched. In
 ## What is tested
 
 - **Engine:** portable tests with AddressSanitizer and UndefinedBehaviorSanitizer, including damaged files and hundreds of thousands of random pad states.
-- **DLL:** 34 scenarios under Wine, 32 and 64-bit, with a test program and a scripted pad: `xinput1_3`, `xinput1_4` and `xinput9_1_0`, linked to the game or loaded later, pad remapped, hidden or left visible, `version.dll` loaded late, menu opened by a layer, no profile, no Wine setting. `xinput1_1` and `xinput1_2` are not covered.
+- **DLL:** 36 scenarios under Wine, 32 and 64-bit, with a test program and a scripted pad: `xinput1_3`, `xinput1_4` and `xinput9_1_0`, linked to the game or loaded later, pad remapped, hidden or left visible, `version.dll` loaded late, menu opened by a layer, no profile, no Wine setting. `xinput1_1` and `xinput1_2` are not covered.
 - **Not tested automatically:** real pads, real games, Proton, Windows.

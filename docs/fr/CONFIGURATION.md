@@ -8,8 +8,8 @@ Quatre fichiers, tous placés à côté de la DLL. Seul le premier est nécessai
 |---|---|
 | `*.vdf` | Le profil Steam Input : c'est lui qui définit les commandes |
 | `keyb-mapping.ini` | Options (facultatif) |
-| `native-actions.ini` | Touches équivalentes aux actions propres au jeu (seulement si le profil en utilise) |
-| `menu-labels.ini` | Noms affichés dans les menus radiaux (facultatif) |
+| `native-actions.ini` | Ce que font les touches du jeu : fait fonctionner les profils officiels et donne leur nom aux menus (facultatif) |
+| `menu-labels.ini` | D'autres noms pour les menus radiaux, si vous en voulez (facultatif) |
 
 ## Trouver un profil
 
@@ -81,20 +81,31 @@ photo_mode =
 
 Une action sans équivalent reste inactive. Rien n'est deviné.
 
+Vous pouvez ajouter des lignes pour des touches que le profil n'appelle pas par leur action, par exemple `base = key_press 1` : elles servent à nommer les [menus radiaux](#menus-radiaux).
+
 **Noms des touches :** `A` à `Z`, `0` à `9`, `F1` à `F12`, `SPACE`, `RETURN`, `ESCAPE`, `TAB`, `BACKSPACE`, `INSERT`, `DELETE`, `HOME`, `END`, `PAGE_UP`, `PAGE_DOWN`, `UP_ARROW`, `DOWN_ARROW`, `LEFT_ARROW`, `RIGHT_ARROW`, `LEFT_SHIFT`, `RIGHT_SHIFT`, `LEFT_CONTROL`, `RIGHT_CONTROL`, `LEFT_ALT`, `RIGHT_ALT`, `DASH`, `EQUALS`, `COMMA`, `PERIOD`, `SEMICOLON`, `FORWARD_SLASH`, `BACKSLASH`, `LEFT_BRACKET`, `RIGHT_BRACKET`, `SINGLE_QUOTE`, `BACK_TICK`, `KEYPAD_0` à `KEYPAD_9`, `KEYPAD_PLUS`, `KEYPAD_DASH`, `KEYPAD_ENTER`. **Souris :** `LEFT`, `RIGHT`, `MIDDLE`, `BACK`, `FORWARD`. **Molette :** `SCROLL_UP`, `SCROLL_DOWN`, `SCROLL_LEFT`, `SCROLL_RIGHT`.
 
-## Menus radiaux : `menu-labels.ini`
+## Menus radiaux
 
 Un menu s'affiche tant que vous tenez le bouton qui l'ouvre. L'entrée visée est en couleur, et son nom est repris au centre. Un menu placé directement sur un stick s'affiche dès que vous poussez le stick. Quand les deux sticks ont un menu, ils s'affichent côte à côte.
 
-Les noms viennent, dans l'ordre :
+### Les noms sont trouvés automatiquement
 
-1. de `menu-labels.ini` ;
-2. du libellé écrit dans le profil ;
-3. du titre de l'action native, dans la langue de Wine si le profil la contient ;
-4. à défaut, de la touche envoyée.
+Beaucoup de profils n'indiquent qu'une touche, sans nom. keyB-mapping cherche alors ce que fait cette touche. Pour chaque entrée, elle prend le premier nom trouvé dans cet ordre :
 
-Beaucoup de profils n'ont pas de libellés. Dans ce cas, la DLL écrit `menu-labels.template.ini` : changez les noms à droite du signe égal, puis enregistrez-le sous le nom `menu-labels.ini`, en UTF-8.
+1. le libellé de l'entrée dans le profil, ou le titre de l'action native ;
+2. le libellé de la même touche ailleurs dans le profil ;
+3. l'action qui utilise cette touche dans `native-actions.ini` : `oxygen_overlay = key_press F1` donne « Oxygen overlay » à l'entrée F1 ;
+4. le libellé de la même touche dans un autre profil `.vdf` du dossier ;
+5. à défaut, la touche elle-même.
+
+Un mot répété par la plupart des entrées d'un menu (« overlay », « tool »…) est retiré. Les noms sont dans la langue du profil, le plus souvent l'anglais. La ligne `menu names` du journal indique leur origine.
+
+Un jeu sans libellés, sans `native-actions.ini` et sans autre profil montrera donc ses touches : un petit `native-actions.ini` suffit alors à nommer les menus de tous les profils de ce jeu.
+
+### Choisir d'autres noms (facultatif)
+
+`menu-labels.ini` passe avant tout le reste, par exemple pour traduire. S'il manque des noms, la DLL écrit `menu-labels.template.ini`, qui peut servir de point de départ.
 
 ```ini
 ; numéro du groupe dans le profil

@@ -56,8 +56,10 @@ for arch in x64 x86; do
     verdict
     play menu dynamic game "$both" menu.vdf menu-labels.ini   # layer held by LB, menu on the right stick
     want '{menus 1}'; want '[key 32]'; want '{menus 0}'; want 'names=4 refused=0'; never 'menu-labels.template.ini'; never 'menu_failures=1'; verdict
+    play menu-names dynamic game "$both" menu.vdf native.vdf menu-game/native-actions.ini   # names without any label file
+    want '{menus 1}'; want 'menu names: given=0 profile=1 game_actions=3 other_profiles=0 keys_only=0'; never 'menu-labels.template.ini'; verdict
     play menu-off dynamic game "$both" menu.vdf no-menu/keyb-mapping.ini
-    never '{menus'; want '[key 32]'; want 'menu-labels.template.ini written'; grep -q '^2 = Second' "$dir/menu-labels.template.ini" || bad="$bad template"; verdict
+    never '{menus'; want '[key 32]'; never 'menu names'; verdict
     play no-profile dynamic game "$both"
     want 'idle'; never '{menus'; want 'b=1000'; never '[key'; never '[click]'; verdict
     play late late game "$both" keys.vdf                  # documented limit: this game keeps the real pad

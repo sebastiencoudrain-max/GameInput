@@ -49,8 +49,9 @@ class Overlay {
         if(s.bitmap)DeleteObject(s.bitmap);else s.before=old;
         s.bitmap=b;s.pixels=static_cast<std::uint32_t*>(pixels);s.size=size;return true;
     }
-    // Text box of an entry: length along the ray, width across it.
-    struct Box {double x,y,sine,cosine,along,across;};
+    // Text box of an entry: length along the ray, width across it, and the
+    // distance of its centre from the centre of the disc, with the room there.
+    struct Box {double x,y,sine,cosine,along,across,ring,limit;};
     static HFONT font(int size) noexcept {
         return CreateFontW(-size,0,0,0,FW_BOLD,FALSE,FALSE,FALSE,DEFAULT_CHARSET,OUT_DEFAULT_PRECIS,CLIP_DEFAULT_PRECIS,ANTIALIASED_QUALITY,DEFAULT_PITCH|FF_SWISS,L"Tahoma");
     }
@@ -59,7 +60,8 @@ class Overlay {
         const double room=std::min(s>0.01?(b.along-line*c)/s:1e6,c>0.01?(b.across-line*s)/c:1e6);
         const HFONT f=font(size);const HGDIOBJ old=SelectObject(dc,f);need=RECT{0,0,std::max(1L,static_cast<LONG>(room)),0};
         DrawTextW(dc,t.c_str(),-1,&need,DT_CENTER|DT_WORDBREAK|DT_CALCRECT|DT_NOPREFIX);SelectObject(dc,old);DeleteObject(f);
-        return need.right*s+need.bottom*c<=b.along&&need.right*c+need.bottom*s<=b.across;
+        const double fx=b.ring*s+need.right/2.0,fy=b.ring*c+need.bottom/2.0;      // farthest corner
+        return need.right*s+need.bottom*c<=b.along&&need.right*c+need.bottom*s<=b.across&&fx*fx+fy*fy<=b.limit*b.limit;
     }
     static int fit(HDC dc,const std::wstring& t,const Box& b,int size,int least){
         RECT need{};while(size>least&&!measure(dc,t,b,size,need))--size;
@@ -91,12 +93,12 @@ class Overlay {
         const double ring=inner+(outer-inner)*0.56,along=outer-inner-10,across=n>2?2*ring*std::sin(step/2)-8:outer;
         std::vector<Box> boxes;int common=std::max(10,s.size/19);const int least=std::max(9,s.size/42),floor_=std::max(9,s.size/27);
         for(int k=0;k<n;++k){
-            const double a=std::sin(k*step),b=std::cos(k*step);boxes.push_back({c+ring*a,c-ring*b,a,b,along,across});
+            const double a=std::sin(k*step),b=std::cos(k*step);boxes.push_back({c+ring*a,c-ring*b,a,b,along,across,ring,outer-5});
             common=std::min(common,fit(s.dc,m.labels[static_cast<std::size_t>(k)],boxes.back(),common,floor_));     // one size for all when possible
         }
         for(int k=0;k<n;++k){const auto& t=m.labels[static_cast<std::size_t>(k)];write(s.dc,t,boxes[static_cast<std::size_t>(k)],fit(s.dc,t,boxes[static_cast<std::size_t>(k)],common,least));}
         if(m.highlight>=1&&m.highlight<=n){
-            const Box centre{c,c,1,0,inner*1.75,inner};const auto& t=m.labels[static_cast<std::size_t>(m.highlight-1)];
+            const Box centre{c,c,1,0,inner*1.75,inner,0,outer};const auto& t=m.labels[static_cast<std::size_t>(m.highlight-1)];
             write(s.dc,t,centre,fit(s.dc,t,centre,std::max(12,s.size/13),least));
         }
         GdiFlush();

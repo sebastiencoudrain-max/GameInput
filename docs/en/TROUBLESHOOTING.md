@@ -12,7 +12,7 @@ find /userdata/roms/windows -name 'keyb-mapping-*.log' -mmin -60
 
 | Line | Meaning |
 |---|---|
-| `keyB-mapping 0.6.0 64-bit exe=… relay=16/19 xinput_hooks=14` | The DLL is loaded, relays 16 of the 19 functions (the others do not exist in this Wine) and has redirected XInput |
+| `keyB-mapping 0.6.1 64-bit exe=… relay=16/19 xinput_hooks=14` | The DLL is loaded, relays 16 of the 19 functions (the others do not exist in this Wine) and has redirected XInput |
 | `profile x.vdf sets=2 bindings=79 usable=81` | Profile read; `usable` counts the controls and stick movements performed |
 | `not performed: … x5` | Five elements of this kind are not performed |
 | `profile x.vdf refused: …, line 12` | Damaged file, or not a Steam Input profile |
@@ -21,7 +21,7 @@ find /userdata/roms/windows -name 'keyb-mapping-*.log' -mmin -60
 | `pad 0 found` / `pad 0 gone` | Pad seen / lost |
 | `foreground=1` / `foreground=0` | The game is in front or not |
 | `alive … keys=… refused=0 menus=3` | Counters every 10 seconds; `refused` and `menu_failures` must stay at 0; `menus` counts the menus shown |
-| `menu-labels.ini names=37 refused=0` | Menu names read; `refused` counts the wrong lines |
+| `menu names: … game_actions=36 … keys_only=1` | Where the names of the menus come from; `keys_only` counts the entries without a known name |
 
 ## No journal
 
@@ -80,7 +80,7 @@ The controls of the menu work even without display: the first entry is at the to
 
 ## The menu shows keys instead of names
 
-The profile has no labels. Complete `menu-labels.template.ini`, then save it as `menu-labels.ini`: see [Radial menus](CONFIGURATION.md#radial-menus-menu-labelsini).
+Neither the profile, nor `native-actions.ini`, nor another profile of the folder tells what these keys do. Add them to `native-actions.ini`, for example `map = key_press M`: see [Radial menus](CONFIGURATION.md#radial-menus).
 
 ## Reporting a problem
 

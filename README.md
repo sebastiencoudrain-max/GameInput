@@ -12,8 +12,10 @@ keyB-mapping is a `version.dll` placed in the game folder. It reads your pad, ap
 - **General:** nothing in the DLL is specific to a game. The profile decides everything.
 - **Always the same installation:** one file name, one line in `autorun.cmd`, for every game. 32 and 64-bit.
 - **Independent:** no Steam, no service, no driver, no change to the system. It is not part of the GameInput DLL.
-- **Radial menus on screen**, over the game, with names of your choice.
+- **Radial menus on screen**, over the game, with names found automatically.
 - **No double input:** the game sees the remapped pad, or no pad when the profile is keyboard and mouse only.
+
+**Download:** [keyB-mapping 0.6.1](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/keyb-mapping-0.6.1) (experimental)
 
 **Quick start on Batocera**
 
@@ -34,7 +36,7 @@ keyB-mapping is a `version.dll` placed in the game folder. It reads your pad, ap
 | [Troubleshooting](docs/en/TROUBLESHOOTING.md) | Reading the journal, common problems |
 | [Example: Oxygen Not Included](examples/oxygen-not-included/README.md) | A complete setup with the profile download links |
 
-**Status: experimental, 0.6.0.** Automated tests cover the engine, and 34 scenarios under Wine 9.0 with a scripted pad. Version 0.5.0 was confirmed in one game on Batocera by the maintainer; the additions of 0.6.0 (action layers, menus on screen) have not been played yet. Native Windows is untested. No release is published: CI builds are attached to each run of the *keyB-mapping* workflow.
+**Status: experimental, 0.6.1.** Automated tests cover the engine, and 36 scenarios under Wine 9.0 with a scripted pad. Version 0.5.0 was confirmed in one game on Batocera by the maintainer; the additions since then (action layers, menus on screen) have not been played yet. Native Windows is untested.
 
 **Do not use it with online games protected by anti-cheat:** a replaced DLL and simulated input can be taken for cheating.
 
@@ -45,8 +47,10 @@ keyB-mapping est une `version.dll` placée dans le dossier du jeu. Elle lit votr
 - **Générale :** rien dans la DLL n'est propre à un jeu. C'est le profil qui décide de tout.
 - **Toujours la même installation :** un seul nom de fichier et une seule ligne dans `autorun.cmd`, pour tous les jeux. 32 et 64 bits.
 - **Indépendante :** ni Steam, ni service, ni pilote, ni modification du système. Elle ne fait pas partie de la DLL GameInput.
-- **Menus radiaux affichés à l'écran**, par-dessus le jeu, avec les noms de votre choix.
+- **Menus radiaux affichés à l'écran**, par-dessus le jeu, avec des noms trouvés automatiquement.
 - **Pas de double commande :** le jeu voit la manette remappée, ou aucune manette si le profil n'utilise que le clavier et la souris.
+
+**Téléchargement :** [keyB-mapping 0.6.1](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/keyb-mapping-0.6.1) (expérimental)
 
 **Démarrage rapide sur Batocera**
 
@@ -67,7 +71,7 @@ keyB-mapping est une `version.dll` placée dans le dossier du jeu. Elle lit votr
 | [Dépannage](docs/fr/DEPANNAGE.md) | Lire le journal, problèmes courants |
 | [Exemple : Oxygen Not Included](examples/oxygen-not-included/README.md) | Une installation complète avec les liens de téléchargement du profil |
 
-**État : expérimental, 0.6.0.** Des tests automatiques couvrent le moteur, ainsi que 34 scénarios sous Wine 9.0 avec une manette simulée. La version 0.5.0 a été confirmée dans un jeu sur Batocera par le mainteneur ; les ajouts de la 0.6.0 (couches d'actions, menus à l'écran) n'ont pas encore été joués. Windows natif n'est pas testé. Aucune release n'est publiée : les compilations de la CI sont jointes à chaque exécution du workflow *keyB-mapping*.
+**État : expérimental, 0.6.1.** Des tests automatiques couvrent le moteur, ainsi que 36 scénarios sous Wine 9.0 avec une manette simulée. La version 0.5.0 a été confirmée dans un jeu sur Batocera par le mainteneur ; les ajouts faits depuis (couches d'actions, menus à l'écran) n'ont pas encore été joués. Windows natif n'est pas testé.
 
 **Ne l'utilisez pas avec un jeu en ligne protégé par un anti-triche :** une DLL remplacée et des entrées simulées peuvent être prises pour de la triche.
 

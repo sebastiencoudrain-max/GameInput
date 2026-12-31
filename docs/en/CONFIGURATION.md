@@ -8,8 +8,8 @@ Four files, all next to the DLL. Only the first one is required.
 |---|---|
 | `*.vdf` | The Steam Input profile: it defines the controls |
 | `keyb-mapping.ini` | Options (optional) |
-| `native-actions.ini` | Keys equivalent to the game's own actions (only if the profile uses them) |
-| `menu-labels.ini` | Names shown in the radial menus (optional) |
+| `native-actions.ini` | What the keys of the game do: makes official profiles work and names the menus (optional) |
+| `menu-labels.ini` | Other names for the radial menus, if you want some (optional) |
 
 ## Finding a profile
 
@@ -81,20 +81,31 @@ photo_mode =
 
 An action without an equivalent stays inactive. Nothing is guessed.
 
+You can add lines for keys that the profile does not call by an action, for example `base = key_press 1`: they are used to name the [radial menus](#radial-menus).
+
 **Key names:** `A` to `Z`, `0` to `9`, `F1` to `F12`, `SPACE`, `RETURN`, `ESCAPE`, `TAB`, `BACKSPACE`, `INSERT`, `DELETE`, `HOME`, `END`, `PAGE_UP`, `PAGE_DOWN`, `UP_ARROW`, `DOWN_ARROW`, `LEFT_ARROW`, `RIGHT_ARROW`, `LEFT_SHIFT`, `RIGHT_SHIFT`, `LEFT_CONTROL`, `RIGHT_CONTROL`, `LEFT_ALT`, `RIGHT_ALT`, `DASH`, `EQUALS`, `COMMA`, `PERIOD`, `SEMICOLON`, `FORWARD_SLASH`, `BACKSLASH`, `LEFT_BRACKET`, `RIGHT_BRACKET`, `SINGLE_QUOTE`, `BACK_TICK`, `KEYPAD_0` to `KEYPAD_9`, `KEYPAD_PLUS`, `KEYPAD_DASH`, `KEYPAD_ENTER`. **Mouse:** `LEFT`, `RIGHT`, `MIDDLE`, `BACK`, `FORWARD`. **Wheel:** `SCROLL_UP`, `SCROLL_DOWN`, `SCROLL_LEFT`, `SCROLL_RIGHT`.
 
-## Radial menus: `menu-labels.ini`
+## Radial menus
 
 A menu is shown as long as you hold the button that opens it. The entry you aim at is coloured, and its name is repeated in the centre. A menu placed directly on a stick is shown once you push the stick. When both sticks have a menu, they are shown side by side.
 
-The names come, in this order:
+### Names are found automatically
 
-1. from `menu-labels.ini`;
-2. from the label written in the profile;
-3. from the title of the native action, in the language of Wine if the profile contains it;
-4. otherwise, from the key that is sent.
+Many profiles only give a key, without a name. keyB-mapping then looks for what this key does. For each entry, it takes the first name found in this order:
 
-Many profiles have no labels. The DLL then writes `menu-labels.template.ini`: change the names on the right of the equal sign, then save it as `menu-labels.ini`, in UTF-8.
+1. the label of the entry in the profile, or the title of the native action;
+2. the label of the same key elsewhere in the profile;
+3. the action using this key in `native-actions.ini`: `oxygen_overlay = key_press F1` names the F1 entry "Oxygen overlay";
+4. the label of the same key in another `.vdf` profile of the folder;
+5. otherwise, the key itself.
+
+A word repeated by most entries of a menu ("overlay", "tool"…) is dropped. Names are in the language of the profile, most often English. The `menu names` line of the journal tells where they come from.
+
+A game without labels, without `native-actions.ini` and without another profile therefore shows its keys: a small `native-actions.ini` is then enough to name the menus of every profile of that game.
+
+### Choosing other names (optional)
+
+`menu-labels.ini` comes before everything else, for example to translate. When some names are missing, the DLL writes `menu-labels.template.ini`, which can be used as a starting point.
 
 ```ini
 ; number of the group in the profile

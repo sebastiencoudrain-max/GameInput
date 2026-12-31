@@ -1,17 +1,24 @@
-// Names shown in the radial menus (portable, UTF-8).
+// Names shown in the radial menus (portable, UTF-8), found automatically.
 //
-// For each entry, in this order: the name given by the user in
-// menu-labels.ini, the label written in the profile, the title of the native
-// action, the key itself. The file has one section per menu, named after the
-// group number, and one line per entry:
+// Many profiles bind an entry to a bare key. Its name is then looked up from
+// what is known of that key. For each entry, in this order:
+//   1. menu-labels.ini, when the user wants another name;
+//   2. the label of the entry, or the title of its native action;
+//   3. the label of the same keys elsewhere in the profile;
+//   4. the action of the game using these keys (native-actions.ini);
+//   5. the label of the same keys in another profile of the folder;
+//   6. the keys themselves.
+// Only active content is read: disabled groups often keep names of the
+// template they come from ("Weapon 1"), which mean nothing for the game.
 //
+// menu-labels.ini has one section per menu, named after the group number:
 //   [19]
 //   1 = Base
-//   2 = Oxygen
 #pragma once
 #include "actions.hpp"
 #include "keys.hpp"
 #include "profile.hpp"
+#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <map>
@@ -23,8 +30,10 @@
 namespace keyb {
 
 using LabelFile=std::map<std::pair<std::uint32_t,int>,std::string>;     // group, entry
+struct NamedProfile {const Document* document;const Profile* profile;};
 struct MenuLabels {
     std::map<const Input*,std::string> text;
+    std::size_t given=0,own=0,actions=0,others=0,keys=0;      // entries by origin
     std::string missing;                    // text to complete, empty when every entry has a real name
 };
 
@@ -95,33 +104,104 @@ inline std::string keyName(const std::string& name){
     if(!r.empty()&&r[0]>='a'&&r[0]<='z')r[0]=static_cast<char>(r[0]-'a'+'A');
     return r;
 }
+// Keys, mouse buttons and wheel of a binding list, whatever their order; empty
+// when something else is bound too.
+inline std::string signature(const std::vector<const Binding*>& list){
+    std::vector<std::string> parts;
+    for(const Binding* b:list){
+        if(b->command==Command::keyPress){const auto k=keyOf(b->args[0]);if(!k)return {};parts.push_back("k"+std::to_string(k->vk)+(k->extended?"e":""));}
+        else if(b->command==Command::mouseButton||b->command==Command::mouseWheel){std::string t=b->args[0];for(char& c:t)c=lower(c);parts.push_back((b->command==Command::mouseButton?"m":"w")+t);}
+        else if(b->command!=Command::empty)return {};
+    }
+    std::sort(parts.begin(),parts.end());std::string r;
+    for(const auto& p:parts)r+=p+" ";
+    return r;
+}
+// What one press of an input sends, by kind of press. A cycle sends one
+// binding at a time.
+inline std::vector<std::vector<const Binding*>> pressesOf(const Input& i){
+    std::vector<std::pair<Press,std::vector<const Binding*>>> found;
+    for(const auto& a:i.activators){
+        const bool cycle=a.bindings.size()>1&&settingInt(a.settings,"cycle").value_or(0)==1;
+        for(const auto& b:a.bindings){
+            auto at=std::find_if(found.begin(),found.end(),[&](const auto& f){return !cycle&&f.first==a.press;});
+            if(at==found.end())at=found.insert(found.end(),{a.press,{}});
+            at->second.push_back(&b);
+        }
+    }
+    std::vector<std::vector<const Binding*>> r;for(auto& f:found)r.push_back(std::move(f.second));
+    return r;
+}
+using KeyNames=std::map<std::string,std::string>;           // signature, name; the first one found stays
+inline void namesOf(const NamedProfile& p,std::string_view language,KeyNames& out){
+    for(const auto& g:p.profile->groups())for(const auto& i:g.inputs)for(const auto& press:pressesOf(i)){
+        const std::string keys=signature(press);if(keys.empty())continue;
+        for(const Binding* b:press)if(!b->label.empty()){const std::string t=localized(*p.document,b->label,language);if(!t.empty()){out.emplace(keys,t);break;}}
+    }
+}
+// Title of a native action in any set of a file.
+inline std::string anyTitle(const Document& doc,const std::string& action,std::string_view language){
+    const Node* root=blockOf(doc.roots,"controller_mappings");const Node* actions=root?blockOf(root->children,"actions"):nullptr;
+    if(actions)for(const auto& set:actions->children){const std::string t=set.block?actionTitle(doc,set.key,action,language):std::string();if(!t.empty())return t;}
+    return {};
+}
+// "Oxygen overlay", "Power overlay", ... -> "Oxygen", "Power", ...
+inline void dropCommonWord(std::vector<std::string*>& names){
+    std::map<std::string,std::size_t> last;
+    const auto tail=[](const std::string& s){const std::size_t at=s.rfind(' ');std::string w=at==std::string::npos||at==0?std::string():s.substr(at+1);for(char& c:w)c=lower(c);return w;};
+    for(const auto* n:names){const std::string w=tail(*n);if(!w.empty())++last[w];}
+    for(const auto& l:last){
+        const bool word=std::none_of(l.first.begin(),l.first.end(),[](char c){return c>='0'&&c<='9';});
+        if(word&&l.second>=3&&l.second*2>=names.size())for(auto* n:names)if(tail(*n)==l.first)n->resize(n->rfind(' '));
+    }
+}
 }  // namespace detail
 
-inline MenuLabels menuLabels(const Document& doc,const Profile& profile,const LabelFile& file,std::string_view language){
-    MenuLabels out;std::vector<std::size_t> done;
+inline MenuLabels menuLabels(const NamedProfile& chosen,const LabelFile& file,const ActionMap& actions,const std::vector<NamedProfile>& others,std::string_view language){
+    MenuLabels out;const Document& doc=*chosen.document;std::vector<std::size_t> done;
+    detail::KeyNames own,game,elsewhere;detail::namesOf(chosen,language,own);
+    for(const auto& a:actions.digital){
+        std::vector<const Binding*> list;for(const auto& b:a.bindings)list.push_back(&b);
+        const std::string keys=detail::signature(list);if(keys.empty()||game.count(keys))continue;
+        std::string t=detail::anyTitle(doc,a.name,language);
+        for(const auto& o:others)if(t.empty())t=detail::anyTitle(*o.document,a.name,language);
+        game.emplace(keys,t.empty()?detail::keyName(a.name):t);
+    }
+    for(const auto& o:others)detail::namesOf(o,language,elsewhere);
     static constexpr const char* sources[]={"","","left stick","right stick"};
-    for(const auto& set:profile.sets())for(const auto* list:{&set.slots,&set.modeShifts})for(const auto& slot:*list){
-        const Group& g=profile.groups()[slot.group];
+    for(const auto& set:chosen.profile->sets())for(const auto* list:{&set.slots,&set.modeShifts})for(const auto& slot:*list){
+        const Group& g=chosen.profile->groups()[slot.group];
         if(g.mode!=Mode::radialMenu||(slot.source!=Source::leftJoystick&&slot.source!=Source::rightJoystick)||std::find(done.begin(),done.end(),slot.group)!=done.end())continue;
-        done.push_back(slot.group);std::string lines;bool named=true;
+        done.push_back(slot.group);bool named=true;std::vector<std::pair<int,const Input*>> entries;std::vector<std::string*> automatic;
         for(const auto& i:g.inputs){
             const int n=menuEntry(i);if(!n)continue;
-            std::string text,keys;
+            std::string& text=out.text[&i];entries.emplace_back(n,&i);
             const auto given=file.find({g.id,n});
-            if(given!=file.end())text=detail::tidy(given->second);
-            for(const auto& a:i.activators)for(const auto& b:a.bindings){
-                if(text.empty()&&!b.label.empty())text=detail::localized(doc,b.label,language);
-                if(text.empty()&&b.command==Command::gameAction){text=detail::actionTitle(doc,b.args[0],b.args[1],language);if(text.empty())text=detail::keyName(b.args[1]);}
-                if(a.press==i.activators.front().press&&(b.command==Command::keyPress||b.command==Command::mouseButton||b.command==Command::mouseWheel||b.command==Command::xinputButton))
-                    keys+=(keys.empty()?"":" + ")+detail::keyName(b.args[0]);
+            if(given!=file.end()&&!(text=detail::tidy(given->second)).empty()){++out.given;continue;}
+            const auto presses=detail::pressesOf(i);
+            for(const auto& press:presses)for(const Binding* b:press){
+                if(text.empty()&&!b->label.empty())text=detail::localized(doc,b->label,language);
+                if(text.empty()&&b->command==Command::gameAction){text=detail::actionTitle(doc,b->args[0],b->args[1],language);if(text.empty())text=detail::keyName(b->args[1]);}
             }
-            named=named&&!text.empty();
-            if(text.empty())text=keys.empty()?std::to_string(n):keys;
-            lines+=std::to_string(n)+" = "+text+"\n";out.text[&i]=std::move(text);
+            const std::string keys=presses.empty()?std::string():detail::signature(presses.front());
+            const auto look=[&](const detail::KeyNames& names){const auto at=names.find(keys);if(text.empty()&&!keys.empty()&&at!=names.end())text=at->second;return !text.empty();};
+            if(!text.empty()||look(own))++out.own;
+            else if(look(game))++out.actions;
+            else if(look(elsewhere))++out.others;
+            else{
+                ++out.keys;named=false;
+                if(!presses.empty())for(const Binding* b:presses.front())if(!b->args.empty()&&(b->route==Route::output))text+=(text.empty()?"":" + ")+detail::keyName(b->args[0]);
+                if(text.empty())text=std::to_string(n);
+                continue;
+            }
+            automatic.push_back(&text);
         }
-        if(!named)out.missing+="\n; "+detail::tidy(set.name)+", "+sources[static_cast<int>(slot.source)]+"\n["+std::to_string(g.id)+"]\n"+lines;
+        detail::dropCommonWord(automatic);
+        if(named)continue;
+        out.missing+="\n; "+detail::tidy(set.name)+", "+sources[static_cast<int>(slot.source)]+"\n["+std::to_string(g.id)+"]\n";
+        for(const auto& e:entries)out.missing+=std::to_string(e.first)+" = "+out.text[e.second]+"\n";
     }
-    if(!out.missing.empty())out.missing="; Names shown in the radial menus of this profile.\n; Change the right side, then save as menu-labels.ini (UTF-8).\n"+out.missing;
+    if(!out.missing.empty())out.missing="; Names shown in the radial menus of this profile. Some keys have no known name.\n; Optional: change the right side, then save as menu-labels.ini (UTF-8).\n"+out.missing;
     return out;
 }
 
