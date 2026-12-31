@@ -1,0 +1,193 @@
+// Experimental Steam Input profile mapper loaded as a proxy version.dll (x64).
+//
+// The game loads this file by name; calls are relayed to the system
+// version.dll. A worker thread reads the pad through XInput, applies the .vdf
+// profile found next to this DLL and sends keyboard and mouse input to the
+// game, only while the game is in front. The journal holds states, counts and
+// line numbers: no key, label or title.
+#include "../unified/vdf_mapper.hpp"
+#include <windows.h>
+#include "proxy_version.h"
+#include <cstdarg>
+#include <cstdio>
+#include <cwchar>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace {
+using namespace unified::vdf;
+constexpr const char* version="0.2";
+struct RawPad {WORD buttons;BYTE lt,rt;SHORT lx,ly,rx,ry;};
+struct RawState {DWORD packet;RawPad pad;};
+using GetState=DWORD (WINAPI*)(DWORD,RawState*);
+
+HANDLE journal=INVALID_HANDLE_VALUE;
+std::wstring* directory=nullptr;
+
+void note(const char* format,...){
+    if(journal==INVALID_HANDLE_VALUE)return;
+    char b[700];va_list a;va_start(a,format);int n=std::vsnprintf(b,sizeof b-2,format,a);va_end(a);
+    if(n<0)return;
+    if(n>static_cast<int>(sizeof b)-3)n=static_cast<int>(sizeof b)-3;
+    b[n++]='\n';DWORD w=0;WriteFile(journal,b,static_cast<DWORD>(n),&w,nullptr);
+}
+std::string utf8(const std::wstring& w){
+    const int n=WideCharToMultiByte(CP_UTF8,0,w.data(),static_cast<int>(w.size()),nullptr,0,nullptr,nullptr);
+    std::string s(static_cast<std::size_t>(n>0?n:0),'\0');
+    if(n>0)WideCharToMultiByte(CP_UTF8,0,w.data(),static_cast<int>(w.size()),s.data(),n,nullptr,nullptr);
+    return s;
+}
+
+class Win32Output final:public Output {
+public:
+    unsigned long keys=0,buttons=0,wheels=0,moves=0,refused=0;
+    void key(const KeyCode& k,bool down) override {
+        // Virtual key and scan code together: with a scan code alone, Wine 9
+        // delivered a virtual key of 0.
+        INPUT i{};i.type=INPUT_KEYBOARD;i.ki.wVk=k.vk;
+        const UINT scan=MapVirtualKeyW(k.vk,MAPVK_VK_TO_VSC);
+        i.ki.wScan=static_cast<WORD>(scan?scan:k.scan);
+        i.ki.dwFlags=(down?0u:KEYEVENTF_KEYUP)|(k.extended?KEYEVENTF_EXTENDEDKEY:0u);
+        emit(i);++keys;
+    }
+    void button(MouseButton b,bool down) override {
+        static constexpr DWORD on[]={MOUSEEVENTF_LEFTDOWN,MOUSEEVENTF_RIGHTDOWN,MOUSEEVENTF_MIDDLEDOWN,MOUSEEVENTF_XDOWN,MOUSEEVENTF_XDOWN};
+        static constexpr DWORD off[]={MOUSEEVENTF_LEFTUP,MOUSEEVENTF_RIGHTUP,MOUSEEVENTF_MIDDLEUP,MOUSEEVENTF_XUP,MOUSEEVENTF_XUP};
+        const auto n=static_cast<std::size_t>(b);
+        mouse((down?on:off)[n],0,0,b==MouseButton::back?XBUTTON1:b==MouseButton::forward?XBUTTON2:0);++buttons;
+    }
+    void wheel(int h,int v) override {
+        if(v)mouse(MOUSEEVENTF_WHEEL,0,0,static_cast<DWORD>(v*WHEEL_DELTA));
+        if(h)mouse(MOUSEEVENTF_HWHEEL,0,0,static_cast<DWORD>(h*WHEEL_DELTA));
+        ++wheels;
+    }
+    void move(int x,int y) override {
+        while(x||y){       // small steps stay under the pointer acceleration threshold
+            const int a=x>5?5:x<-5?-5:x,b=y>5?5:y<-5?-5:y;
+            mouse(MOUSEEVENTF_MOVE,a,b,0);x-=a;y-=b;++moves;
+        }
+    }
+private:
+    void emit(INPUT& i){if(SendInput(1,&i,sizeof i)!=1)++refused;}
+    void mouse(DWORD flags,LONG x,LONG y,DWORD data){INPUT i{};i.type=INPUT_MOUSE;i.mi.dwFlags=flags;i.mi.dx=x;i.mi.dy=y;i.mi.mouseData=data;emit(i);}
+};
+
+bool read(const std::wstring& path,std::string& out){
+    const HANDLE f=CreateFileW(path.c_str(),GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE,nullptr,OPEN_EXISTING,0,nullptr);
+    if(f==INVALID_HANDLE_VALUE)return false;
+    LARGE_INTEGER size{};bool ok=GetFileSizeEx(f,&size)&&size.QuadPart>0&&size.QuadPart<=static_cast<LONGLONG>(Limits{}.maxBytes);
+    if(ok){DWORD got=0;out.resize(static_cast<std::size_t>(size.QuadPart));ok=ReadFile(f,out.data(),static_cast<DWORD>(out.size()),&got,nullptr)&&got==out.size();}
+    CloseHandle(f);return ok;
+}
+struct Candidate {std::wstring name;std::shared_ptr<const Profile> profile;std::size_t usable=0;};
+Candidate load(const std::wstring& name){
+    Candidate c;c.name=name;const std::string shown=utf8(name);std::string text;
+    if(!read(*directory+name,text)){note("profile %s unreadable or larger than 4 MiB",shown.c_str());return c;}
+    Document document;ParseError error;
+    if(!parse(text,document,error)){note("profile %s refused: %s, line %zu column %zu",shown.c_str(),describe(error.code),error.line,error.column);return c;}
+    std::vector<Diagnostic> diagnostics;c.profile=compile(document,diagnostics);
+    std::size_t blocking=0;for(const auto& d:diagnostics)blocking+=d.severity!=Severity::info;
+    if(!c.profile){note("profile %s refused: %s, line %zu",shown.c_str(),describe(diagnostics.back().issue),diagnostics.back().line);return c;}
+    struct Silent final:Output {void key(const KeyCode&,bool)override{}void button(MouseButton,bool)override{}void wheel(int,int)override{}void move(int,int)override{}} silent;
+    const Mapper probe(c.profile,silent);std::size_t gaps[6]{};
+    for(const auto& g:probe.unsupported())++gaps[static_cast<std::size_t>(g.gap)];
+    for(const auto& g:c.profile->groups())for(const auto& i:g.inputs)for(const auto& a:i.activators)if(a.press==Press::full)for(const auto& b:a.bindings)
+        c.usable+=b.command==Command::keyPress||b.command==Command::mouseButton||b.command==Command::mouseWheel;
+    const auto& s=c.profile->summary();
+    note("profile %s sets=%zu bindings=%zu usable=%zu native=%zu remarks=%zu",shown.c_str(),c.profile->sets().size(),s.bindings,c.usable,s.nativeAction,blocking);
+    for(std::size_t i=0;i<6;++i)if(gaps[i])note("  not supported yet: %s x%zu",describe(static_cast<Gap>(i)),gaps[i]);
+    return c;
+}
+// mapper.ini [Mapper] Profile=, then mapper.vdf, then the .vdf next to the
+// DLL that offers the most usable bindings (name order when equal).
+Candidate choose(const std::wstring& ini){
+    wchar_t wanted[MAX_PATH]{};GetPrivateProfileStringW(L"Mapper",L"Profile",L"",wanted,MAX_PATH,ini.c_str());
+    if(wanted[0]){
+        if(std::wcspbrk(wanted,L"\\/:")){note("Profile= must be a plain file name");return {};}
+        return load(wanted);
+    }
+    if(GetFileAttributesW((*directory+L"mapper.vdf").c_str())!=INVALID_FILE_ATTRIBUTES)return load(L"mapper.vdf");
+    std::vector<std::wstring> names;WIN32_FIND_DATAW d{};
+    const HANDLE h=FindFirstFileW((*directory+L"*.vdf").c_str(),&d);
+    if(h!=INVALID_HANDLE_VALUE){
+        do if(!(d.dwFileAttributes&FILE_ATTRIBUTE_DIRECTORY)&&names.size()<32)names.emplace_back(d.cFileName);while(FindNextFileW(h,&d));
+        FindClose(h);
+    }
+    std::sort(names.begin(),names.end());
+    Candidate best;
+    for(const auto& n:names){Candidate c=load(n);if(c.usable>best.usable)best=std::move(c);}
+    if(names.empty())note("no .vdf file next to the DLL");
+    return best;
+}
+bool foreground(){
+    const HWND w=GetForegroundWindow();DWORD p=0;
+    if(!w)return false;
+    GetWindowThreadProcessId(w,&p);return p==GetCurrentProcessId();
+}
+PadState convert(const RawPad& r){
+    PadState p;const auto on=[&](WORD bit){return (r.buttons&bit)!=0;};
+    p.up=on(0x1);p.down=on(0x2);p.left=on(0x4);p.right=on(0x8);p.start=on(0x10);p.back=on(0x20);p.ls=on(0x40);p.rs=on(0x80);
+    p.lb=on(0x100);p.rb=on(0x200);p.a=on(0x1000);p.b=on(0x2000);p.x=on(0x4000);p.y=on(0x8000);
+    const auto axis=[](SHORT v){return v<0?v/32768.0:v/32767.0;};
+    p.lt=r.lt/255.0;p.rt=r.rt/255.0;p.lx=axis(r.lx);p.ly=axis(r.ly);p.rx=axis(r.rx);p.ry=axis(r.ry);
+    return p;
+}
+void work(){
+    const std::wstring ini=*directory+L"mapper.ini";
+    const Candidate chosen=choose(ini);
+    if(!chosen.profile||!chosen.usable){note("mapper idle: no usable profile");return;}
+    MapperOptions options;
+    const auto setting=[&](const wchar_t* key,int fallback,int low,int high){const int v=static_cast<int>(GetPrivateProfileIntW(L"Mapper",key,fallback,ini.c_str()));return v<low||v>high?fallback:v;};
+    options.mouseSpeed=setting(L"CursorSpeed",1100,50,10000);options.deadZone=setting(L"DeadZonePercent",24,0,90)/100.0;
+    const HMODULE x=LoadLibraryW(L"xinput1_4.dll");
+    const auto get=x?reinterpret_cast<GetState>(reinterpret_cast<void*>(GetProcAddress(x,"XInputGetState"))):nullptr;
+    note("mapper active profile=%s xinput=%d layout=%08lx cursor=%.0f deadzone=%.2f",utf8(chosen.name).c_str(),get!=nullptr,
+        static_cast<unsigned long>(reinterpret_cast<ULONG_PTR>(GetKeyboardLayout(0))),options.mouseSpeed,options.deadZone);
+    if(!get)return;
+    Win32Output output;Mapper mapper(chosen.profile,output,options);
+    LARGE_INTEGER frequency{},last{},now{};QueryPerformanceFrequency(&frequency);QueryPerformanceCounter(&last);
+    int slot=-1,front=-1,scan=0;double beat=0;std::size_t set=mapper.actionSet();
+    for(;;){
+        Sleep(8);QueryPerformanceCounter(&now);
+        const double dt=static_cast<double>(now.QuadPart-last.QuadPart)/static_cast<double>(frequency.QuadPart);last=now;
+        beat+=dt;
+        if(beat>=10){beat=0;note("alive pad=%d foreground=%d set=%zu keys=%lu buttons=%lu wheel=%lu moves=%lu refused=%lu",slot,front,set,output.keys,output.buttons,output.wheels,output.moves,output.refused);}
+        const int f=foreground();if(f!=front){front=f;note("foreground=%d",f);}
+        RawState raw{};
+        if(slot>=0&&get(static_cast<DWORD>(slot),&raw)!=ERROR_SUCCESS){note("pad %d gone",slot);slot=-1;scan=0;mapper.releaseAll();}
+        if(slot<0){
+            if(++scan<60)continue;       // twice a second
+            scan=0;for(DWORD i=0;i<4&&slot<0;++i)if(get(i,&raw)==ERROR_SUCCESS)slot=static_cast<int>(i);
+            if(slot<0)continue;
+            note("pad %d found",slot);
+        }
+        if(!f){mapper.releaseAll();continue;}
+        mapper.tick(convert(raw.pad),dt);
+        if(mapper.actionSet()!=set){set=mapper.actionSet();note("action set %zu",set);}
+    }
+}
+DWORD WINAPI thread(void*){
+    try{work();}catch(...){note("mapper stopped: out of memory or internal error");}
+    return 0;
+}
+LONG_PTR WINAPI missing(){SetLastError(ERROR_CALL_NOT_IMPLEMENTED);return 0;}
+}
+
+extern "C" BOOL WINAPI DllMain(HINSTANCE self,DWORD why,LPVOID){
+    if(why!=DLL_PROCESS_ATTACH)return TRUE;
+    DisableThreadLibraryCalls(self);
+    wchar_t path[MAX_PATH]{},exe[MAX_PATH]{},real[MAX_PATH]{};
+    GetSystemDirectoryW(real,MAX_PATH-16);std::wcscat(real,L"\\version.dll");
+    const HMODULE m=LoadLibraryW(real);if(!m||m==self)return FALSE;
+    int relayed=0;
+    for(int i=0;i<PROXY_COUNT;++i){void* p=reinterpret_cast<void*>(GetProcAddress(m,proxyNames[i]));relayed+=p!=nullptr;proxyReal[i]=p?p:reinterpret_cast<void*>(missing);}
+    GetModuleFileNameW(self,path,MAX_PATH);GetModuleFileNameW(nullptr,exe,MAX_PATH);
+    const wchar_t* cut=std::wcsrchr(exe,L'\\');const std::wstring base=cut?cut+1:exe;
+    if(base.find(L"CrashHandler")!=std::wstring::npos)return TRUE;   // relay only
+    std::wstring dir=path;dir.resize(dir.rfind(L'\\')+1);directory=new std::wstring(dir);   // kept for the worker thread
+    journal=CreateFileW((dir+L"mapper-"+std::to_wstring(GetCurrentProcessId())+L".log").c_str(),GENERIC_WRITE,FILE_SHARE_READ,nullptr,CREATE_ALWAYS,FILE_ATTRIBUTE_NORMAL,nullptr);
+    note("mapper %s exe=%s relay=%d/%d",version,utf8(base).c_str(),relayed,PROXY_COUNT);
+    if(const HANDLE t=CreateThread(nullptr,0,thread,nullptr,0,nullptr))CloseHandle(t);
+    return TRUE;
+}

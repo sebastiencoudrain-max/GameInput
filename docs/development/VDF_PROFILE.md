@@ -16,7 +16,7 @@ Assumptions taken from observed files, not from documentation:
 2. Large `CHANGE_PRESET` values (such as 32766) are special selectors of unknown meaning: reported, not interpreted.
 3. A layer may use a mode shift enabled in its parent action set.
 
-Tests: `tests/unified/vdf_profile_tests.cpp` (synthetic fixtures, 20 000 deterministic mutations) in the portable ASan/UBSan matrix. Not done yet: activator timing, analog modes, layer composition, key names to scan codes, outputs. Windows, Wine, Proton and physical behaviour are untested.
+Tests: `tests/unified/vdf_profile_tests.cpp` (synthetic fixtures, 20 000 deterministic mutations) in the portable ASan/UBSan matrix. Next step: the [experimental mapper](../../mapper/README.md), which applies the profile.
 
 ## Français
 
@@ -34,4 +34,4 @@ Hypothèses tirées de fichiers observés, et non d'une documentation :
 2. Les grandes valeurs de `CHANGE_PRESET` (comme 32766) sont des sélecteurs spéciaux de sens inconnu : signalées, pas interprétées.
 3. Une couche peut utiliser un mode shift activé dans son action set parent.
 
-Tests : `tests/unified/vdf_profile_tests.cpp` (fixtures synthétiques, 20 000 mutations déterministes) dans la matrice portable ASan/UBSan. Reste à faire : temporisation des activators, modes analogiques, composition des couches, noms de touches vers scancodes, sorties. Le comportement sous Windows, Wine, Proton et sur matériel n'est pas testé.
+Tests : `tests/unified/vdf_profile_tests.cpp` (fixtures synthétiques, 20 000 mutations déterministes) dans la matrice portable ASan/UBSan. Étape suivante : le [mappeur expérimental](../../mapper/README.md), qui applique le profil.
