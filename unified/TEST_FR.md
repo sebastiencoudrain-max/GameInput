@@ -1,6 +1,6 @@
-# Recette physique courante — GameInput unifié 1.7.1-rc.1 (FR)
+# Recette physique courante — GameInput unifié 1.7.1 (FR)
 
-> Candidate : nouveautés par rapport à la 1.0.0 (stable, recommandée) : `CreateDispatcher` (1.1, section J), enregistrements de rappels acceptés (1.2, section K), politique de focus (1.3, section L, optionnelle depuis la 1.4), `GameInputInitialize` / API v2 (1.4, section M), bouton Guide, batterie, gyroscope, volants, sticks et retour de force (1.5, section N), fichier de correspondances SDL3 avec journal des appareils SDL (1.6, section O), inscription des manettes HID avec choix du pilote (1.7, section P), et indice Hybride dans le journal (1.7.1, section P). Rejouer la non-régression 1.0 puis les sections J à P.
+> Stable recommandée. Nouveautés par rapport à la 1.0.0 : `CreateDispatcher` (1.1, section J), enregistrements de rappels acceptés (1.2, section K), politique de focus (1.3, section L, optionnelle depuis la 1.4), `GameInputInitialize` / API v2 (1.4, section M), bouton Guide, batterie, gyroscope, volants, sticks et retour de force (1.5, section N), fichier de correspondances SDL3 avec journal des appareils SDL (1.6, section O), inscription des manettes HID avec choix du pilote (1.7, section P), et indice Hybride dans le journal (1.7.1, section P). Rejouer la non-régression 1.0 puis les sections J à P.
 
 Document de recette vivant. Les recettes RC1–RC3 d’origine restent dans le dépôt pour traçabilité ; suivre ce fichier pour les essais de compatibilité de la version courante.
 
@@ -92,9 +92,9 @@ Piste prioritaire distincte de RENNSPORT : [Proton #10366, DreamWorks Shrek 2 Re
 | RC3 | Annulation callbacks, fraîcheur temporelle, arrêt moteur prioritaire et diagnostics | A–G |
 | RC4 | Hints SDL, environnement, Held XInput opt-in | A–H ; I pour un jeu exigeant v1 |
 | 1.0.0 | Diagnostics avancés | A–I, RC5, 1.0 |
-| 1.1.0-rc.1 à 1.7.1-rc.1 | Voir l'en-tête | 1.0 puis J–P |
+| 1.1.0-rc.1 à 1.7.1 | Voir l'en-tête | 1.0 puis J–P |
 
-Pour la candidate courante, suivre la non-régression 1.0 puis les sections J à P. Un succès des simulations CI n’est pas une recette physique. Ne pas promouvoir sans décision explicite.
+Pour la version courante, suivre la non-régression 1.0 puis les sections J à P. Un succès des simulations CI n’est pas une recette physique. Ne pas promouvoir sans décision explicite.
 
 ## RC5 — session longue et historique multi-manettes
 
@@ -106,7 +106,7 @@ Pour la candidate courante, suivre la non-régression 1.0 puis les sections J à
 
 ## 1.0 — session prolongée et validation des diagnostics
 
-- Démarrer avec le mode conservateur fourni. Vérifier `runtime_info`, le numéro de version de la DLL testée (1.7.1-rc.1 pour cette candidate), l'architecture et `backend selected`.
+- Démarrer avec le mode conservateur fourni. Vérifier `runtime_info`, le numéro de version de la DLL testée (1.7.1 pour cette version), l'architecture et `backend selected`.
 - Si besoin utiliser `[Logging] MaxFileMiB=256`, `HeartbeatMs=1000` ; conserver tous les fichiers, confirmer que deux lancements produisent deux journaux sans écrasement.
 - Sur une session longue : activité simultanée, inactivité/réveil GP2040-CE, manette motorisée et tests de reconnexion. Relever les erreurs et anomalies observées, sans assimiler absence de moteur à une panne.
 - Vérifier le rapport local `unified-log-report.exe` et transmettre les journaux bruts uniquement dans le canal privé. Un jeu peut quitter sans `final=1`. Les métriques polling/rumble ne prouvent pas la perception physique.

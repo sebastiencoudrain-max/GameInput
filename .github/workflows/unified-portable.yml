@@ -1,7 +1,7 @@
 name: Gameinput unified - portable contract and correlation policy
 on:
   push:
-    branches: [main, migration/monorepo]
+    branches: [main, migration/monorepo, 'release/unified-*']
   pull_request:
     branches: [main, migration/monorepo]
   workflow_dispatch:
