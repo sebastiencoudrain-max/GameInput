@@ -76,7 +76,7 @@ Vous pensez avoir trouvé un **problème de sécurité** ? Ne le publiez pas : c
 | RENNSPORT | Batocera 44 / Proton | Détail non fourni | Recette globale OK | Non détaillé | Non détaillé | 1.0.0 | Mainteneur (18/12/2026) |
 | DreamWorks Shrek 2 Remastered | Batocera 44 / Proton | Détail non fourni | ✅ | ✅ | ✅ | 1.0.0 | Mainteneur (18/12/2026) |
 | DreamWorks Shrek 2 Remastered | Batocera 44 / Proton | Xbox 360 (045e:028e) | ✅ | ✅ | Non détaillé | 1.4.0-rc.1 | Mainteneur (18/12/2026) |
-| Kingdom Come: Deliverance II | Batocera / Proton | Détail non fourni | ✅ Plusieurs heures de jeu | Non détaillé | Non détaillé | 1.7.1-rc.1 | Mainteneur (01/01/2027) |
+| Kingdom Come: Deliverance II | Batocera / Proton | Détail non fourni | ✅ Plusieurs heures de jeu | ✅ | ✅ | 1.7.1-rc.1 | Mainteneur (01/01/2027) |
 | RENNSPORT | Batocera 44 / Proton | 1 puis 2 manettes (dont GP2040-CE sans moteur) | ✅ | ✅ sur manette motorisée | ✅ | 0.1.0-rc.5 (logique identique à 0.1.0) | Mainteneur |
 
 RENNSPORT est un jeu à un joueur : la détection de plusieurs manettes ne valide pas le multijoueur simultané. La recette 1.0.0 du mainteneur est positive dans ce périmètre, sans détail par fonction pour cette session. [Liste des jeux et candidats](compatibility/GAMES.md). Consultez le [registre des plateformes à tester et des résultats relus](compatibility/COMMUNITY_COMPATIBILITY.md).
