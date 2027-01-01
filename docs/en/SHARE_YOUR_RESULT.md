@@ -21,7 +21,7 @@ Gather this information if you can ("I don't know" is an acceptable answer):
 | Question | Where to find it |
 |---|---|
 | **Game** and its version | The game's title screen or menu, the Steam page |
-| **Version of our file** | Name of the downloaded archive (e.g. `gameinput-unified-1.0.0-x64.zip`), or the `GameInput unified … requested=` line of the log. Note: the 0.1.0 log wrongly shows "0.1.0-rc.5"; in that case, give the archive name. |
+| **Version of our file** | Name of the downloaded archive (e.g. `gameinput-unified-1.7.1-x64.zip`), or the `GameInput unified … requested=` line of the log. Note: the 0.1.0 log wrongly shows "0.1.0-rc.5"; in that case, give the archive name. |
 | **x64 or x86** | The one you downloaded |
 | **System** and its version | E.g. "SteamOS 3.7 (Steam Deck OLED)", "Bazzite 43", "Linux Mint 22.1", "Batocera 44" |
 | **Proton / Wine** and its version | Steam: game Properties → Compatibility |

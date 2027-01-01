@@ -331,3 +331,12 @@ Sur demande de préparer RC2, traitement de R1–R5 : R1 conserve la barrière g
 Vérification de main 8169ceec et Gameinput df2c29d7 : aucune nouvelle note depuis le 21/12. Sébastien signale plusieurs heures de jeu dans Kingdom Come: Deliverance II « sans aucun problème avec la dernière RC », et demande de l'inscrire dans la documentation. Version retenue : 1.7.1-rc.1, dernière préversion publiée (ni la 1.7.2 ni la 1.8.0 n'ont de release). Registre des jeux, tableaux de résultats et pages FR/EN mis à jour ; le jeu quitte les candidats prioritaires. Témoignage global : version du jeu, runner, manette, INI, vibrations, reconnexion et comparaison sans DLL non précisés. Aucune modification de code, aucune promotion : la stable recommandée reste 1.0.0, et les nouveautés 1.5 à 1.8 restent sans recette physique.
 
 Complément du 01/01/2027, 11 h 49 : Sébastien confirme aussi les vibrations et la reconnexion dans ce jeu. Documentation complétée.
+
+
+## 01/01/2027 — Claude, promotion stable 1.7.1 et préversion 1.8.0-rc.1
+
+Décision de Sébastien (11 h 57) : 1.7.1 en dernière version stable, 1.8 en RC1.
+- **1.7.1** : branche `release/unified-1.7.1`, créée depuis le tag 1.7.1-rc.1 (`15de5f1`) parce que `main` est déjà en 1.8. Aucun fichier de code, d'essai, de pin ou d'INI modifié : version, documentation et circuit de publication seulement. Les défauts connus R1/R4 du retour de force (arrêt refusé non retenté, `repeatDelay` ignoré) y restent ; ils sont écrits dans les notes, et volants et retour de force sont annoncés comme expérimentaux.
+- **1.8.0-rc.1** : branche `release/unified-1.8.0-rc.1`, `main` avec la documentation mise à jour, sans changement de code.
+- **Circuit** : `publish-unified-tag.yml`. Le mainteneur crée la release en préversion ; la CI refait les contrôles du circuit manuel (commit en tête de branche, cinq workflows réussis, archives vérifiées), joint les fichiers, puis passe une version sans `-rc` en Latest. Le circuit manuel de `main` est conservé.
+Merci de contre-relire ce circuit.

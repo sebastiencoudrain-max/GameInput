@@ -58,7 +58,7 @@ flowchart LR
 | `gameinput.ini` | Un petit fichier texte de réglages. Celui fourni est déjà réglé correctement : **vous n'avez pas besoin de le modifier**. |
 | `SDL3.dll` | Une boîte à outils libre et très répandue (projet SDL), qui reconnaît un grand nombre de modèles de manettes. Avec le réglage fourni, l'interprète s'en sert comme **témoin**, et ce fichier est alors **obligatoire** : sans lui, l'interprète refuse de démarrer. |
 
-Les trois fichiers vont **ensemble**, dans le **même dossier**. À partir de la candidate 1.6, l'archive contient aussi `gamecontrollerdb.txt` (liste communautaire de correspondances de manettes), à copier au même endroit.
+Les trois fichiers vont **ensemble**, dans le **même dossier**. L'archive contient aussi `gamecontrollerdb.txt` (liste communautaire de correspondances de manettes), à copier au même endroit.
 
 ## 3. « XInput », « SDL3 », « Hybride » : de quoi parle-t-on ?
 
@@ -70,7 +70,7 @@ Notre interprète sait obtenir l'état de la manette de **deux façons** :
 Le réglage fourni s'appelle **Hybride** (`Mode=Hybrid`). Dans ce mode :
 
 - **c'est XInput qui fournit la manette au jeu** ;
-- **SDL3 démarre en parallèle, mais seulement pour observer** : il note dans le journal ce qu'il voit, ce qui aide au diagnostic. Il n'ajoute aucune manette, ce qui évite de montrer deux fois la même au jeu. (Avec les candidates 1.5 et suivantes, SDL3 présente en plus les volants, sticks arcade et joysticks de vol.)
+- **SDL3 démarre en parallèle, mais seulement pour observer** : il note dans le journal ce qu'il voit, ce qui aide au diagnostic. Il n'ajoute aucune manette, ce qui évite de montrer deux fois la même au jeu. (SDL3 présente en plus les volants, sticks arcade et joysticks de vol.)
 
 Vous n'avez rien à choisir pour commencer.
 
@@ -104,13 +104,13 @@ veut simplement dire, en français : **« Pour gameinput, préfère une DLL Wind
 
 - ❌ Ce n'est **pas un pilote** : il ne s'installe pas dans Linux, ne demande pas de mot de passe administrateur et ne modifie pas votre système.
 - ❌ Il ne corrige **pas les autres problèmes** d'un jeu (graphismes, son, plantage au lancement, anti-triche, connexion en ligne).
-- ❌ Avec la 1.0.0, il ne gère **que les manettes** : claviers, souris, volants, pédaliers et joysticks de vol ne sont pas pris en charge en tant que tels. Les candidates 1.5 à 1.7 ajoutent les volants, joysticks et le retour de force, encore à tester ; claviers et souris restent absents.
+- ❌ Il est fait **d'abord pour les manettes**. Les volants, pédaliers, joysticks de vol et le retour de force sont inclus, mais expérimentaux : jamais essayés sur du vrai matériel. Les claviers et souris n'arrivent qu'avec la candidate 1.8.0-rc.1, désactivés par défaut.
 - ❌ Il **n'imite pas tout** GameInput : seules les fonctions utiles aux manettes sont présentes. Un jeu qui exige une fonction absente peut quand même refuser de fonctionner.
 - ❌ Ce n'est **pas un produit Microsoft**. C'est un projet communautaire, libre (licence GPL-3.0), sans lien avec Microsoft ni Valve.
 
 ## 6. Est-ce que ça marchera avec mon jeu ?
 
-Honnêtement : **on ne peut pas le promettre**. Historiquement, le mainteneur a validé la logique de lecture des manettes sur **un jeu** (RENNSPORT, jeu à un seul joueur), sur **un système** (Batocera 44 avec Proton), avec une et deux manettes : c'était la RC5, dont la logique a été conservée dans la stable 0.1.0. La version 1.0.0 conserve cette logique et ajoute surtout des diagnostics. Le 18/12/2026, le mainteneur a confirmé que la recette 1.0.0 fonctionne dans RENNSPORT sous Batocera 44 / Proton. DreamWorks Shrek 2 Remastered fonctionne également avec la 1.0.0 sur Batocera 44 / Proton (vibrations et reconnexion confirmées). Kingdom Come: Deliverance II a été joué plusieurs heures sans problème avec la candidate 1.7.1-rc.1, vibrations et reconnexion comprises (Batocera / Proton, signalé par le mainteneur le 01/01/2027). Voir le [registre des jeux](compatibility/GAMES.md). Tout le reste (Steam Deck, Bazzite, Mint, autres jeux…) est **à découvrir, avec votre aide**.
+Honnêtement : **on ne peut pas le promettre**. Historiquement, le mainteneur a validé la logique de lecture des manettes sur **un jeu** (RENNSPORT, jeu à un seul joueur), sur **un système** (Batocera 44 avec Proton), avec une et deux manettes : c'était la RC5, dont la logique a été conservée dans la stable 0.1.0. La version 1.0.0 conserve cette logique et ajoute surtout des diagnostics. Le 18/12/2026, le mainteneur a confirmé que la recette 1.0.0 fonctionne dans RENNSPORT sous Batocera 44 / Proton. DreamWorks Shrek 2 Remastered fonctionne également avec la 1.0.0 sur Batocera 44 / Proton (vibrations et reconnexion confirmées). Kingdom Come: Deliverance II a été joué plusieurs heures sans problème avec la 1.7.1-rc.1, dont la stable 1.7.1 reprend le code, vibrations et reconnexion comprises (Batocera / Proton, signalé par le mainteneur le 01/01/2027). Voir le [registre des jeux](compatibility/GAMES.md). Tout le reste (Steam Deck, Bazzite, Mint, autres jeux…) est **à découvrir, avec votre aide**.
 
 Votre jeu peut être concerné si :
 

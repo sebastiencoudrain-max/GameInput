@@ -11,7 +11,7 @@ Utiliser notre fichier sous Windows peut avoir du sens si :
 - vous voulez **comparer** le comportement de notre fichier à celui de Microsoft, sur le même jeu et la même manette (c'est très utile au projet) ;
 - vous avez un problème de manette **précis** avec un jeu GameInput, et vous voulez essayer une autre approche (XInput ou SDL3).
 
-> ⚠️ **État des tests :** sous Windows, la version 1.0.0 n'a **pas encore** été testée sur du vrai matériel. Votre retour est le bienvenu : [Partager votre résultat](../SIGNALER_UN_RESULTAT.md).
+> ⚠️ **État des tests :** sous Windows, la version 1.7.1 n'a **pas encore** été testée sur du vrai matériel. Votre retour est le bienvenu : [Partager votre résultat](../SIGNALER_UN_RESULTAT.md).
 
 ## Installer
 

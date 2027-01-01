@@ -13,7 +13,7 @@
 
 Une ligne qui commence par `;` est un commentaire : elle est ignorée.
 
-> ⚠️ N'ajoutez jamais d'explication **sur la même ligne** qu'un réglage (par exemple `Mode=XInput ; test`) : la valeur serait mal lue, et notre fichier refuserait de démarrer. Seule exception : les lignes de `[SDL3Devices]` (candidate 1.7), écrites automatiquement avec le nom de la manette après `;`.
+> ⚠️ N'ajoutez jamais d'explication **sur la même ligne** qu'un réglage (par exemple `Mode=XInput ; test`) : la valeur serait mal lue, et notre fichier refuserait de démarrer. Seule exception : les lignes de `[SDL3Devices]` écrites automatiquement avec le nom de la manette après `;`.
 
 ## Les réglages utiles aux joueurs
 
@@ -21,7 +21,7 @@ Une ligne qui commence par `;` est un commentaire : elle est ignorée.
 
 | Valeur | En clair | Quand l'utiliser |
 |---|---|---|
-| `Hybrid` | **Réglage fourni.** La manette est fournie au jeu par **XInput**. SDL3 démarre en parallèle, mais **seulement pour observer** et enrichir le journal (à partir des candidates 1.5, SDL3 présente aussi les volants et autres contrôleurs, voir section 5). Une manette que XInput ne voit pas (mode HID brut de Proton) n'est pas présentée au jeu : utilisez alors `Mode=SDL3`, ou gardez `Mode=Hybrid` avec `Priority=SDL3,XInput` (SDL3 présente alors les manettes, XInput observe). Nécessite `SDL3.dll`. | Par défaut. |
+| `Hybrid` | **Réglage fourni.** La manette est fournie au jeu par **XInput**. SDL3 démarre en parallèle, mais **seulement pour observer** et enrichir le journal (SDL3 présente aussi les volants et autres contrôleurs, voir section 5). Une manette que XInput ne voit pas (mode HID brut de Proton) n'est pas présentée au jeu : utilisez alors `Mode=SDL3`, ou gardez `Mode=Hybrid` avec `Priority=SDL3,XInput` (SDL3 présente alors les manettes, XInput observe). Nécessite `SDL3.dll`. | Par défaut. |
 | `XInput` | XInput seul, la méthode la plus éprouvée sous Proton/Wine. Le jeu voit les mêmes manettes qu'en Hybride, mais **sans besoin de `SDL3.dll`**. | Si le jeu fournit déjà son propre `SDL3.dll`, ou si le journal signale un problème avec SDL3. |
 | `SDL3` | SDL3 seul : c'est **SDL3 qui fournit la manette** au jeu. Il reconnaît beaucoup de modèles. Nécessite `SDL3.dll`. | Si votre manette **n'est pas détectée** avec le réglage fourni (voir [Dépannage](DEPANNAGE.md#chargee-sans-manette)). |
 | `Auto` | Essaie la première méthode de la ligne `Priority=`, puis la seconde si la première **ne démarre pas** (pas si elle démarre sans trouver de manette). | Rarement utile pour un joueur. |
@@ -67,24 +67,24 @@ Les anciens journaux ne sont **jamais effacés automatiquement**. Vous pouvez le
 Astuce Steam : `GAMEINPUT_LOGGING=0` (ou `1`) dans les options de lancement remplace `Enabled`.
 
 <a id="arriere-plan"></a>
-### 4. Le jeu en arrière-plan — `[Input]` `FocusPolicy=` (candidates 1.3.0-rc.1 et suivantes)
+### 4. Le jeu en arrière-plan — `[Input]` `FocusPolicy=`
 
-Ce réglage n'existe qu'à partir de la candidate **1.3.0-rc.1** ; la 1.0.0 l'ignore. Certains jeux demandent à ne plus recevoir la manette quand leur fenêtre n'est plus au premier plan (comme sous Windows). Depuis la **1.4.0-rc.1**, notre fichier **ignore** cette demande par défaut : la manette reste toujours transmise au jeu.
+La 1.0.0 ignore ce réglage. Certains jeux demandent à ne plus recevoir la manette quand leur fenêtre n'est plus au premier plan (comme sous Windows). Notre fichier **ignore** cette demande par défaut : la manette reste toujours transmise au jeu.
 
 ```ini
 [Input]
 FocusPolicy=Ignore
 ```
 
-- `Ignore` (**fourni**, et valeur par défaut depuis la 1.4.0-rc.1) : toujours transmettre la manette, même quand le jeu est en arrière-plan.
+- `Ignore` (**fourni**, et valeur par défaut) : toujours transmettre la manette, même quand le jeu est en arrière-plan.
 - `Honor` (optionnel) : suivre la demande du jeu. Si vous passez sur une **autre** fenêtre (Alt+Tab, bureau, autre programme), le jeu voit la manette au repos et les vibrations s'arrêtent ; tout revient dès que vous revenez au jeu. En cas de doute, le jeu est considéré au premier plan. Rien ne change pour un jeu qui ne demande rien.
 
 Avec `Honor`, si la manette ne répond plus alors que le jeu est bien visible, remettez `FocusPolicy=Ignore` et [signalez-le](SIGNALER_UN_RESULTAT.md). Voir [Dépannage → arrière-plan](DEPANNAGE.md#arriere-plan).
 
 <a id="volant"></a>
-### 5. Volants et autres contrôleurs — `[Input]` `Joysticks=` et `[Wheel]` `InvertPedals=` (candidates 1.5.0-rc.1 et suivantes)
+### 5. Volants et autres contrôleurs — `[Input]` `Joysticks=` et `[Wheel]` `InvertPedals=` (expérimental)
 
-À partir de la candidate **1.5.0-rc.1**, notre fichier présente aussi au jeu les volants, sticks arcade, joysticks de vol et autres contrôleurs que SDL3 ne reconnaît pas comme des manettes, avec leur retour de force quand il est disponible. Cela ne fonctionne qu'avec `Mode=Hybrid` (fourni) ou `Mode=SDL3`, pas avec `Mode=XInput`.
+Notre fichier présente aussi au jeu les volants, sticks arcade, joysticks de vol et autres contrôleurs que SDL3 ne reconnaît pas comme des manettes, avec leur retour de force quand il est disponible. **Ces appareils n'ont jamais été essayés sur du vrai matériel :** avec un volant à retour de force, commencez par une force faible. Cela ne fonctionne qu'avec `Mode=Hybrid` (fourni) ou `Mode=SDL3`, pas avec `Mode=XInput`.
 
 ```ini
 [Input]
@@ -100,9 +100,9 @@ InvertPedals=false
 Voir [Dépannage → volant](DEPANNAGE.md#volant).
 
 <a id="correspondances"></a>
-### 6. Manette mal reconnue (boutons mélangés) — `[SDL3]` `MappingsFile=` (candidates 1.6.0-rc.1 et suivantes)
+### 6. Manette mal reconnue (boutons mélangés) — `[SDL3]` `MappingsFile=`
 
-À partir de la candidate **1.6.0-rc.1**, notre fichier utilise une liste de correspondances de manettes au format [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB). C'est utile quand une manette est vue mais que ses boutons sont mélangés, ou quand elle n'est pas vue comme une manette, en particulier avec le mode HID brut de Proton (manette branchée en filaire). Cela ne fonctionne qu'avec `Mode=SDL3` ou `Mode=Hybrid`. Pour une manette que XInput ne voit pas (mode HID brut de Proton), utilisez `Mode=SDL3`, ou l'Hybride avec `Priority=SDL3,XInput` : avec le réglage fourni (`Priority=XInput,SDL3`), seules les manettes vues par XInput sont présentées au jeu, même si le fichier corrige leur correspondance.
+Notre fichier utilise une liste de correspondances de manettes au format [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB). C'est utile quand une manette est vue mais que ses boutons sont mélangés, ou quand elle n'est pas vue comme une manette, en particulier avec le mode HID brut de Proton (manette branchée en filaire). Cela ne fonctionne qu'avec `Mode=SDL3` ou `Mode=Hybrid`. Pour une manette que XInput ne voit pas (mode HID brut de Proton), utilisez `Mode=SDL3`, ou l'Hybride avec `Priority=SDL3,XInput` : avec le réglage fourni (`Priority=XInput,SDL3`), seules les manettes vues par XInput sont présentées au jeu, même si le fichier corrige leur correspondance.
 
 1. Copiez `gamecontrollerdb.txt` (fourni dans l'archive) **à côté de `gameinput.dll`**, comme les autres fichiers.
 2. Le `gameinput.ini` fourni contient déjà :
@@ -121,16 +121,16 @@ MappingsFile=gamecontrollerdb.txt
 - Votre manette n'est pas dans le fichier ? Le journal donne son identifiant (`guid=…` sur la ligne `sdl device`) : il permet de créer une ligne pour elle. Voir [Dépannage → boutons mélangés](DEPANNAGE.md#correspondances).
 
 <a id="pilote-hid"></a>
-### 7. Manettes reçues en HID : HIDAPI ou DirectInput — `[SDL3Devices]` (candidate 1.7.0-rc.1)
+### 7. Manettes reçues en HID : HIDAPI ou DirectInput — `[SDL3Devices]`
 
-À partir de la candidate **1.7.0-rc.1**, quand une manette arrive en données brutes (mode HID brut de Proton, en filaire), notre fichier l'inscrit tout seul à la fin de `gameinput.ini`, avec le pilote que SDL a utilisé :
+Quand une manette arrive en données brutes (mode HID brut de Proton, en filaire), notre fichier l'inscrit tout seul à la fin de `gameinput.ini`, avec le pilote que SDL a utilisé :
 
 ```ini
 [SDL3Devices]
 0f0d:00ee=hidapi ; HORIPAD mini4
 ```
 
-- Pour que le jeu reçoive cette manette, utilisez `Mode=SDL3`, ou l'Hybride avec `Priority=SDL3,XInput` (voir section 1) : avec le réglage fourni (`Priority=XInput,SDL3`), elle est inscrite mais pas présentée au jeu. Le journal le signale par une ligne `hybrid hint` (candidate 1.7.1).
+- Pour que le jeu reçoive cette manette, utilisez `Mode=SDL3`, ou l'Hybride avec `Priority=SDL3,XInput` (voir section 1) : avec le réglage fourni (`Priority=XInput,SDL3`), elle est inscrite mais pas présentée au jeu. Le journal le signale par une ligne `hybrid hint`.
 
 - Boutons mal placés avec `hidapi` ? Remplacez `hidapi` par `directinput`, enregistrez, relancez le jeu. SDL lit alors cette manette par DirectInput et peut utiliser sa ligne DirectInput de `gamecontrollerdb.txt`, si elle existe. Remettez `hidapi` pour revenir en arrière.
 - Pas pour les manettes Xbox : le pilote DirectInput de SDL les refuse, et la manette disparaîtrait.
@@ -166,7 +166,7 @@ Ne les modifiez pas, sauf à la demande explicite de l'équipe. Elles sont docum
 
 ## Le fichier fourni, expliqué
 
-Voici le contenu du fichier fourni (version 1.0.0). Les commentaires en français commençant par `;` sont ajoutés ici pour l'explication. Le fichier réel contient à la place quelques commentaires en anglais.
+Voici le contenu du fichier fourni (version 1.7.1). Les commentaires en français commençant par `;` sont ajoutés ici pour l'explication. Le fichier réel contient à la place quelques commentaires en anglais.
 
 ```ini
 [Backend]
@@ -185,9 +185,23 @@ PairedOwner=Primary
 PrimaryExclude=none
 SecondaryInclude=none
 
-; Expérimental : ne pas modifier
 [SDL3]
+; Expérimental : ne pas modifier
 ShareSDL=false
+; Liste de correspondances de manettes (section 6)
+MappingsFile=gamecontrollerdb.txt
+; Inscrire les manettes reçues en HID à la fin du fichier (section 7)
+RegisterDevices=true
+
+[Input]
+; Toujours transmettre la manette (section 4)
+FocusPolicy=Ignore
+; Présenter aussi les volants et joysticks (section 5)
+Joysticks=true
+
+[Wheel]
+; true si les pédales semblent enfoncées au repos
+InvertPedals=false
 
 [Logging]
 ; Journal (voir plus haut)
@@ -205,7 +219,7 @@ HoldLivenessMs=300
 HoldCapMs=30000
 ```
 
-Les candidates ajoutent : `MappingsFile=gamecontrollerdb.txt` et `RegisterDevices=true` dans `[SDL3]`, `FocusPolicy=Ignore`, `Joysticks=true`, et depuis la 1.8 `Keyboard=false` et `Mouse=false` dans `[Input]`, `[Wheel] InvertPedals=false`, et une section `[SDL3Devices]` en fin de fichier (voir sections 4 à 8).
+Une section `[SDL3Devices]` termine le fichier (section 7). La candidate 1.8 ajoute `Keyboard=false` et `Mouse=false` dans `[Input]` (section 8).
 
 Sans fichier `gameinput.ini`, notre fichier utilise `Mode=XInput` et le journal activé par défaut.
 

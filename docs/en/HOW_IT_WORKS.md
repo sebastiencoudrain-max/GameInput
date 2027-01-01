@@ -58,7 +58,7 @@ flowchart LR
 | `gameinput.ini` | A small text file with settings. The one provided is already set up correctly: **you don't need to change it**. |
 | `SDL3.dll` | A free, widely used toolkit (the SDL project) that recognizes a large number of controller models. With the provided settings, the interpreter uses it as an **observer**, and the file is then **required**: without it, the interpreter refuses to start. |
 
-The three files go **together**, in the **same folder**. From the 1.6 candidate on, the archive also contains `gamecontrollerdb.txt` (a community list of controller mappings), to copy to the same place.
+The three files go **together**, in the **same folder**. The archive also contains `gamecontrollerdb.txt` (a community list of controller mappings), to copy to the same place.
 
 ## 3. "XInput", "SDL3", "Hybrid": what are we talking about?
 
@@ -70,7 +70,7 @@ Our interpreter can read the controller state in **two ways**:
 The provided setting is called **Hybrid** (`Mode=Hybrid`). In this mode:
 
 - **XInput is what provides the controller to the game**;
-- **SDL3 starts alongside it, but only to observe**: it writes what it sees in the log, which helps troubleshooting. It doesn't add any controller, which avoids showing the same controller twice to the game. (With the 1.5 and later candidates, SDL3 also presents racing wheels, arcade sticks and flight sticks.)
+- **SDL3 starts alongside it, but only to observe**: it writes what it sees in the log, which helps troubleshooting. It doesn't add any controller, which avoids showing the same controller twice to the game. (SDL3 also presents racing wheels, arcade sticks and flight sticks.)
 
 You don't need to choose anything to get started.
 
@@ -104,13 +104,13 @@ simply means: **"For gameinput, prefer a Windows DLL (n = native), and fall back
 
 - ❌ It is **not a driver**: it doesn't install into Linux, doesn't ask for an administrator password and doesn't change your system.
 - ❌ It does **not fix a game's other problems** (graphics, sound, crashes at launch, anti-cheat, online connection).
-- ❌ With 1.0.0, it handles **controllers only**: keyboards, mice, racing wheels, pedals and flight sticks are not supported as such. The 1.5 to 1.7 candidates add wheels, joysticks and force feedback, still to be tested; keyboards and mice remain unsupported.
+- ❌ It is made **for controllers first**. Racing wheels, pedals, flight sticks and force feedback are included but experimental: never tested on real hardware. Keyboards and mice only come with the 1.8.0-rc.1 candidate, off by default.
 - ❌ It does **not imitate all** of GameInput: only the features useful for controllers are there. A game that requires a missing feature may still refuse to work.
 - ❌ It is **not a Microsoft product**. It's a free, community project (GPL-3.0 license), not affiliated with Microsoft or Valve.
 
 ## 6. Will it work with my game?
 
-Honestly: **we can't promise it**. Historically, the maintainer validated the controller-reading logic on **one game** (RENNSPORT, single-player), on **one system** (Batocera 44 with Proton), with one and then two controllers. That was RC5, whose logic was kept in stable 0.1.0. Version 1.0.0 keeps this logic and mainly adds diagnostics. On 18 December 2026 the maintainer confirmed successful overall 1.0.0 hardware acceptance in RENNSPORT on Batocera 44 / Proton. DreamWorks Shrek 2 Remastered also works with 1.0.0 on Batocera 44 / Proton (vibration and reconnect verified). Kingdom Come: Deliverance II was played for several hours without any problem with the 1.7.1-rc.1 candidate, including vibration and reconnection (Batocera / Proton, reported by the maintainer on 1 January 2027). See the [game register](../compatibility/GAMES.md). Everything else (Steam Deck, Bazzite, Mint, other games…) is **still to be discovered, with your help**.
+Honestly: **we can't promise it**. Historically, the maintainer validated the controller-reading logic on **one game** (RENNSPORT, single-player), on **one system** (Batocera 44 with Proton), with one and then two controllers. That was RC5, whose logic was kept in stable 0.1.0. Version 1.0.0 keeps this logic and mainly adds diagnostics. On 18 December 2026 the maintainer confirmed successful overall 1.0.0 hardware acceptance in RENNSPORT on Batocera 44 / Proton. DreamWorks Shrek 2 Remastered also works with 1.0.0 on Batocera 44 / Proton (vibration and reconnect verified). Kingdom Come: Deliverance II was played for several hours without any problem with 1.7.1-rc.1, whose code stable 1.7.1 reuses, including vibration and reconnection (Batocera / Proton, reported by the maintainer on 1 January 2027). See the [game register](../compatibility/GAMES.md). Everything else (Steam Deck, Bazzite, Mint, other games…) is **still to be discovered, with your help**.
 
 Your game may be affected if:
 

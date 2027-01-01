@@ -13,7 +13,7 @@
 
 A line starting with `;` is a comment: it is ignored.
 
-> ⚠️ Never add an explanation **on the same line** as a setting (for example `Mode=XInput ; test`): the value would be misread, and our file would refuse to start. The only exception: `[SDL3Devices]` lines (1.7 candidate), written automatically with the controller name after `;`.
+> ⚠️ Never add an explanation **on the same line** as a setting (for example `Mode=XInput ; test`): the value would be misread, and our file would refuse to start. The only exception: `[SDL3Devices]` lines, written automatically with the controller name after `;`.
 
 ## Settings players may need
 
@@ -21,7 +21,7 @@ A line starting with `;` is a comment: it is ignored.
 
 | Value | In plain words | When to use it |
 |---|---|---|
-| `Hybrid` | **Provided setting.** The controller is provided to the game by **XInput**. SDL3 starts alongside it, but **only to observe** and enrich the log (from the 1.5 candidates on, SDL3 also presents wheels and other controllers, see section 5). A controller XInput doesn't see (Proton's raw HID mode) is not presented to the game: use `Mode=SDL3` then, or keep `Mode=Hybrid` with `Priority=SDL3,XInput` (SDL3 then presents the controllers, XInput observes). Requires `SDL3.dll`. | Default. |
+| `Hybrid` | **Provided setting.** The controller is provided to the game by **XInput**. SDL3 starts alongside it, but **only to observe** and enrich the log (SDL3 also presents wheels and other controllers, see section 5). A controller XInput doesn't see (Proton's raw HID mode) is not presented to the game: use `Mode=SDL3` then, or keep `Mode=Hybrid` with `Priority=SDL3,XInput` (SDL3 then presents the controllers, XInput observes). Requires `SDL3.dll`. | Default. |
 | `XInput` | XInput only, the most proven method under Proton/Wine. The game sees the same controllers as in Hybrid, but **without needing `SDL3.dll`**. | If the game already ships its own `SDL3.dll`, or if the log reports a problem with SDL3. |
 | `SDL3` | SDL3 only: **SDL3 provides the controller** to the game. It recognizes many models. Requires `SDL3.dll`. | If your controller **isn't detected** with the provided setting (see [Troubleshooting](TROUBLESHOOTING.md#loaded-no-controller)). |
 | `Auto` | Tries the first method on the `Priority=` line, then the second one if the first **fails to start** (not if it starts but finds no controller). | Rarely useful for a player. |
@@ -67,24 +67,24 @@ Old logs are **never deleted automatically**. You can delete them yourself. See 
 Steam tip: `GAMEINPUT_LOGGING=0` (or `1`) in the launch options overrides `Enabled`.
 
 <a id="background"></a>
-### 4. The game in the background — `[Input]` `FocusPolicy=` (1.3.0-rc.1 candidate and later)
+### 4. The game in the background — `[Input]` `FocusPolicy=`
 
-This setting only exists from the **1.3.0-rc.1** candidate on; 1.0.0 ignores it. Some games ask to stop receiving the controller when their window is no longer in front (as on Windows). Since **1.4.0-rc.1**, our file **ignores** that request by default: the controller is always delivered to the game.
+Version 1.0.0 ignores this setting. Some games ask to stop receiving the controller when their window is no longer in front (as on Windows). Our file **ignores** that request by default: the controller is always delivered to the game.
 
 ```ini
 [Input]
 FocusPolicy=Ignore
 ```
 
-- `Ignore` (**provided**, and the default since 1.4.0-rc.1): always deliver the controller, even when the game is in the background.
+- `Ignore` (**provided**, and the default): always deliver the controller, even when the game is in the background.
 - `Honor` (optional): follow the game's request. If you switch to **another** window (Alt+Tab, desktop, another program), the game sees the controller at rest and vibrations stop; everything comes back as soon as you return to the game. When in doubt, the game is treated as being in front. Nothing changes for a game that asks for nothing.
 
 With `Honor`, if the controller stops responding while the game is clearly visible, set `FocusPolicy=Ignore` back and [report it](SHARE_YOUR_RESULT.md). See [Troubleshooting → background](TROUBLESHOOTING.md#background).
 
 <a id="wheel"></a>
-### 5. Wheels and other controllers — `[Input]` `Joysticks=` and `[Wheel]` `InvertPedals=` (1.5.0-rc.1 candidate and later)
+### 5. Wheels and other controllers — `[Input]` `Joysticks=` and `[Wheel]` `InvertPedals=` (experimental)
 
-From the **1.5.0-rc.1** candidate on, our file also presents racing wheels, arcade sticks, flight sticks and other controllers that SDL3 does not recognize as gamepads, with their force feedback when available. This only works with `Mode=Hybrid` (provided) or `Mode=SDL3`, not with `Mode=XInput`.
+Our file also presents racing wheels, arcade sticks, flight sticks and other controllers that SDL3 does not recognize as gamepads, with their force feedback when available. **These devices have never been tested on real hardware:** with a force feedback wheel, start with a low strength. This only works with `Mode=Hybrid` (provided) or `Mode=SDL3`, not with `Mode=XInput`.
 
 ```ini
 [Input]
@@ -100,9 +100,9 @@ InvertPedals=false
 See [Troubleshooting → wheel](TROUBLESHOOTING.md#wheel).
 
 <a id="mappings"></a>
-### 6. Badly recognized controller (mixed-up buttons) — `[SDL3]` `MappingsFile=` (1.6.0-rc.1 candidate and later)
+### 6. Badly recognized controller (mixed-up buttons) — `[SDL3]` `MappingsFile=`
 
-From the **1.6.0-rc.1** candidate on, our file uses a list of controller mappings in the [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) format. This helps when a controller is seen but its buttons are mixed up, or when it is not seen as a controller at all, especially with Proton's raw HID mode (wired controller). It only works with `Mode=SDL3` or `Mode=Hybrid`. For a controller XInput doesn't see (Proton's raw HID mode), use `Mode=SDL3`, or Hybrid with `Priority=SDL3,XInput`: with the provided setting (`Priority=XInput,SDL3`), only controllers seen by XInput are presented to the game, even if the file fixes their mapping.
+Our file uses a list of controller mappings in the [SDL_GameControllerDB](https://github.com/mdqinc/SDL_GameControllerDB) format. This helps when a controller is seen but its buttons are mixed up, or when it is not seen as a controller at all, especially with Proton's raw HID mode (wired controller). It only works with `Mode=SDL3` or `Mode=Hybrid`. For a controller XInput doesn't see (Proton's raw HID mode), use `Mode=SDL3`, or Hybrid with `Priority=SDL3,XInput`: with the provided setting (`Priority=XInput,SDL3`), only controllers seen by XInput are presented to the game, even if the file fixes their mapping.
 
 1. Copy `gamecontrollerdb.txt` (provided in the archive) **next to `gameinput.dll`**, like the other files.
 2. The provided `gameinput.ini` already contains:
@@ -121,16 +121,16 @@ MappingsFile=gamecontrollerdb.txt
 - Your controller is not in the file? The log gives its identifier (`guid=…` on the `sdl device` line), which lets you write a line for it. See [Troubleshooting → mixed-up buttons](TROUBLESHOOTING.md#mappings).
 
 <a id="hid-driver"></a>
-### 7. Controllers received as HID: HIDAPI or DirectInput — `[SDL3Devices]` (1.7.0-rc.1 candidate)
+### 7. Controllers received as HID: HIDAPI or DirectInput — `[SDL3Devices]`
 
-From the **1.7.0-rc.1** candidate on, when a controller arrives as raw data (Proton's raw HID mode, wired), our file writes it by itself at the end of `gameinput.ini`, with the driver SDL used:
+When a controller arrives as raw data (Proton's raw HID mode, wired), our file writes it by itself at the end of `gameinput.ini`, with the driver SDL used:
 
 ```ini
 [SDL3Devices]
 0f0d:00ee=hidapi ; HORIPAD mini4
 ```
 
-- For the game to receive that controller, use `Mode=SDL3`, or Hybrid with `Priority=SDL3,XInput` (see section 1): with the provided setting (`Priority=XInput,SDL3`), it is written but not presented to the game. The log says so with a `hybrid hint` line (1.7.1 candidate).
+- For the game to receive that controller, use `Mode=SDL3`, or Hybrid with `Priority=SDL3,XInput` (see section 1): with the provided setting (`Priority=XInput,SDL3`), it is written but not presented to the game. The log says so with a `hybrid hint` line.
 
 - Buttons in the wrong places with `hidapi`? Replace `hidapi` with `directinput`, save, restart the game. SDL then reads that controller through DirectInput and can use its DirectInput line of `gamecontrollerdb.txt`, if there is one. Put `hidapi` back to undo.
 - Not for Xbox controllers: SDL's DirectInput driver refuses them, and the controller would disappear.
@@ -166,7 +166,7 @@ Don't change them unless the team explicitly asks you to. They are documented in
 
 ## The provided file, explained
 
-Here is the content of the provided file (version 1.0.0). The comments starting with `;` are added here to explain it. The real file contains a few English comments of its own instead.
+Here is the content of the provided file (version 1.7.1). The comments starting with `;` are added here to explain it. The real file contains a few English comments of its own instead.
 
 ```ini
 [Backend]
@@ -188,6 +188,20 @@ SecondaryInclude=none
 ; Experimental: don't change
 [SDL3]
 ShareSDL=false
+; Controller mapping list (section 6)
+MappingsFile=gamecontrollerdb.txt
+; Write controllers received as HID at the end of the file (section 7)
+RegisterDevices=true
+
+[Input]
+; Always deliver the controller (section 4)
+FocusPolicy=Ignore
+; Also present wheels and joysticks (section 5)
+Joysticks=true
+
+[Wheel]
+; true if the pedals read pressed at rest
+InvertPedals=false
 
 [Logging]
 ; Log (see above)
@@ -205,7 +219,7 @@ HoldLivenessMs=300
 HoldCapMs=30000
 ```
 
-The candidates add `MappingsFile=gamecontrollerdb.txt` and `RegisterDevices=true` in `[SDL3]`, `FocusPolicy=Ignore`, `Joysticks=true`, and since 1.8 `Keyboard=false` and `Mouse=false` in `[Input]`, `[Wheel] InvertPedals=false`, and an `[SDL3Devices]` section at the end of the file (see sections 4 to 8).
+An `[SDL3Devices]` section ends the file (section 7). The 1.8 candidate adds `Keyboard=false` and `Mouse=false` in `[Input]` (section 8).
 
 Without a `gameinput.ini` file, our file uses `Mode=XInput` with logging enabled by default.
 

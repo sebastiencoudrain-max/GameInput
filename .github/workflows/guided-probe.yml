@@ -5,7 +5,7 @@ name: Guided probe (tools/) - build and optional pre-release
 # a pre-release that is never marked "Latest".
 on:
   push:
-    branches: [main, migration/monorepo]
+    branches: [main, migration/monorepo, 'release/unified-*']
   pull_request:
     branches: [main, migration/monorepo]
   workflow_dispatch:

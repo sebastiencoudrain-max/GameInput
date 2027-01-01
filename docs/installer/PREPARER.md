@@ -49,10 +49,10 @@ Indices rapides, en regardant le dossier du jeu :
 
 Téléchargez **un seul** fichier, selon l'étape 2 :
 
-- 64 bits : **[gameinput-unified-1.0.0-x64.zip](https://github.com/sebastiencoudrain-max/GameInput/releases/download/gameinput-unified-1.0.0/gameinput-unified-1.0.0-x64.zip)**
-- 32 bits : **[gameinput-unified-1.0.0-x86.zip](https://github.com/sebastiencoudrain-max/GameInput/releases/download/gameinput-unified-1.0.0/gameinput-unified-1.0.0-x86.zip)**
+- 64 bits : **[gameinput-unified-1.7.1-x64.zip](https://github.com/sebastiencoudrain-max/GameInput/releases/download/gameinput-unified-1.7.1/gameinput-unified-1.7.1-x64.zip)**
+- 32 bits : **[gameinput-unified-1.7.1-x86.zip](https://github.com/sebastiencoudrain-max/GameInput/releases/download/gameinput-unified-1.7.1/gameinput-unified-1.7.1-x86.zip)**
 
-(Page complète de la version : [GameInput unifié 1.0.0](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/gameinput-unified-1.0.0).)
+(Page complète de la version : [GameInput unifié 1.7.1](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/gameinput-unified-1.7.1).)
 
 **Décompressez** l'archive **dans un nouveau dossier** : l'archive n'a pas de dossier interne, et « Extraire ici » répandrait une trentaine de fichiers dans vos Téléchargements.
 
@@ -66,7 +66,7 @@ Vous obtenez une trentaine de fichiers. **Seuls 3 vous intéressent :**
 - `SDL3.dll`
 - `gameinput.ini`
 
-(Candidates 1.6 et suivantes : aussi `gamecontrollerdb.txt`.)
+Et `gamecontrollerdb.txt`, la liste communautaire de correspondances de manettes.
 
 Les autres (licences, notes de version, résultats des tests automatiques, guide `INSTALL.md` en anglais, outil `unified-log-report.exe`) sont là pour information. Gardez-les dans le dossier téléchargé, **ne les copiez pas dans le jeu**.
 
@@ -77,8 +77,8 @@ La **page de la version** fournit un fichier `SHA256SUMS.txt`, qui contient l'«
 
 ⚠️ L'archive contient elle aussi un fichier `SHA256SUMS.txt`, qui concerne les fichiers **à l'intérieur** de l'archive. Pour vérifier l'archive elle-même, utilisez celui de la **page de la version**.
 
-- **Linux** (terminal, dans le dossier du téléchargement) : `sha256sum gameinput-unified-1.0.0-x64.zip`
-- **Windows** (PowerShell) : `Get-FileHash .\gameinput-unified-1.0.0-x64.zip`
+- **Linux** (terminal, dans le dossier du téléchargement) : `sha256sum gameinput-unified-1.7.1-x64.zip`
+- **Windows** (PowerShell) : `Get-FileHash .\gameinput-unified-1.7.1-x64.zip`
 
 Comparez le résultat avec la ligne correspondante. Les majuscules et minuscules ne comptent pas (Windows affiche en majuscules). Un seul caractère différent : n'utilisez pas le fichier et retéléchargez-le.
 
@@ -111,7 +111,7 @@ Ignorez les fichiers d'installation, de désinstallation et de rapport d'erreur 
 
 Fermez complètement le jeu et son lanceur avant de déplacer ou copier des fichiers. Notez le contenu initial des réglages de lancement.
 
-Regardez si l'un de ces fichiers **existe déjà** dans ce dossier : `gameinput.dll`, `gameinput.ini`, `SDL3.dll` (et, pour les candidates 1.6 et suivantes, `gamecontrollerdb.txt`).
+Regardez si l'un de ces fichiers **existe déjà** dans ce dossier : `gameinput.dll`, `gameinput.ini`, `SDL3.dll`, `gamecontrollerdb.txt`.
 
 - **Aucun n'existe ?** C'est le cas le plus courant. Rien à sauvegarder.
 - **`gameinput.dll` ou `gameinput.ini` existe ?** **Ne l'écrasez pas.** Sauvegardez-le dans un dossier **en dehors du jeu** (par exemple `Documents/sauvegarde-gameinput/MonJeu/`).
@@ -123,7 +123,7 @@ Fermez complètement le jeu (et son lanceur) avant la suite.
 <a id="copier"></a>
 ## 5. Copier les 3 fichiers
 
-Copiez `gameinput.dll`, `SDL3.dll` et `gameinput.ini` **ensemble** (à partir de la candidate 1.6.0-rc.1, aussi `gamecontrollerdb.txt`), dans le dossier trouvé à l'étape 4. Ne les renommez pas. **Exception :** si le jeu possède déjà `SDL3.dll`, laissez-le intact, copiez seulement notre DLL et notre INI et sélectionnez `Mode=XInput` comme indiqué ci-dessus. Notez quels fichiers vous avez copiés pour la désinstallation.
+Copiez `gameinput.dll`, `SDL3.dll`, `gameinput.ini` et `gamecontrollerdb.txt` **ensemble** dans le dossier trouvé à l'étape 4. Ne les renommez pas. **Exception :** si le jeu possède déjà `SDL3.dll`, laissez-le intact, copiez seulement notre DLL et notre INI et sélectionnez `Mode=XInput` comme indiqué ci-dessus. Notez quels fichiers vous avez copiés pour la désinstallation.
 
 La DLL unifiée s'appelle déjà `gameinput.dll`. Seule la distribution indépendante historique contenant `gameinput2xinput.dll` nécessite de renommer ce fichier en `gameinput.dll` ; ne mélangez pas les distributions.
 

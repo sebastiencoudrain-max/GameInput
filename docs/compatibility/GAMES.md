@@ -1,6 +1,6 @@
 # Compatibilité par jeu / Game compatibility
 
-**Mise à jour : 01/01/2027. Résultats matériels : GameInput unifié 1.0.0 (stable), candidates 1.3.0-rc.1, 1.4.0-rc.1 et 1.7.1-rc.1 (manette en jeu). Candidates 1.5.0-rc.1 et suivantes : aucune recette physique de leurs nouveautés (volants, retour de force, correspondances, pilote HID, clavier et souris). / 1.5.0-rc.1 and later candidates: no hardware acceptance of their new features yet.**
+**Mise à jour : 01/01/2027. Version stable : GameInput unifié 1.7.1, même code que la 1.7.1-rc.1. Résultats matériels : 1.0.0, 1.3.0-rc.1, 1.4.0-rc.1 et 1.7.1-rc.1 (manette en jeu). Nouveautés 1.5 à 1.8 : aucune recette physique (volants, retour de force, correspondances, pilote HID, clavier et souris). / No hardware acceptance yet of the features added from 1.5 to 1.8.**
 
 Cette liste n'est pas une liste de tous les jeux qui utilisent GameInput. Elle distingue notre recette physique, les candidats solides et les simples indices. / This is an evidence-ranked test queue, not a universal compatibility list. A game is only marked confirmed for our DLL after a scoped real-hardware report.
 
@@ -17,9 +17,9 @@ Cette liste n'est pas une liste de tous les jeux qui utilisent GameInput. Elle d
 
 ## Candidats prioritaires / High-priority candidates
 
-| Jeu | Justification | Statut 1.0.0 |
+| Jeu | Justification | Statut |
 |---|---|---|
-| S.T.A.L.K.E.R. 2: Heart of Chornobyl | [Projet amont](https://github.com/andrew-ld/gameinput2xinput) testé ; [retour joueur](https://steamcommunity.com/app/1643320/discussions/0/4626981776940673939/) et [Proton #8260](https://github.com/ValveSoftware/Proton/issues/8260). | Très bon candidat ; notre 1.0.0 non testée |
+| S.T.A.L.K.E.R. 2: Heart of Chornobyl | [Projet amont](https://github.com/andrew-ld/gameinput2xinput) testé ; [retour joueur](https://steamcommunity.com/app/1643320/discussions/0/4626981776940673939/) et [Proton #8260](https://github.com/ValveSoftware/Proton/issues/8260). | Très bon candidat ; notre DLL non testée |
 | Chicken Invaders Collection (bêta) | [Forum du jeu](https://forum.chickeninvaders.com/t/chicken-invaders-collection-beta-steam/38956?page=4), un adaptateur amont permettait le lancement mais clavier et contrôle de manette non confirmés. | Candidat de recherche, compatibilité partielle possible |
 
 ## Autres pistes : présence de GameInput, pas preuve de compatibilité
@@ -50,4 +50,4 @@ Cette liste n'est pas une liste de tous les jeux qui utilisent GameInput. Elle d
 4. Essayer commandes en jeu, vibrations (si moteur), reconnexion et session prolongée ; noter la configuration et comparer à la référence sans DLL.
 5. [Signaler le résultat](../SIGNALER_UN_RESULTAT.md) via le [formulaire GitHub](https://github.com/sebastiencoudrain-max/GameInput/issues/new?template=compatibility-report.yml). Garder les journaux bruts privés ; joindre une synthèse filtrée si utile.
 
-Les autres versions de GameInput (v2 et suivantes) ne sont pas déclarées prises en charge par notre 1.0.0 (les candidates 1.4.0-rc.1 et suivantes ajoutent une v2 partielle et `GameInputInitialize`, sans v3/v4) ; le runtime Microsoft évolue et certains runners récents peuvent résoudre des problèmes sans notre DLL. Ne pas installer la DLL si le jeu fonctionne déjà normalement.
+Les autres versions de GameInput (v2 et suivantes) ne sont prises en charge qu'en partie : v2 partielle et `GameInputInitialize` depuis la 1.4, donc dans la stable 1.7.1, sans v3/v4 ; le runtime Microsoft évolue et certains runners récents peuvent résoudre des problèmes sans notre DLL. Ne pas installer la DLL si le jeu fonctionne déjà normalement.

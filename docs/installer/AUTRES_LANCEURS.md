@@ -72,7 +72,7 @@ Lancez le jeu depuis le même lanceur, testez la manette **en jeu**, quittez. Ch
 - Présent mais manette inactive → [Dépannage](../DEPANNAGE.md#chargee-sans-manette).
 - Absent → [Dépannage](../DEPANNAGE.md#pas-de-journal).
 
-> ⚠️ **État des tests :** ces lanceurs n'ont pas encore été testés par l'équipe avec la version 1.0.0.
+> ⚠️ **État des tests :** ces lanceurs n'ont pas encore été testés par l'équipe avec la version 1.7.1.
 
 ## Revenir en arrière
 

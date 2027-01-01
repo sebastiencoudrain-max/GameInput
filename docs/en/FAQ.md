@@ -42,13 +42,13 @@ The log contains technical information: version, settings, detected controllers 
 ## Compatibility
 
 ### Is my game compatible?
-We don't know yet for most games. Controller reading was validated by the maintainer on **RENNSPORT** (Batocera 44, Proton) with RC5 (0.1.0 logic). On 18 December 2026 the maintainer also confirmed overall physical acceptance of 1.0.0 in the same scope. DreamWorks Shrek 2 Remastered was also confirmed on 1.0.0 / Batocera 44 / Proton, including vibration and reconnect. Kingdom Come: Deliverance II was played for several hours without any problem with the 1.7.1-rc.1 candidate, including vibration and reconnection (Batocera / Proton, reported by the maintainer on 1 January 2027). See the [game compatibility register](../compatibility/GAMES.md). Everything else is still to be tested, and every test counts. See the [results table](SHARE_YOUR_RESULT.md#results).
+We don't know yet for most games. Controller reading was validated by the maintainer on **RENNSPORT** (Batocera 44, Proton) with RC5 (0.1.0 logic). On 18 December 2026 the maintainer also confirmed overall physical acceptance of 1.0.0 in the same scope. DreamWorks Shrek 2 Remastered was also confirmed on 1.0.0 / Batocera 44 / Proton, including vibration and reconnect. Kingdom Come: Deliverance II was played for several hours without any problem with 1.7.1-rc.1, whose code stable 1.7.1 reuses, including vibration and reconnection (Batocera / Proton, reported by the maintainer on 1 January 2027). See the [game compatibility register](../compatibility/GAMES.md). Everything else is still to be tested, and every test counts. See the [results table](SHARE_YOUR_RESULT.md#results).
 
 ### Steam Deck?
 The installation method is the same as for any Linux system with Steam: [Steam guide](install/STEAM_LINUX.md#steam-deck-and-steamos). It hasn't been tested on Steam Deck by the team yet.
 
 ### Which controllers?
-With the provided settings, any controller that Proton/Wine presents as **XInput**: that's the case for Xbox controllers, and often for others (PlayStation, Switch Pro, 8BitDo…), depending on your system and the Steam Input setting. A controller that XInput doesn't see may be recognized with the `Mode=SDL3` setting (see [Settings](SETTINGS.md)). Actual compatibility depends on your system and the game. With 1.0.0, **racing wheels, pedals, flight sticks, keyboards and mice** are not supported. The 1.5 to 1.7 candidates add wheels and joysticks (with force feedback), still to be tested; keyboards and mice remain unsupported.
+With the provided settings, any controller that Proton/Wine presents as **XInput**: that's the case for Xbox controllers, and often for others (PlayStation, Switch Pro, 8BitDo…), depending on your system and the Steam Input setting. A controller that XInput doesn't see may be recognized with the `Mode=SDL3` setting (see [Settings](SETTINGS.md)). Actual compatibility depends on your system and the game. **Racing wheels, pedals and flight sticks** (with force feedback) are included in 1.7.1 but experimental: they have never been tested on real hardware. **Keyboards and mice** are only offered by the 1.8.0-rc.1 candidate, off by default.
 
 ### Several controllers / local multiplayer?
 Several controllers can be detected (the maintainer tested with two). Playing with several people **at the same time** hasn't been checked yet.
@@ -69,7 +69,7 @@ Sometimes. A game update can reorganize its folder or replace files. If the cont
 The runtime needs no extra system installation on the intended path. The game and its runner still have their own requirements.
 
 ### Why are there about thirty files in the archive when only 3 are needed?
-The others are licenses, release notes, the `INSTALL.md` guide, a report tool (`unified-log-report.exe`) and automated test results, published for transparency. Only `gameinput.dll`, `SDL3.dll` and `gameinput.ini` go into the game's folder. From the 1.6 candidate on, `gamecontrollerdb.txt` goes there too.
+The others are licenses, release notes, the `INSTALL.md` guide, a report tool (`unified-log-report.exe`) and automated test results, published for transparency. Only `gameinput.dll`, `SDL3.dll`, `gameinput.ini` and `gamecontrollerdb.txt` go into the game's folder.
 
 ### Can I use the same installation for several games?
 You need to copy the 3 files **into each game's folder**, and add the launch line **for each game**. That's on purpose: each game stays independent.

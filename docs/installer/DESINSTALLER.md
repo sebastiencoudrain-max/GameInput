@@ -13,7 +13,7 @@ Dans le dossier où vous les aviez copiés, supprimez **uniquement les fichiers 
 - `gameinput.dll`
 - `SDL3.dll` (seulement si vous l'avez ajouté)
 - `gameinput.ini`
-- `gamecontrollerdb.txt` (candidates 1.6 et suivantes, seulement si vous l'avez ajouté)
+- `gamecontrollerdb.txt` (seulement si vous l'avez ajouté)
 - les journaux `gameinput-unified-….log` (facultatif, mais ils peuvent prendre de la place : jusqu'à 64 Mio chacun avec le réglage par défaut)
 
 **Ne supprimez jamais le SDL3.dll d'origine du jeu s'il est resté en place**, notamment en mode XInput.

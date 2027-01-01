@@ -21,7 +21,7 @@ Préparez si possible ces informations (« je ne sais pas » est une réponse ac
 | Question | Où la trouver |
 |---|---|
 | **Jeu** et sa version | Écran titre ou menu du jeu, page Steam |
-| **Version de notre fichier** | Nom de l'archive téléchargée (ex. `gameinput-unified-1.0.0-x64.zip`), ou la ligne `GameInput unified … requested=` du journal. Attention : le journal de la 0.1.0 affiche par erreur « 0.1.0-rc.5 » ; indiquez alors le nom de l'archive. |
+| **Version de notre fichier** | Nom de l'archive téléchargée (ex. `gameinput-unified-1.7.1-x64.zip`), ou la ligne `GameInput unified … requested=` du journal. Attention : le journal de la 0.1.0 affiche par erreur « 0.1.0-rc.5 » ; indiquez alors le nom de l'archive. |
 | **x64 ou x86** | Celle que vous avez prise |
 | **Système** et sa version | Ex. « SteamOS 3.7 (Steam Deck OLED) », « Bazzite 43 », « Linux Mint 22.1 », « Batocera 44 » |
 | **Proton / Wine** et sa version | Steam : Propriétés du jeu → Compatibilité |

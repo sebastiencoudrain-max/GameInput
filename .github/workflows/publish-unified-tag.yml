@@ -1,0 +1,81 @@
+name: Publish a verified unified release (tag)
+# The maintainer creates the release on GitHub, as a pre-release, with the tag
+# gameinput-unified-<version>. This workflow then checks the same gates as the
+# manual one, attaches the archives built by CI for this exact commit, and only
+# then promotes a version without -rc to Latest.
+on:
+  push:
+    tags: ['gameinput-unified-*']
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: publish-${{ github.ref_name }}
+  cancel-in-progress: false
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+      SOURCE_SHA: ${{ github.sha }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify version, branch and all CI gates
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="$(cat unified/VERSION)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]]
+          [[ "$TAG" == "gameinput-unified-$version" ]]
+          [[ -f "unified/RELEASE_NOTES_$version.md" ]]
+          branch=""
+          for candidate in "release/unified-$version" main; do
+            head="$(gh api "repos/$REPO/git/ref/heads/$candidate" --jq .object.sha 2>/dev/null || true)"
+            if [[ "$head" == "$SOURCE_SHA" ]]; then branch="$candidate"; break; fi
+          done
+          [[ -n "$branch" ]] || { echo "::error::The tag is neither the head of release/unified-$version nor of main"; exit 1; }
+          for workflow in unified-beta-runtime.yml unified-portable.yml main.yml sdl3-integration.yml guided-probe.yml; do
+            run="$(gh api --method GET "repos/$REPO/actions/workflows/$workflow/runs" -f head_sha="$SOURCE_SHA" -f branch="$branch" -f status=success -f per_page=100 |
+              jq -r --arg sha "$SOURCE_SHA" --arg branch "$branch" --arg repo "$REPO" '
+                [.workflow_runs[] | select(.head_sha == $sha and .head_branch == $branch and .head_repository.full_name == $repo and .conclusion == "success")][0].id // empty')"
+            [[ "$run" =~ ^[0-9]+$ ]] || { echo "::error::No successful $workflow run for $SOURCE_SHA on $branch"; exit 1; }
+            echo "$workflow: run $run"
+            if [[ "$workflow" == unified-beta-runtime.yml ]]; then echo "RUN_ID=$run" >> "$GITHUB_ENV"; fi
+          done
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+      - name: Download the exact x86 and x64 artifacts and validate the packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          for arch in x86 x64; do
+            name="gameinput-unified-$VERSION-$arch"
+            gh run download "$RUN_ID" --repo "$REPO" --name "$name" --dir "dist/$name"
+          done
+          python3 scripts/verify-unified-release.py dist "$VERSION" "$SOURCE_SHA"
+      - name: Attach the files, then set the status of the release
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in $(seq 1 12); do
+            if gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then break; fi
+            sleep 10
+          done
+          cp "unified/RELEASE_NOTES_$VERSION.md" dist/notes.md
+          printf '\n\n---\n\nSource: `%s`. Built by [CI run %s](https://github.com/%s/actions/runs/%s). Check your download with `SHA256SUMS.txt`.\n' "$SOURCE_SHA" "$RUN_ID" "$REPO" "$RUN_ID" >> dist/notes.md
+          # No --clobber: files already published are never replaced.
+          gh release upload "$TAG" "dist/gameinput-unified-$VERSION-x86.zip" "dist/gameinput-unified-$VERSION-x64.zip" dist/SHA256SUMS.txt --repo "$REPO"
+          if [[ "$VERSION" == *-rc.* ]]; then
+            gh release edit "$TAG" --repo "$REPO" --verify-tag --prerelease --latest=false --title "GameInput unified $VERSION — pre-release" --notes-file dist/notes.md
+          else
+            gh release edit "$TAG" --repo "$REPO" --verify-tag --prerelease=false --latest --title "GameInput unified $VERSION — stable" --notes-file dist/notes.md
+            [[ "$(gh api "repos/$REPO/releases/latest" --jq .tag_name)" == "$TAG" ]]
+          fi

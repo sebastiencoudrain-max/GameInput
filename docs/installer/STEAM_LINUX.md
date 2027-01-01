@@ -6,7 +6,7 @@ Ce guide vaut pour **tous les systèmes Linux où le jeu est lancé par Steam av
 
 Dans le parcours normal, aucun terminal ni changement système n'est nécessaire. Les libellés de menus ci-dessous sont indicatifs.
 
-> ⚠️ **État des tests :** sur ces systèmes, la version 1.0.0 n'a **pas encore** été testée sur du vrai matériel par l'équipe. La méthode ci-dessous est la méthode standard de Proton. Votre retour est donc particulièrement utile : [Partager votre résultat](../SIGNALER_UN_RESULTAT.md).
+> ⚠️ **État des tests :** sur ces systèmes, la version 1.7.1 n'a **pas encore** été testée sur du vrai matériel par l'équipe. La méthode ci-dessous est la méthode standard de Proton. Votre retour est donc particulièrement utile : [Partager votre résultat](../SIGNALER_UN_RESULTAT.md).
 
 ---
 

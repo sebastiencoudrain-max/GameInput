@@ -1,7 +1,7 @@
 name: Gameinput integration - SDL3
 on:
   push:
-    branches: [main, migration/monorepo]
+    branches: [main, migration/monorepo, 'release/unified-*']
   pull_request:
     branches: [main, migration/monorepo]
   workflow_dispatch:
@@ -11,7 +11,7 @@ env:
   POC_VERSION: '0.7.0'
 jobs:
   build:
-    if: github.ref == 'refs/heads/main' || github.base_ref == 'main' || github.ref == 'refs/heads/migration/monorepo' || github.base_ref == 'migration/monorepo'
+    if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/heads/release/unified-') || github.base_ref == 'main' || github.ref == 'refs/heads/migration/monorepo' || github.base_ref == 'migration/monorepo'
     runs-on: windows-2022
     defaults:
       run:

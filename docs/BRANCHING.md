@@ -4,7 +4,8 @@ Snapshot updated 17 December 2026 (monorepo; main is the default branch). Branch
 
 | Branch | Role / current reference | Production? |
 |---|---|---|
-| `main` | Active monorepo, source of truth for the unified runtime, tools, tests, documentation and reviews. 0.1.0 was the first scoped unified stable; 1.0.0 is the current recommended stable and 1.7.1-rc.1 the latest candidate (pre-release); published release tags identify the exact binary. | Yes — scoped acceptance |
+| `main` | Active monorepo, source of truth for the unified runtime, tools, tests, documentation and reviews. 0.1.0 was the first scoped unified stable; 1.7.1 is the current recommended stable and 1.8.0-rc.1 the latest candidate (pre-release); published release tags identify the exact binary. | Yes — scoped acceptance |
+| `release/unified-1.7.1`, `release/unified-1.8.0-rc.1` | Exact sources of these unified releases. The maintainer creates the release as a pre-release; `publish-unified-tag.yml` checks the gates, attaches the archives, then promotes a stable version to Latest | Release reference |
 | `migration/monorepo` | Retained migration validation checkpoint at `d1c1e34`; no ongoing development | Historical checkpoint |
 | `candidate/unified-0.1.0-rc.4` | Fixed source reference at `4d805c5` for published unified RC4 | Pre-release reference |
 | `master` | Stable, maintainer-approved GameInput2XInput 1.5.0; publication gated by stable CI | Yes — [Standalone XInput stable](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/v1.5.0) |

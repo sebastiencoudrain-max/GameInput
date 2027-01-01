@@ -6,7 +6,7 @@ This guide applies to **every Linux system where the game is launched by Steam w
 
 On the normal path, no terminal and no system change are needed. The menu labels below may differ slightly on your version.
 
-> ⚠️ **Testing status:** on these systems, version 1.0.0 has **not yet** been tested on real hardware by the team. The method below is the standard Proton method. Your feedback is therefore especially useful: [Share your result](../SHARE_YOUR_RESULT.md).
+> ⚠️ **Testing status:** on these systems, version 1.7.1 has **not yet** been tested on real hardware by the team. The method below is the standard Proton method. Your feedback is therefore especially useful: [Share your result](../SHARE_YOUR_RESULT.md).
 
 ---
 

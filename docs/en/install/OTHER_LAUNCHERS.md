@@ -72,7 +72,7 @@ Launch the game from the same launcher, test the controller **in-game**, quit. L
 - Present but controller not working → [Troubleshooting](../TROUBLESHOOTING.md#loaded-no-controller).
 - Absent → [Troubleshooting](../TROUBLESHOOTING.md#no-log).
 
-> ⚠️ **Testing status:** these launchers haven't been tested by the team with version 1.0.0 yet.
+> ⚠️ **Testing status:** these launchers haven't been tested by the team with version 1.7.1 yet.
 
 ## Going back
 

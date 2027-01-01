@@ -49,10 +49,10 @@ Quick hints, by looking at the game's folder:
 
 Download **only one** file, based on step 2:
 
-- 64-bit: **[gameinput-unified-1.0.0-x64.zip](https://github.com/sebastiencoudrain-max/GameInput/releases/download/gameinput-unified-1.0.0/gameinput-unified-1.0.0-x64.zip)**
-- 32-bit: **[gameinput-unified-1.0.0-x86.zip](https://github.com/sebastiencoudrain-max/GameInput/releases/download/gameinput-unified-1.0.0/gameinput-unified-1.0.0-x86.zip)**
+- 64-bit: **[gameinput-unified-1.7.1-x64.zip](https://github.com/sebastiencoudrain-max/GameInput/releases/download/gameinput-unified-1.7.1/gameinput-unified-1.7.1-x64.zip)**
+- 32-bit: **[gameinput-unified-1.7.1-x86.zip](https://github.com/sebastiencoudrain-max/GameInput/releases/download/gameinput-unified-1.7.1/gameinput-unified-1.7.1-x86.zip)**
 
-(Full release page: [GameInput unified 1.0.0](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/gameinput-unified-1.0.0).)
+(Full release page: [GameInput unified 1.7.1](https://github.com/sebastiencoudrain-max/GameInput/releases/tag/gameinput-unified-1.7.1).)
 
 **Extract** the archive **into a new folder**: the archive has no folder inside it, and "Extract here" would scatter about thirty files across your Downloads folder.
 
@@ -66,7 +66,7 @@ You get about thirty files. **Only 3 matter to you:**
 - `SDL3.dll`
 - `gameinput.ini`
 
-(1.6 and later candidates: also `gamecontrollerdb.txt`.)
+And `gamecontrollerdb.txt`, the community list of controller mappings.
 
 The others (licenses, release notes, automated test results, the English `INSTALL.md` guide, the `unified-log-report.exe` tool) are there for information. Keep them in the download folder, **don't copy them into the game**.
 
@@ -77,8 +77,8 @@ The **release page** provides a `SHA256SUMS.txt` file containing the "fingerprin
 
 ⚠️ The archive also contains a `SHA256SUMS.txt` file, which covers the files **inside** the archive. To check the archive itself, use the one from the **release page**.
 
-- **Linux** (terminal, in the download folder): `sha256sum gameinput-unified-1.0.0-x64.zip`
-- **Windows** (PowerShell): `Get-FileHash .\gameinput-unified-1.0.0-x64.zip`
+- **Linux** (terminal, in the download folder): `sha256sum gameinput-unified-1.7.1-x64.zip`
+- **Windows** (PowerShell): `Get-FileHash .\gameinput-unified-1.7.1-x64.zip`
 
 Compare the result with the matching line. Upper and lower case don't matter (Windows shows uppercase). If even one character differs: don't use the file, download it again.
 
@@ -111,7 +111,7 @@ Ignore installer, uninstaller and crash-report programs (`setup.exe`, `unins000.
 
 Close the game and its launcher completely before moving or copying files. Write down the current launch options.
 
-Check whether any of these files **already exists** in that folder: `gameinput.dll`, `gameinput.ini`, `SDL3.dll` (and, for the 1.6 and later candidates, `gamecontrollerdb.txt`).
+Check whether any of these files **already exists** in that folder: `gameinput.dll`, `gameinput.ini`, `SDL3.dll`, `gamecontrollerdb.txt`.
 
 - **None of them exists?** That's the most common case. Nothing to back up.
 - **`gameinput.dll` or `gameinput.ini` exists?** **Don't overwrite it.** Back it up to a folder **outside the game** (for example `Documents/gameinput-backup/MyGame/`).
@@ -123,7 +123,7 @@ Close the game (and its launcher) completely before continuing.
 <a id="copy"></a>
 ## 5. Copy the 3 files
 
-Copy `gameinput.dll`, `SDL3.dll` and `gameinput.ini` **together** (from the 1.6.0-rc.1 candidate, also `gamecontrollerdb.txt`) into the folder found in step 4. Don't rename them. **Exception:** if the game already has its own `SDL3.dll`, leave it untouched, copy only our DLL and our INI, and select `Mode=XInput` as explained above. Write down which files you copied, for uninstalling later.
+Copy `gameinput.dll`, `SDL3.dll`, `gameinput.ini` and `gamecontrollerdb.txt` **together** into the folder found in step 4. Don't rename them. **Exception:** if the game already has its own `SDL3.dll`, leave it untouched, copy only our DLL and our INI, and select `Mode=XInput` as explained above. Write down which files you copied, for uninstalling later.
 
 The unified DLL is already named `gameinput.dll`. Only the historical standalone distribution containing `gameinput2xinput.dll` requires renaming that file to `gameinput.dll`; don't mix distributions.
 

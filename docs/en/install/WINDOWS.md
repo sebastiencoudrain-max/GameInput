@@ -11,7 +11,7 @@ Using our file on Windows can make sense if:
 - you want to **compare** our file's behavior with Microsoft's, on the same game and controller (very useful to the project);
 - you have a **specific** controller problem with a GameInput game and want to try another approach (XInput or SDL3).
 
-> ⚠️ **Testing status:** on Windows, version 1.0.0 has **not yet** been tested on real hardware. Your feedback is welcome: [Share your result](../SHARE_YOUR_RESULT.md).
+> ⚠️ **Testing status:** on Windows, version 1.7.1 has **not yet** been tested on real hardware. Your feedback is welcome: [Share your result](../SHARE_YOUR_RESULT.md).
 
 ## Install
 
